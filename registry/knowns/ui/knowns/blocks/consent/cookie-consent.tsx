@@ -64,11 +64,16 @@ export function CookieConsent({
   const [draft, setDraft] = useState<ConsentChoice>(() => rejectAll(categories));
   const [saved, setSaved] = useState<ConsentChoice | null>(null);
 
+  // Storage is read after mount, on purpose in the effect, so the server and first client render agree.
   useEffect(() => {
-    const stored = storageKey ? readConsent(window.localStorage, storageKey, categories) : null;
-    setSaved(stored);
-    setStatus(stored ? "done" : "ask");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Storage is read after mount so the server and first client render agree.
+    const restore = () => {
+      const stored = storageKey ? readConsent(window.localStorage, storageKey, categories) : null;
+      setSaved(stored);
+      setStatus(stored ? "done" : "ask");
+    };
+    restore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per storage key; an inline categories list must not re-read it
   }, [storageKey]);
 
   const openPrefs = () => {
@@ -78,7 +83,6 @@ export function CookieConsent({
   useEffect(() => {
     window.addEventListener(CONSENT_EVENT, openPrefs);
     return () => window.removeEventListener(CONSENT_EVENT, openPrefs);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   const save = (choice: ConsentChoice, source: ConsentSource) => {
@@ -99,7 +103,7 @@ export function CookieConsent({
           role="region"
           aria-labelledby={`${uid}-title`}
           className={cn(
-            "rounded-xl border bg-card p-4 text-card-foreground shadow-lg",
+            "rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg",
             inline ? "relative w-full" : "fixed inset-x-3 bottom-3 z-50 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[26rem]",
             className,
           )}

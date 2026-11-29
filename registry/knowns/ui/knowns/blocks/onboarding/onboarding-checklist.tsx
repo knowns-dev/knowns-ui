@@ -6,7 +6,7 @@
  * Done steps are plain rows, locked steps say why, and finishing the last step swaps the list for a short
  * completion message (a single pop of the check, still for reduced motion).
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Button, buttonClass } from "../../button";
 import { Progress } from "../../progress";
@@ -101,12 +101,17 @@ export function OnboardingChecklist({
   const currentId = currentStepId(steps);
   // undefined: follow the current step; null: everything closed; otherwise the id the person opened.
   const [open, setOpen] = useState<string | null | undefined>(undefined);
-  useEffect(() => setOpen(undefined), [currentId]);
+  // A new current step drops the manual choice, so the list follows it again.
+  const [openFor, setOpenFor] = useState(currentId);
+  if (openFor !== currentId) {
+    setOpenFor(currentId);
+    setOpen(undefined);
+  }
   const openId = open === undefined ? currentId : open;
 
   if (dismissed) return null;
 
-  const shell = cn("w-full rounded-xl border bg-card p-4 text-card-foreground @container sm:p-5", className);
+  const shell = cn("w-full rounded-xl border border-border bg-card p-4 text-card-foreground @container sm:p-5", className);
 
   if (complete) {
     return (

@@ -111,7 +111,7 @@ export interface DocsPageHeaderProps {
 }
 
 function PagerArrow({ link, dir, linkAs: L = "a" }: { link?: DocsPageLink | null; dir: "left" | "right"; linkAs?: ElementType }) {
-  const cls = "grid size-8 place-items-center rounded-lg border bg-card text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
+  const cls = "grid size-8 place-items-center rounded-lg border border-border bg-card text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
   const what = dir === "left" ? "Previous" : "Next";
   if (!link)
     return (

@@ -124,7 +124,7 @@ export interface DataTableProps<T> {
 
 const HAIR = "[border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)]";
 const SURFACE = cn(
-  "flex flex-col rounded-2xl border bg-card text-[13px] text-card-foreground",
+  "flex flex-col rounded-2xl border border-border bg-card text-[13px] text-card-foreground",
   HAIR,
   "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_5%,transparent),0_1px_2px_rgb(0_0_0/0.04)]",
   "dark:[background:color-mix(in_srgb,var(--card)_70%,#000)] dark:shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_7%,transparent)]",
@@ -258,7 +258,7 @@ export function DataTable<T>({
     return rowFilter ? typedPass.filter(rowFilter) : typedPass;
   }, [rows, query, filters, typed, rowFilter, colDefs, hidden, valueOf]);
   const sorted = useMemo(() => sortRows(filtered, sort, colDefs), [filtered, sort, colDefs]);
-  const pg = paged ? paginate(sorted, page, size) : null;
+  const pg = useMemo(() => (paged ? paginate(sorted, page, size) : null), [paged, sorted, page, size]);
 
   /* A changed result fades in (opacity only, 120ms): keyed by the result and by what produced it, so a no-op filter, a page change, a re-render and streamed rows play nothing, and never on first render. */
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
@@ -271,7 +271,10 @@ export function DataTable<T>({
     if (loading || prev.resultKey === resultKey || prev.inputsKey === inputsKey || prefersReducedMotion()) return;
     tbodyRef.current?.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: MOTION.fast, easing: EASE.out });
   }, [resultKey, inputsKey, loading]);
-  useEffect(() => setPage(0), [query, filters, typed, rowFilter, size]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- typed and rowFilter can be new objects from props each render, so this cannot be compared during render
+    setPage(0);
+  }, [query, filters, typed, rowFilter, size]);
   const pageRows = pg ? pg.rows : sorted;
 
   const virtual = !paged && sorted.length > virtualizeAbove;

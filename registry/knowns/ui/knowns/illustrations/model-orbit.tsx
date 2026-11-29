@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="model-orbit" type="ui" title="Model orbit" description="Model logos orbiting an agent hub, with the active model linked and a smooth hand-over between models." */
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { initials } from "@/registry/knowns/lib/knowns/status";
 import { modelIcon } from "@/registry/knowns/lib/knowns/icons/model-icons";
@@ -173,7 +173,9 @@ export function ModelOrbit({
 
   // Automatic hand-over, only while moving; restarts after every change (including a click).
   const pickRef = useRef(pick);
-  pickRef.current = pick;
+  useLayoutEffect(() => {
+    pickRef.current = pick;
+  });
   useEffect(() => {
     if (!live || cycle <= 0 || list.length < 2) return;
     const t = setTimeout(() => {

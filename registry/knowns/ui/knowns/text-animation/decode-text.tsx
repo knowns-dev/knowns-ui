@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="decode-text" type="ui" title="Decode text" description="Text that resolves out of noise into its final value, without layout shift." */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { hash01, TextShell, useLive } from "./text-core";
 
@@ -58,16 +58,17 @@ export function DecodeText({ text, duration = 1100, delay = 0, charset = "alnum"
   // progress < 0: not started; 1: done.
   const [state, setState] = useState({ progress: startComplete ? 1 : -1, tick: 0, run: 0 });
   const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  useLayoutEffect(() => {
+    doneRef.current = onDone;
+  });
 
   // Restart when the text changes (not on mount: a start-complete text is already final).
   const mounted = useRef(false);
   useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      if (startComplete) return;
-    }
-    setState((s) => ({ progress: -1, tick: 0, run: s.run + 1 }));
+    const first = !mounted.current;
+    mounted.current = true;
+    // On mount a start-complete text keeps its state: the updater hands back the same object, so React bails out.
+    setState((s) => (first && startComplete ? s : { progress: -1, tick: 0, run: s.run + 1 }));
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

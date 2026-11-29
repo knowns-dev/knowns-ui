@@ -109,6 +109,7 @@ export function NowPlayingCover({ track, size = 32, className }: { track: NowPla
   const dim: CSSProperties = { width: size, height: size };
   if (!track) return <span aria-hidden="true" className={cn(box, "grid place-items-center bg-muted text-muted-foreground [&>svg]:size-1/2")} style={dim}>{NOTE}</span>;
   const c = track.cover;
+  // eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL
   if (typeof c === "string") return <img src={c} alt="" width={size} height={size} className={cn(box, "object-cover")} style={dim} />;
   if (c) return <span className={cn(box, "grid place-items-center")} style={dim}>{c}</span>;
   const seed = `${track.title}${track.artist}`;
@@ -138,8 +139,9 @@ export function NowPlayingLevels({ levels, playing, className }: { levels?: read
 export function useShownPosition({ position, updatedAt, playing, duration, trackKey }: { position: number; updatedAt?: number; playing: boolean; duration: number; trackKey: string }): number {
   const remote = updatedAt !== undefined;
   const at = (now: number) => projectPosition({ position, updatedAt, playing, now, duration });
-  const [shown, setShown] = useState(() => at(Date.now()));
-  const last = useRef({ key: trackKey, shown, tick: Date.now() });
+  const [born] = useState(() => Date.now());
+  const [shown, setShown] = useState(() => at(born));
+  const last = useRef({ key: trackKey, shown, tick: born });
   useEffect(() => {
     if (!remote) return;
     const now = Date.now();
@@ -267,7 +269,7 @@ function TrackText({ p, big }: { p: Parts; big?: boolean }) {
   );
 }
 
-const TILE = "w-full overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,.05)]";
+const TILE = "w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,.05)]";
 
 /** The three tile layouts. Each is one self-contained block; "auto" renders all three and lets container queries show one. */
 function Tile({ p, variant }: { p: Parts; variant: "compact" | "medium" | "large" }) {

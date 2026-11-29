@@ -5,7 +5,7 @@
  * row "all" box and a per-channel toggle in the header, an email digest frequency, and quiet hours.
  * Edits are a draft until Save; required events (security) stay on.
  */
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { Checkbox } from "../../checkbox";
 import { Input } from "../../input";
@@ -66,7 +66,12 @@ export function NotificationSettings({ events, channels = DEFAULT_CHANNELS, valu
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<SettingsResult | null>(null);
-  useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
+  // A new saved value from the app resets the draft.
+  const [draftFor, setDraftFor] = useState(savedKey);
+  if (draftFor !== savedKey) {
+    setDraftFor(savedKey);
+    setDraft(JSON.parse(savedKey));
+  }
 
   const allIds = channels.map((c) => c.id);
   const chOf = (e: NotificationEvent) => (e.channels ?? allIds).filter((c) => allIds.includes(c));

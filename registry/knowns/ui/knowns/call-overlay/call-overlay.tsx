@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="call-overlay" type="ui" title="Call overlay" description="A call and recording overlay for AI voice apps, built on live-activity: connecting, live, on hold, muted, recording and ended in a collapsed pill with a timer, mute and end, opening into a card with who is speaking, hold, record and a confirmed end. A recording variant has pause, stop and discard. Controlled; bring your own timer and audio." */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { SwapText } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
@@ -152,7 +152,9 @@ export function CallOverlay({ name, avatar, status, muted = false, onMutedChange
 
   // A polite live region that speaks on a change of state only, never on a tick of the clock.
   const msRef = useRef(elapsedMs);
-  msRef.current = elapsedMs;
+  useLayoutEffect(() => {
+    msRef.current = elapsedMs;
+  });
   const [said, setSaid] = useState("");
   const first = useRef(true);
   useEffect(() => {
@@ -166,9 +168,8 @@ export function CallOverlay({ name, avatar, status, muted = false, onMutedChange
   useEffect(() => {
     if (confirming && open) keepRef.current?.focus();
   }, [confirming, open]);
-  useEffect(() => {
-    if (ended) setConfirming(false);
-  }, [ended]);
+  // An ended call drops the end confirmation.
+  if (ended && confirming) setConfirming(false);
 
   const askEnd = () => {
     if (!confirmEnd) return onEnd?.();
@@ -299,7 +300,9 @@ export function RecordingOverlay({ title = "Recording", paused = false, onPaused
   const word = paused ? "Paused" : "Recording";
 
   const msRef = useRef(elapsedMs);
-  msRef.current = elapsedMs;
+  useLayoutEffect(() => {
+    msRef.current = elapsedMs;
+  });
   const [said, setSaid] = useState("");
   const first = useRef(true);
   useEffect(() => {

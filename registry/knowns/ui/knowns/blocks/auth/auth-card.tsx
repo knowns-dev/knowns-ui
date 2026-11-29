@@ -185,7 +185,7 @@ export function AuthCard({
   );
 
   return (
-    <div className={cn("w-full max-w-[400px] rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8", className)}>
+    <div className={cn("w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8", className)}>
       {step === "link" ? (
         <div className="grid gap-4 text-center">
           <span aria-hidden="true" className="mx-auto grid size-11 place-items-center rounded-full bg-muted text-foreground">

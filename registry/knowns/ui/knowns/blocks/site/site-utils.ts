@@ -24,6 +24,13 @@ export interface NavMegaItem extends NavLink {
   badge?: ReactNode;
 }
 
+/** A product card in a mega panel: a thumbnail, a title and one line. `image` is a light thumbnail; `imageDark` the dark one. */
+export interface NavCard extends NavLink {
+  description?: string;
+  image: string;
+  imageDark?: string;
+}
+
 export interface NavMegaGroup {
   title: string;
   items: NavMegaItem[];
@@ -38,6 +45,8 @@ export type NavEntry =
       label: string;
       groups: NavMegaGroup[];
       featured?: ReactNode;
+      /** Product cards (a thumbnail, a title, one line), in a row under the groups, or the whole panel when there are no groups. */
+      cards?: NavCard[];
       /** A quiet row at the bottom of the panel: a line of text and a link. */
       footer?: NavMegaFooter;
       /** The mobile drawer: "accordion" (default) folds the entry open; "flat" lists its groups and items, with icons and counts, always visible. */
@@ -54,7 +63,7 @@ export const entryKind = (e: NavEntry) => e.kind ?? "link";
 /** Every href an entry leads to (for active matching). */
 export function entryHrefs(e: NavEntry): string[] {
   if (e.kind === "dropdown") return e.items.map((i) => i.href);
-  if (e.kind === "mega") return e.groups.flatMap((g) => g.items.map((i) => i.href));
+  if (e.kind === "mega") return [...e.groups.flatMap((g) => g.items.map((i) => i.href)), ...(e.cards ?? []).map((c) => c.href)];
   return [e.href];
 }
 
@@ -235,4 +244,45 @@ export function inPageHash(href: string, here: { origin: string; pathname: strin
   }
   const same = url.origin === here.origin && url.pathname.replace(/\/+$/, "") === here.pathname.replace(/\/+$/, "") && url.search === (here.search ?? "");
   return same ? id : null;
+}
+
+/* ── Hover intent for the shared panel ── */
+
+/** A mouse resting on a top item this long opens its panel (a pass across the bar opens nothing). */
+export const HOVER_OPEN_MS = 80;
+/** Leaving the bar and the panel closes it after this grace, so a slip of the hand does not. */
+export const HOVER_GRACE_MS = 150;
+
+interface Pt {
+  x: number;
+  y: number;
+}
+
+/**
+ * The safe triangle: true when the pointer, moving from `prev` to `cur`, is heading into the open panel, i.e. `cur` lies
+ * inside the triangle from `prev` to the panel's top corners. While it is, crossing another top item on the way does
+ * not switch the panel to it.
+ */
+export function towardPanel(prev: Pt, cur: Pt, panel: { left: number; right: number; top: number }): boolean {
+  if (cur.y <= prev.y) return false;
+  const a = prev;
+  const b = { x: panel.left, y: panel.top };
+  const c = { x: panel.right, y: panel.top };
+  const s = (p: Pt, q: Pt, r: Pt) => (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y);
+  const d1 = s(cur, a, b);
+  const d2 = s(cur, b, c);
+  const d3 = s(cur, c, a);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+
+/**
+ * Where the shared panel sits, in the container's px: a dropdown under its trigger's left edge, a mega panel centred
+ * in the container; always `margin` clear of both edges (it shifts, it never overflows).
+ */
+export function panelX({ kind, triggerLeft, width, container, margin = 16 }: { kind: "dropdown" | "mega"; triggerLeft: number; width: number; container: number; margin?: number }): number {
+  const want = kind === "mega" ? (container - width) / 2 : triggerLeft;
+  const max = Math.max(margin, container - width - margin);
+  return Math.round(Math.min(max, Math.max(margin, want)));
 }

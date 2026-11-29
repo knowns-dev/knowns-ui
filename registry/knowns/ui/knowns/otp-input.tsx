@@ -3,7 +3,8 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { MOTION } from "@/registry/knowns/lib/knowns/motion-utils";
+import { EASE, MOTION } from "@/registry/knowns/lib/knowns/motion-utils";
+import { MotionStyle, prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 
 export type OtpMode = "numeric" | "alphanumeric";
 
@@ -126,10 +127,11 @@ const SLOT = {
 /*
  * Motion (frequent tier, tokens only; reduced motion: everything instant, the caret steady):
  * - a typed character drops 6px into its slot (--kn-dur, ease-out); a paste drops all of them at once;
- * - one focus tint slides to the active slot (--kn-dur-fast, ease-out) instead of each slot lighting up on its own;
+ * - one focus tint slides to the active slot (--kn-dur-fast, ease-out) instead of each slot lighting up on its own, and
+ *   stretches up to 12% toward where it goes while it moves;
  * - a caret blinks in the empty active slot, like the native one;
  * - verifying, the slots slide together and square their inner corners over one pill (--kn-dur, ease-out); verified,
- *   the pill tints green (a plain fill, no ring) and the check and label rise in; an error shakes it once (--kn-dur-slow) and splits it back.
+ *   the pill tints green (a plain fill, no ring), the check pops (the shared confirm) and the label rises in; an error shakes it once (--kn-dur-slow) and splits it back.
  */
 const CSS = `
 @keyframes kn-otp-drop{from{opacity:0;translate:0 -6px}}
@@ -226,26 +228,32 @@ export function OtpInput({
 
   // Error: shake the merged pill once, then split back with the code cleared and the first slot focused.
   const [shake, setShake] = useState(false);
+  const splitBack = () => {
+    setShake(false);
+    setFailed(true);
+    if (valueProp === undefined) setOwn("");
+    onValueChange?.("");
+    setTyped({});
+    setStatus("idle");
+    refs.current[0]?.focus();
+  };
+  // The timer calls the splitBack of the last commit, so the callbacks are read fresh when it fires.
+  const splitBackNow = useRef(splitBack);
+  useEffect(() => {
+    splitBackNow.current = splitBack;
+  });
   useEffect(() => {
     if (status !== "error") return;
     const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the error can come from the status prop, and the shake depends on matchMedia, read on the client
     setShake(!still);
-    const t = window.setTimeout(() => {
-      setShake(false);
-      setFailed(true);
-      if (valueProp === undefined) setOwn("");
-      onValueChange?.("");
-      setTyped({});
-      setStatus("idle");
-      refs.current[0]?.focus();
-    }, still ? 0 : MOTION.slow + 20);
+    const t = window.setTimeout(() => splitBackNow.current(), still ? 0 : MOTION.slow + 20);
     return () => window.clearTimeout(t);
-    // Runs once per error; the callbacks are read fresh when it fires.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
   // Geometry for the focus tint and the merge, measured from the slots in the row's px.
   const [geo, setGeo] = useState<{ lefts: number[]; widths: number[]; h: number } | null>(null);
+  const groupsKey = groups?.join();
   useLayoutEffect(() => {
     const measure = () => {
       const els = boxes.current.slice(0, length);
@@ -260,7 +268,7 @@ export function OtpInput({
     const ro = new ResizeObserver(measure);
     ro.observe(row.current);
     return () => ro.disconnect();
-  }, [length, size, groups?.join()]);
+  }, [length, size, groupsKey]);
   const m = geo ? mergeOffsets(geo.lefts, geo.widths) : null;
 
   const onInput = (i: number, raw: string) => {
@@ -313,11 +321,27 @@ export function OtpInput({
 
   const verified = status === "verified";
   const tintAt = focus != null && geo && !merged ? focus : null;
+
+  // Speed shows as shape: while the focus tint slides to the next slot it stretches toward where it is going (at most
+  // 12%, anchored on the side it leaves) and settles as it lands. Only on a move between slots; reduced motion: none.
+  const tint = useRef<HTMLSpanElement>(null);
+  const lastTint = useRef<number | null>(tintAt);
+  useLayoutEffect(() => {
+    const from = lastTint.current;
+    lastTint.current = tintAt;
+    const el = tint.current;
+    if (from == null || tintAt == null || from === tintAt || !el || typeof el.animate !== "function" || prefersReducedMotion()) return;
+    el.style.transformOrigin = tintAt > from ? "0 50%" : "100% 50%";
+    const a = el.animate([{ scale: "1 1" }, { scale: "1.12 1", offset: 0.4 }, { scale: "1 1" }], { duration: MOTION.base, easing: EASE.out });
+    a.finished?.catch(() => {});
+    return () => a.cancel();
+  }, [tintAt]);
   const radius = size === "lg" ? 12 : 10;
   const announce = status === "verifying" ? "Checking the code" : verified ? verifiedLabel : failed ? "That code did not match" : "";
 
   return (
     <div data-kn-otp="" data-status={status} data-shake={shake || undefined} className="relative max-w-full">
+      <MotionStyle />
       <style href="kn-otp-input" precedence="default">{CSS}</style>
       <div ref={row} role="group" aria-label={label} aria-describedby={describedBy} aria-busy={status === "verifying" || undefined} className={cn("kn-otp-row relative flex max-w-full items-center gap-1.5 sm:gap-2", className)}>
         {/* One pill behind the merged slots: neutral while checking, green once verified, red on an error. */}
@@ -338,6 +362,7 @@ export function OtpInput({
         {geo && (
           <span
             aria-hidden="true"
+            ref={tint}
             data-slot="otp-focus"
             className={cn(
               "pointer-events-none absolute top-0 left-0 transition-[translate,opacity] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
@@ -416,7 +441,8 @@ export function OtpInput({
         {verified && m && (
           <span aria-hidden="true" className="pointer-events-none absolute top-0 z-[2] flex items-center justify-center gap-1.5 text-[14px] font-medium text-emerald-700 dark:text-emerald-300" style={{ left: m.left, width: m.width, height: geo!.h }}>
             <span className="kn-otp-rise flex items-center gap-1.5">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              {/* The rare beat: the check pops from small past its size and settles while the label rises. */}
+              <svg data-kn-m="confirm" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                 <path d="M3.5 8.5 6.5 11.5 12.5 5" />
               </svg>
               {verifiedLabel}

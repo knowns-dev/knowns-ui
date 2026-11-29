@@ -70,9 +70,12 @@ export function SecuritySettings({
   onSignOutOthers,
   onSignOut,
   sessionsDescription = "Where you're signed in right now.",
-  now = Date.now(),
+  now: nowProp,
   locale = "en-US",
 }: SecuritySettingsProps) {
+  // A snapshot taken on mount when no `now` is given (the clock is not read during render).
+  const [mountNow] = useState(() => Date.now());
+  const now = nowProp ?? mountNow;
   const [busy, setBusy] = useState<string | null>(null);
   const [loginResult, setLoginResult] = useState<SettingsResult | null>(null);
   const [sessionResult, setSessionResult] = useState<SettingsResult | null>(null);
@@ -95,7 +98,7 @@ export function SecuritySettings({
             {logins.map((l) => (
               <li key={l.id} className="flex items-center gap-3 py-2.5">
                 {l.icon && (
-                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg border bg-muted/40 [&_svg]:size-4">
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-muted/40 [&_svg]:size-4">
                     {l.icon}
                   </span>
                 )}

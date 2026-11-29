@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="token-stream" type="ui" title="Token stream" description="Text arriving token by token with a caret, like a model's reply; or follow a real stream." */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Caret, EASE, hash01, TextShell, useLive, useStep } from "./text-core";
 
 export interface TokenStreamProps {
@@ -78,21 +78,18 @@ export function TokenStream({ text, simulate = true, streaming, speed = 32, dela
   const [cycle, setCycle] = useState(0);
 
   // Keep what is already shown when the text grows (a stream) or restart when it changes.
-  const prevText = useRef(text);
-  useEffect(() => {
-    if (prevText.current === text) return;
-    const kept = keptTokens(prevText.current, text, n);
-    prevText.current = text;
-    if (simulate) setN(kept);
-    else setN(tokenize(text).length);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!simulate) setN(tokens.length);
-  }, [simulate, tokens.length]);
+  // Adjusted during render, so the new text never paints with the old count.
+  const [prevText, setPrevText] = useState(text);
+  if (prevText !== text) {
+    setPrevText(text);
+    setN(simulate ? keptTokens(prevText, text, n) : tokens.length);
+  } else if (!simulate && n !== tokens.length) setN(tokens.length);
 
   const done = n >= tokens.length;
   const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  useLayoutEffect(() => {
+    doneRef.current = onDone;
+  });
   useEffect(() => {
     if (simulate && done && tokens.length) doneRef.current?.();
   }, [simulate, done, tokens.length, cycle]);

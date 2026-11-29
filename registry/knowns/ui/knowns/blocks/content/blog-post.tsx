@@ -59,6 +59,7 @@ function LinkOrButton({ link, className, children }: { link: PostLink; className
 function Share({ url, links, title }: { url?: string; links: boolean; title: string }) {
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- share support is read after mount so the server and first client render agree
   useEffect(() => setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function"), []);
   const href = () => url ?? (typeof location !== "undefined" ? location.href : "");
   return (

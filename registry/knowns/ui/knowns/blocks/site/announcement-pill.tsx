@@ -118,7 +118,9 @@ export function AnnouncementPill({ label = "New", text, card, align = "center", 
   const [inner, setInner] = useState<PillState>(defaultOpen ? "open" : "closed");
   const state: PillState = openProp === undefined ? inner : openProp ? "open" : inner === "preview" ? "preview" : "closed";
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  });
 
   const send = useCallback(
     (e: PillEvent) => {
@@ -158,7 +160,11 @@ export function AnnouncementPill({ label = "New", text, card, align = "center", 
 
   // The body folds open a frame after the card mounts, so the surface grows down from the pill row.
   const [unfold, setUnfold] = useState(shown);
-  useEffect(() => setUnfold(shown), [shown]);
+  // A commit later on purpose, so the body folds open after the card mounts.
+  useEffect(() => {
+    const follow = () => setUnfold(shown);
+    follow();
+  }, [shown]);
 
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
@@ -204,12 +210,11 @@ export function AnnouncementPill({ label = "New", text, card, align = "center", 
   // The card narrows to fit and shifts inward, so a pill near an edge never pushes it out of view.
   const place = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ shift: number; max?: number }>({ shift: 0 });
+  // A closed card forgets its measured fit, so the next open measures from scratch.
+  if (!mounted && (fit.shift || fit.max !== undefined)) setFit({ shift: 0 });
   useLayoutEffect(() => {
     const el = place.current;
-    if (!mounted || !el || typeof window === "undefined") {
-      if (!mounted && (fit.shift || fit.max !== undefined)) setFit({ shift: 0 });
-      return;
-    }
+    if (!mounted || !el || typeof window === "undefined") return;
     const box = clipBox(el);
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const natural = Math.min(width, vw - 48);

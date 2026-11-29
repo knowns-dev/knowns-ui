@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="agent-lanes" type="ui" title="Agent lanes" description="Where every agent is right now: a lane per agent, tasks growing into now, hand-offs and approvals on the block." */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Actor, Approval, ApprovalDecision, Span, Task } from "@/registry/knowns/lib/knowns/types";
 import { useAgentSnapshot, type AgentRun } from "@/registry/knowns/lib/knowns/run";
 import { actorColors, rootAgent } from "@/registry/knowns/lib/knowns/status";
@@ -30,11 +30,17 @@ export interface AgentLanesProps {
 
 const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
+const NO_ACTORS: Actor[] = [];
+const NO_TASKS: Task[] = [];
+const NO_SPANS: Span[] = [];
+const NO_APPROVALS: Approval[] = [];
 const BLOCK_H = 30;
 const GAP = 6;
 const PAD = 7;
 const AXIS_H = 30;
 const END_PAD = 16;
+/** The wall clock. Blocks are laid out against it at each render on purpose; the strip moves per frame in between. */
+const wallClock = () => Date.now();
 
 type Status = "running" | "waiting" | "done" | "failed";
 
@@ -90,10 +96,10 @@ export function AgentLanes({
   className,
 }: AgentLanesProps) {
   const snap = useAgentSnapshot(run);
-  const actors = snap?.actors ?? actorsProp ?? [];
-  const tasks = snap?.tasks ?? tasksProp ?? [];
-  const spans = snap?.spans ?? spansProp ?? [];
-  const approvals = snap?.approvals ?? approvalsProp ?? [];
+  const actors = snap?.actors ?? actorsProp ?? NO_ACTORS;
+  const tasks = snap?.tasks ?? tasksProp ?? NO_TASKS;
+  const spans = snap?.spans ?? spansProp ?? NO_SPANS;
+  const approvals = snap?.approvals ?? approvalsProp ?? NO_APPROVALS;
 
   /* Track width */
   const axisRef = useRef<HTMLDivElement>(null);
@@ -115,41 +121,51 @@ export function AgentLanes({
    * are clipped there, so they grow smoothly. React re-renders on new data and once a second.
    * Time stands still while the pointer or focus is inside, or a popover is open.
    */
-  const origin = useRef(Date.now());
-  const frozenAt = useRef<number | null>(null);
+  const [origin] = useState(() => Date.now());
+  // The frozen time: state for render, mirrored in a ref for the frame loop.
+  const [frozenAt, setFrozenAt] = useState<number | null>(null);
+  const frozenRef = useRef<number | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const [, setTick] = useState(0);
   const pxPerMs = trackW > 0 ? trackW / range : 0;
-  const shiftAt = (t: number) => trackW - (t - origin.current) * pxPerMs;
+  const shiftAt = (t: number) => trackW - (t - origin) * pxPerMs;
 
   useEffect(() => {
     let raf = 0;
     const loop = () => {
-      if (frozenAt.current === null && stripRef.current) {
-        stripRef.current.style.transform = `translate3d(${trackW - (Date.now() - origin.current) * pxPerMs}px,0,0)`;
+      if (frozenRef.current === null && stripRef.current) {
+        stripRef.current.style.transform = `translate3d(${trackW - (Date.now() - origin) * pxPerMs}px,0,0)`;
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    const iv = setInterval(() => frozenAt.current === null && setTick((x) => (x + 1) % 1e9), 1000);
+    const iv = setInterval(() => {
+      if (frozenRef.current === null) setTick((x) => (x + 1) % 1e9);
+    }, 1000);
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(iv);
     };
-  }, [trackW, pxPerMs]);
+  }, [trackW, pxPerMs, origin]);
 
   const [open, setOpen] = useState<{ id: string; x: number; y: number; below: boolean } | null>(null);
   const hovering = useRef(false);
   const freeze = () => {
-    if (frozenAt.current === null) frozenAt.current = Date.now();
+    if (frozenRef.current !== null) return;
+    frozenRef.current = wallClock();
+    setFrozenAt(frozenRef.current);
+  };
+  const unfreeze = () => {
+    frozenRef.current = null;
+    setFrozenAt(null);
+    setTick((x) => (x + 1) % 1e9);
   };
   const thaw = () => {
     if (open) return;
-    frozenAt.current = null;
-    setTick((x) => (x + 1) % 1e9);
+    unfreeze();
   };
 
-  const now = frozenAt.current ?? Date.now();
+  const now = frozenAt ?? wallClock();
   const t0 = now - range;
 
   const colors = useMemo(() => actorColors(actors), [actors]);
@@ -223,10 +239,7 @@ export function AgentLanes({
   };
   const close = () => {
     setOpen(null);
-    if (!hovering.current) {
-      frozenAt.current = null;
-      setTick((x) => (x + 1) % 1e9);
-    }
+    if (!hovering.current) unfreeze();
   };
   useEffect(() => {
     if (!open) return;
@@ -260,11 +273,94 @@ export function AgentLanes({
     <span
       aria-hidden="true"
       style={{ ["--hue" as string]: colors.get(a.id) ?? "var(--muted-foreground)" }}
-      className={cn("grid flex-none place-items-center rounded-lg border bg-muted/40 text-[11px] font-semibold text-[var(--hue)]", size)}
+      className={cn("grid flex-none place-items-center rounded-lg border border-border bg-muted/40 text-[11px] font-semibold text-[var(--hue)]", size)}
     >
       <span className="grid size-[62%] place-items-center [&>svg]:size-full">{actorIcon(a, a === root)}</span>
     </span>
   );
+
+  /* Task popover */
+  let popover: ReactNode = null;
+  if (open && openT) {
+    const st = statusOf(openT);
+    const actor = byId.get(openT.actor);
+    const approval = pendingByTask.get(openT.id);
+    const tools = toolsOf(openT);
+    const handoff = openT.handoffTo ? byId.get(openT.handoffTo) : undefined;
+    popover = (
+      <div
+        data-lanes-popover
+        role="dialog"
+        aria-label={openT.title}
+        style={{ left: open.x, top: open.y }}
+        className={cn(
+          "absolute z-30 w-[300px] -translate-x-1/2 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-xl",
+          !open.below && "-translate-y-full",
+        )}
+      >
+        <div className="flex items-start gap-2.5">
+          {actor && avatar(actor, "size-8")}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13.5px] font-semibold">{openT.title}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {actor?.label} ·{" "}
+              <span
+                className={cn(
+                  st === "running" && "text-[color:var(--kn-accent,var(--primary))]",
+                  st === "waiting" && "text-amber-700 dark:text-amber-400",
+                  st === "failed" && "text-red-600 dark:text-red-400",
+                  st === "done" && "text-emerald-700 dark:text-emerald-400",
+                )}
+              >
+                {st === "running" ? "Running" : st === "waiting" ? "Needs you" : st === "failed" ? "Failed" : "Done"}
+              </span>{" "}
+              · {fmtDur((openT.endedAt ?? now) - openT.startedAt)}
+            </div>
+          </div>
+        </div>
+
+        {approval ? (
+          <>
+            <p className="mt-3 text-[13px] font-medium">{approval.title}</p>
+            {approval.detail && (
+              <pre className="kn-scroll mt-2 max-h-32 overflow-auto rounded-lg border bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap">
+                {approval.detail}
+              </pre>
+            )}
+            <div className="mt-3 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => decide(approval, "denied")}>
+                Deny
+              </Button>
+              <Button size="sm" autoFocus onClick={() => decide(approval, "approved")}>
+                Approve
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            {openT.summary && <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">{openT.summary}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs text-muted-foreground">
+              <span className="tabular-nums">{callsIn(openT)} tool calls</span>
+              {tools.length > 0 && (
+                <span className="flex items-center gap-1">
+                  {tools.slice(0, 5).map((id) => (
+                    <span key={id} title={byId.get(id)?.label} className="grid size-4 place-items-center [&>svg]:size-full">
+                      {byId.get(id) ? actorIcon(byId.get(id)!) : null}
+                    </span>
+                  ))}
+                </span>
+              )}
+              {handoff && (
+                <span className="ml-auto">
+                  Handed to <span className="font-medium text-foreground">{handoff.label}</span>
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
@@ -282,7 +378,7 @@ export function AgentLanes({
         if (!e.currentTarget.contains(e.relatedTarget as Node) && !hovering.current) thaw();
       }}
       // Not overflow-hidden: the task popover may extend past the card. The strip clips itself.
-      className={cn("@container rounded-2xl border bg-card text-[13px] text-card-foreground shadow-xs", className)}
+      className={cn("@container rounded-2xl border border-border bg-card text-[13px] text-card-foreground shadow-xs", className)}
     >
       {header !== false && (
         <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
@@ -395,8 +491,8 @@ export function AgentLanes({
                   const a = where.get(t.id);
                   const b = next && where.get(next.id);
                   if (!a || !b || !next) return null;
-                  const x1 = (end - origin.current) * pxPerMs;
-                  const x2 = (next.startedAt - origin.current) * pxPerMs;
+                  const x1 = (end - origin) * pxPerMs;
+                  const x2 = (next.startedAt - origin) * pxPerMs;
                   return (
                     <path
                       key={t.id}
@@ -415,7 +511,7 @@ export function AgentLanes({
                 mine.map((t) => {
                   const st = statusOf(t);
                   const live = st === "running" || st === "waiting";
-                  const left = (t.startedAt - origin.current) * pxPerMs;
+                  const left = (t.startedAt - origin) * pxPerMs;
                   const shown = (Math.min(t.endedAt ?? now, now) - Math.max(t.startedAt, t0)) * pxPerMs;
                   // Live blocks reach 2.5s past "now" (React re-renders every second, so the end never
                   // shows before the line) and are clipped there; their centre stays clickable.
@@ -511,88 +607,7 @@ export function AgentLanes({
         {lanes.length === 0 && <div className="px-4 py-8 text-center text-muted-foreground">No agents yet.</div>}
 
         {/* Task popover */}
-        {open &&
-          openT &&
-          (() => {
-            const st = statusOf(openT);
-            const actor = byId.get(openT.actor);
-            const approval = pendingByTask.get(openT.id);
-            const tools = toolsOf(openT);
-            const handoff = openT.handoffTo ? byId.get(openT.handoffTo) : undefined;
-            return (
-              <div
-                data-lanes-popover
-                role="dialog"
-                aria-label={openT.title}
-                style={{ left: open.x, top: open.y }}
-                className={cn(
-                  "absolute z-30 w-[300px] -translate-x-1/2 rounded-xl border bg-popover p-3.5 text-popover-foreground shadow-xl",
-                  !open.below && "-translate-y-full",
-                )}
-              >
-                <div className="flex items-start gap-2.5">
-                  {actor && avatar(actor, "size-8")}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13.5px] font-semibold">{openT.title}</div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {actor?.label} ·{" "}
-                      <span
-                        className={cn(
-                          st === "running" && "text-[color:var(--kn-accent,var(--primary))]",
-                          st === "waiting" && "text-amber-700 dark:text-amber-400",
-                          st === "failed" && "text-red-600 dark:text-red-400",
-                          st === "done" && "text-emerald-700 dark:text-emerald-400",
-                        )}
-                      >
-                        {st === "running" ? "Running" : st === "waiting" ? "Needs you" : st === "failed" ? "Failed" : "Done"}
-                      </span>{" "}
-                      · {fmtDur((openT.endedAt ?? now) - openT.startedAt)}
-                    </div>
-                  </div>
-                </div>
-
-                {approval ? (
-                  <>
-                    <p className="mt-3 text-[13px] font-medium">{approval.title}</p>
-                    {approval.detail && (
-                      <pre className="kn-scroll mt-2 max-h-32 overflow-auto rounded-lg border bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap">
-                        {approval.detail}
-                      </pre>
-                    )}
-                    <div className="mt-3 flex justify-end gap-2">
-                      <Button variant="secondary" size="sm" onClick={() => decide(approval, "denied")}>
-                        Deny
-                      </Button>
-                      <Button size="sm" autoFocus onClick={() => decide(approval, "approved")}>
-                        Approve
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {openT.summary && <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">{openT.summary}</p>}
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs text-muted-foreground">
-                      <span className="tabular-nums">{callsIn(openT)} tool calls</span>
-                      {tools.length > 0 && (
-                        <span className="flex items-center gap-1">
-                          {tools.slice(0, 5).map((id) => (
-                            <span key={id} title={byId.get(id)?.label} className="grid size-4 place-items-center [&>svg]:size-full">
-                              {byId.get(id) ? actorIcon(byId.get(id)!) : null}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                      {handoff && (
-                        <span className="ml-auto">
-                          Handed to <span className="font-medium text-foreground">{handoff.label}</span>
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })()}
+        {popover}
       </div>
     </section>
   );

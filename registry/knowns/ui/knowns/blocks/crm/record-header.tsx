@@ -70,7 +70,7 @@ export function RecordHeader({ kind = "contact", name, role, company, line, imag
   const hasFacts = Boolean(owner || shown.length);
 
   return (
-    <header className={cn("rounded-2xl border bg-card text-card-foreground shadow-xs", className)}>
+    <header className={cn("rounded-2xl border border-border bg-card text-card-foreground shadow-xs", className)}>
       <div className="flex flex-col gap-4 px-5 pt-5 pb-4 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar label={name} src={image} initials={initialsOf(name, kind)} size="xl" shape={kind === "company" ? "square" : "circle"} decorative />

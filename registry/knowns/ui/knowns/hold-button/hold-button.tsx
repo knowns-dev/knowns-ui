@@ -141,11 +141,12 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         onKeyUp={(e) => (e.key === " " || e.key === "Enter") && release()}
         onBlur={release}
       >
-        {/* The fill follows the clock while held (no transition); let go and it draws back. */}
+        {/* The fill follows the clock while held (no transition); let go and it draws back. It sits above the label so the
+            label never shows through it, and the inverted copy sits above the fill. */}
         <span
           aria-hidden="true"
           data-slot="hold-fill"
-          className={cn("absolute inset-0 origin-left", t.fill, !holding && "transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", (done || busy) && "opacity-0")}
+          className={cn("absolute inset-0 z-[1] origin-left", t.fill, !holding && "transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", (done || busy) && "opacity-0")}
           style={{ transform: `scaleX(${progress})` }}
         />
         {/* The label again, inverted, clipped to the fill: it stays readable over both parts. */}
@@ -153,7 +154,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
           <span
             aria-hidden="true"
             data-slot="hold-ink"
-            className={cn("pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5", t.ink, !holding && "transition-[clip-path] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none")}
+            className={cn("pointer-events-none absolute inset-0 z-[2] flex items-center justify-center gap-1.5", t.ink, !holding && "transition-[clip-path] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none")}
             style={{ clipPath: `inset(0 ${+((1 - progress) * 100).toFixed(2)}% 0 0)` }}
           >
             {children}

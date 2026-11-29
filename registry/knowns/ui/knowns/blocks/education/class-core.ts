@@ -107,7 +107,10 @@ export function masteryByTopic(book: ScoreBook, studentId: string, assignments: 
   const by = new Map<string, (number | null)[]>();
   for (const a of assignments) {
     const t = a.topic ?? "General";
-    if (!by.has(t)) (by.set(t, []), order.push(t));
+    if (!by.has(t)) {
+      by.set(t, []);
+      order.push(t);
+    }
     by.get(t)!.push(percentOf(book[studentId]?.[a.id], a.max));
   }
   return order.map((topic) => {

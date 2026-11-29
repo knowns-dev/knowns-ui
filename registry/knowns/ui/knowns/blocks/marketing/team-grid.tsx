@@ -83,7 +83,7 @@ function Card({ m }: { m: TeamMember }) {
   const [open, setOpen] = useState(false);
   const long = (m.bio?.length ?? 0) > BIO_CLAMP;
   return (
-    <li className="flex h-full flex-col gap-4 rounded-2xl border bg-card p-5">
+    <li className="flex h-full flex-col gap-4 rounded-2xl border border-border bg-card p-5">
       <div className="flex items-center gap-4">
         <Avatar label={m.name} src={m.avatar} size="xl" shape="circle" decorative />
         <div className="min-w-0">

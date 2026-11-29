@@ -202,6 +202,7 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
   const io = useRef<IntersectionObserver | null>(null);
   useEffect(() => {
     if (!allowed) return;
+    const seen = visible.current;
     // Mount and unmount only once scrolling settles, and as a transition, so a fast scroll never pays for
     // mounting previews it is already past and frames keep their budget.
     let idle = 0;
@@ -271,7 +272,7 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
       removeEventListener("scroll", onScroll);
       io.current?.disconnect();
       io.current = null;
-      visible.current.clear();
+      seen.clear();
       current.current = new Set();
       setMounted(new Set());
     };
@@ -323,7 +324,14 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   // "fit": the sample's visible content (a tight box around it, not its declared width), measured once rendered.
   const [nat, setNat] = useState<{ w: number; h: number; x: number; y: number } | null>(null);
+  // Big samples shrink to fit; small ones grow (up to 1.75x) so a row of samples reads evenly.
+  const fitScale = size && nat ? sampleScale(size, nat) : 0;
+  // The scale now applied, for the measure below; written before it runs in the same commit.
   const applied = useRef(1);
+  useLayoutEffect(() => {
+    applied.current = fitScale || 1;
+  });
+  const unsized = size === null;
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el || width !== "fit") return;
@@ -335,7 +343,7 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
     ro.observe(el);
     measure();
     return () => ro.disconnect();
-  }, [width, size === null]);
+  }, [width, unsized]);
   const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
     const el = box.current;
@@ -350,9 +358,6 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
     return () => window.clearTimeout(t);
   }, []);
   const scale = size && width !== "fit" ? size.w / width : 0;
-  // Big samples shrink to fit; small ones grow (up to 1.75x) so a row of samples reads evenly.
-  const fitScale = size && nat ? sampleScale(size, nat) : 0;
-  applied.current = fitScale || 1;
   const ready = width === "fit" ? fitScale > 0 : true;
   // A lazy preview mounts empty first (and a docs page mounts hidden until its example is placed): wait until something
   // visible has painted in it, so the layer never fades in over the poster while still blank.
@@ -471,8 +476,9 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
   // A paused page preview is taken off the screen; a pausable one stays and freezes itself.
   const running = isLive && !(paused && !item.pausable);
   const [mounted, setMounted] = useState(false);
+  if (running && !mounted) setMounted(true);
   useEffect(() => {
-    if (running) return setMounted(true);
+    if (running) return;
     const t = window.setTimeout(() => setMounted(false), 140);
     return () => window.clearTimeout(t);
   }, [running]);
@@ -607,7 +613,9 @@ export function TemplateCard({ item, countNoun = "screen", onSelect }: { item: C
             className="knt-scroll absolute inset-x-0 top-0 block w-full will-change-transform"
             style={{ "--knt-shift": `${shift}%`, "--knt-dur": `${templateDuration(shot.width, shot.height)}ms` } as CSSProperties}
           >
+            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
             <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading="lazy" decoding="async" className={cn("block h-auto w-full", shot.dark && "dark:hidden")} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
             {shot.dark && <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading="lazy" decoding="async" className="hidden h-auto w-full dark:block" />}
           </span>
         ) : (

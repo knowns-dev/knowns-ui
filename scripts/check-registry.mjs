@@ -22,6 +22,23 @@
  *    actors/spans, AgentMonitor with static steps, PageHeader), plus a small client island that drives
  *    AgentGraph + AgentLanes + Button from createAgentRun. Then `tsc --noEmit` and `next build`.
  *    Also checks statically that every installed .tsx calling React hooks starts with "use client".
+ * 5. Lint: Next.js 16 apps made by create-next-app@16 with their stock eslint.config.mjs (eslint-config-next
+ *    core-web-vitals + typescript, which carries the React Compiler rules), on several stacks, because the React
+ *    Compiler rules change between plugin releases and an app keeps whatever its lockfile pinned:
+ *      latest        create-next-app@16 as it installs today
+ *      oldest        eslint-config-next 16.0.0 with eslint-plugin-react-hooks pinned to 7.0.0 (npm overrides)
+ *      hooks-7.0.1   the same, with each plugin release in between (see LINT_STACKS)
+ *    Every item (Free and Pro, the local server serves both) is installed together in each app, then `eslint`
+ *    runs on the installed files with unused eslint-disable directives reported as errors: a disable that only
+ *    one version needs is a failure on the other. It is a ratchet: tests/fixtures/next-lint-baseline.json holds
+ *    the allowed count per source file and rule, the same for every stack. A count above it fails, a file or rule
+ *    not in it starts at 0, and a count below it fails too until the baseline is lowered (to the highest stack):
+ *      bun run registry:check -- --lint-only --lint-update-baseline
+ *    The baseline is empty today: every file is held at 0 on every stack.
+ *      --no-lint            skip it
+ *      --lint-only          only this step (fast loop while fixing)
+ *      --lint-app <dir>     reuse the apps: <dir> for latest, <dir>-<stack> for the others (created if missing)
+ *      --lint-json <file>   also write the raw eslint JSON (<file> for latest, <file>.<stack>.json for the others)
  * Prints a pass/fail table; exits 1 if anything failed.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -52,6 +69,25 @@ const port = Number(opt("port", "0")) || 0;
 const keep = flag("keep");
 const buildEach = flag("build-each");
 const appArg = opt("app", "");
+const lintOnly = flag("lint-only");
+const lintOn = lintOnly || !flag("no-lint");
+const lintAppArg = opt("lint-app", "");
+const lintJson = opt("lint-json", "");
+const lintUpdate = flag("lint-update-baseline");
+const verbose = flag("verbose");
+const LINT_BASELINE = path.join(ROOT, "tests/fixtures/next-lint-baseline.json");
+/**
+ * The lint stacks: the latest, the oldest eslint-config-next 16 with the oldest React Compiler plugin it allows, and
+ * each plugin release in between. Every one changed which lines the React Compiler rules report, and a lockfile can
+ * hold any of them (7.0.1 reported lines that 7.0.0 and 7.1.1 both pass). Add a stack when a new 7.x is released.
+ */
+const OLDEST = { "eslint-config-next": "16.0.0" };
+const LINT_STACKS = [
+  { key: "latest", suffix: "" },
+  { key: "oldest", suffix: "-oldest", pin: OLDEST, overrides: { "eslint-plugin-react-hooks": "7.0.0" } },
+  { key: "hooks-7.0.1", suffix: "-hooks-7.0.1", pin: OLDEST, overrides: { "eslint-plugin-react-hooks": "7.0.1" } },
+  { key: "hooks-7.1.0", suffix: "-hooks-7.1.0", pin: OLDEST, overrides: { "eslint-plugin-react-hooks": "7.1.0" } },
+];
 /** Alternate registry.json (e.g. a proposal with items not merged yet). File paths inside stay relative to the repo root. */
 const registryPath = path.resolve(opt("registry", path.join(ROOT, "registry.json")));
 
@@ -75,6 +111,7 @@ function run(cmd, args, cwd, { timeout = 600_000, env = {} } = {}) {
 }
 const runSync = (cmd, args, cwd) => spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, CI: "1" } });
 const git = (cwd, ...args) => runSync("git", ["-c", "user.email=check@knowns", "-c", "user.name=check", ...args], cwd);
+const pad = (s, n) => String(s).padEnd(n);
 const short = (s, n = 160) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /* ── 1. Local registry ── */
@@ -144,6 +181,14 @@ fs.writeFileSync(localJson, JSON.stringify(registry).replaceAll(PROD, base));
   log(`built ${fs.readdirSync(path.join(tmp, "r")).length - 1} items, serving at ${base}`);
 }
 
+if (lintOnly) {
+  const lint = await lintAll();
+  printLint(lint);
+  server.close();
+  if (!keep) fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(lint.ok ? 0 : 1);
+}
+
 /* ── 2. Base app ── */
 
 let app = appArg ? path.resolve(appArg) : path.join(tmp, "app");
@@ -192,7 +237,8 @@ const installed = new Set([...Object.keys(basePkg.dependencies ?? {}), ...Object
 
 /** Files the install created or changed in a worktree. */
 function changedFiles(dir) {
-  const st = git(dir, "status", "--porcelain", "--untracked-files=all").stdout.trim();
+  // Only trailing whitespace: a leading space is part of the first status code (" M path").
+  const st = git(dir, "status", "--porcelain", "--untracked-files=all").stdout.trimEnd();
   return st ? st.split("\n").map((l) => ({ status: l.slice(0, 2).trim(), file: l.slice(3) })) : [];
 }
 
@@ -304,9 +350,10 @@ if (flag("smoke")) {
   };
 }
 
+const lint = lintOn ? await lintAll() : null;
+
 /* ── Report ── */
 
-const pad = (s, n) => String(s).padEnd(n);
 console.log("\n" + [pad("item", 20), pad("add", 5), pad("files", 6), pad("tsc", 5), ...(buildEach ? [pad("build", 6)] : []), pad("result", 7), "notes"].join(" "));
 for (const r of results)
   console.log(
@@ -316,7 +363,8 @@ if (combined) {
   console.log(`\nall items together: add ${combined.add ? "ok" : "FAIL"} · tsc ${combined.tsc ? "ok" : "FAIL"} · next build ${combined.build ? "ok" : "FAIL"}${combined.notes.length ? "\n  " + combined.notes.join("\n  ") : ""}`);
   console.log(`smoke page: ${path.join(app, "app/smoke/page.tsx")} (run \`npx next dev\` in ${app} and open /smoke)`);
 }
-const failed = results.filter((r) => !r.ok).length + (combined && !(combined.add && combined.tsc && combined.build) ? 1 : 0);
+if (lint) printLint(lint);
+const failed = results.filter((r) => !r.ok).length + (combined && !(combined.add && combined.tsc && combined.build) ? 1 : 0) + (lint && !lint.ok ? 1 : 0);
 console.log(`\n${results.length - results.filter((r) => !r.ok).length}/${results.length} items pass${failed ? `, ${failed} failure(s)` : ""}.`);
 
 server.close();
@@ -324,6 +372,161 @@ for (const d of fs.readdirSync(tmp).filter((d) => d.startsWith("wt-"))) git(app,
 if (!keep && !appArg) fs.rmSync(tmp, { recursive: true, force: true });
 else log(`kept ${tmp}`);
 process.exit(failed ? 1 : 0);
+
+/* ── 5. Lint in a stock Next.js 16 app ── */
+
+/** Lints on every stack at once, then checks each against the one baseline. */
+async function lintAll() {
+  const runs = await Promise.all(LINT_STACKS.map((stack) => lintStep(stack)));
+  if (lintUpdate && !only.length && runs.every((r) => !r.error)) {
+    // The baseline is the highest count of any stack for each file and rule.
+    const merged = {};
+    for (const r of runs) for (const [file, rules] of Object.entries(r.now)) for (const [rule, n] of Object.entries(rules)) (merged[file] ??= {})[rule] = Math.max(merged[file][rule] ?? 0, n);
+    const sorted = Object.fromEntries(Object.keys(merged).sort().map((k) => [k, Object.fromEntries(Object.entries(merged[k]).sort())]));
+    fs.writeFileSync(LINT_BASELINE, JSON.stringify(sorted, null, 2) + "\n");
+    log(`lint: wrote ${path.relative(ROOT, LINT_BASELINE)} (${Object.keys(sorted).length} files)`);
+  }
+  const baseline = fs.existsSync(LINT_BASELINE) ? JSON.parse(fs.readFileSync(LINT_BASELINE, "utf8")) : {};
+  const stacks = runs.map((r) => (r.error ? r : judge(r, baseline)));
+  // A count is stale when it is below the baseline on every stack. A subset run (--only) cannot tell a fixed file
+  // from one it did not install, so it only checks for new problems.
+  const stale = [];
+  if (!only.length && runs.every((r) => !r.error))
+    for (const [file, rules] of Object.entries(baseline))
+      for (const [rule, was] of Object.entries(rules)) {
+        const n = Math.max(...runs.map((r) => r.now[file]?.[rule] ?? 0));
+        if (n < was) stale.push(`${file} ${rule} ${was} -> ${n}`);
+      }
+  return { ok: stacks.every((r) => r.ok) && !stale.length, stacks, stale };
+}
+
+/** Creates (or reuses) one stack's Next 16 app, installs the items together and lints what they installed. */
+async function lintStep(stack) {
+  const dir = (lintAppArg ? path.resolve(lintAppArg) : path.join(tmp, "next16")) + stack.suffix;
+  const fail = (error) => ({ stack: stack.key, ok: false, error });
+  if (!fs.existsSync(path.join(dir, "components.json"))) {
+    log(`lint (${stack.key}): creating a Next.js 16 app with its stock eslint config…`);
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const created = await run(
+      "npx",
+      ["-y", "create-next-app@16", path.basename(dir), "--ts", "--tailwind", "--app", "--no-src-dir", "--eslint", "--no-turbopack", "--import-alias", "@/*", "--use-npm", "--yes"],
+      path.dirname(dir),
+      { timeout: 900_000 },
+    );
+    if (created.code !== 0) return fail(`create-next-app@16 failed: ${short(created.out.slice(-400), 400)}`);
+    if (stack.pin || stack.overrides) {
+      const pkgPath = path.join(dir, "package.json");
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      Object.assign(pkg.devDependencies, stack.pin ?? {});
+      pkg.overrides = { ...pkg.overrides, ...stack.overrides };
+      fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+      const pinned = await run("npm", ["install", "--no-audit", "--no-fund"], dir, { timeout: 900_000 });
+      if (pinned.code !== 0) return fail(`pinning the ${stack.key} lint stack failed: ${short(pinned.out.slice(-400), 400)}`);
+    }
+    const init = await run("npx", ["-y", SHADCN, "init", "-y", "-d"], dir);
+    if (init.code !== 0) return fail(`shadcn init failed: ${short(init.out.slice(-400), 400)}`);
+    if (!fs.existsSync(path.join(dir, ".git"))) git(dir, "init", "-q");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "base: next 16 + shadcn init");
+  }
+  git(dir, "reset", "-q", "--hard", "HEAD");
+  git(dir, "clean", "-qfd", "-e", "node_modules");
+  const names = only.length ? items : registry.items.map((i) => i.name);
+  const version = (pkg) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, "node_modules", pkg, "package.json"), "utf8")).version;
+    } catch {
+      return "?";
+    }
+  };
+  const versions = `eslint-config-next ${version("eslint-config-next")}, react-hooks ${version("eslint-plugin-react-hooks")}`;
+  log(`lint (${stack.key}: ${versions}): installing ${names.length} items into ${dir}…`);
+  const add = await run("npx", ["-y", SHADCN, "add", ...names.map(urlOf), "-y", "-o"], dir, { timeout: 900_000 });
+  if (add.code !== 0) return fail(`add failed: ${short(add.out.slice(-400), 400)}`);
+  const files = changedFiles(dir)
+    .map((f) => f.file)
+    .filter((f) => /\.(tsx?|jsx?|mjs)$/.test(f));
+  const res = await run("npx", ["eslint", "-f", "json", "--no-warn-ignored", "--report-unused-disable-directives-severity", "error", ...files], dir, { timeout: 900_000 });
+  let report;
+  try {
+    report = JSON.parse(res.out.slice(res.out.indexOf("[")));
+  } catch {
+    return fail(`eslint did not run: ${short(res.out.slice(-400), 400)}`);
+  }
+  if (lintJson) fs.writeFileSync(path.resolve(stack.suffix ? `${lintJson}.${stack.key}.json` : lintJson), JSON.stringify(report, null, 1));
+  // Which items ship each installed file, and whether any of them is Free.
+  let free = null;
+  if (fs.existsSync(path.join(ROOT, "src/docs/tiers.ts"))) {
+    try {
+      const { freeClosure, readFreeRoots } = await import("./registry-split.mjs");
+      free = freeClosure(registry.items, readFreeRoots(fs.readFileSync(path.join(ROOT, "src/docs/tiers.ts"), "utf8")));
+    } catch (err) {
+      log(`lint: cannot read tiers (${err.message}); every file counts as Free`);
+    }
+  }
+  // Installed path -> the registry source it came from, and the items that ship it.
+  const owners = new Map();
+  const source = new Map();
+  for (const it of registry.items)
+    for (const f of it.files ?? []) {
+      if (!f.target) continue;
+      const t = path.normalize(f.target);
+      owners.set(t, [...(owners.get(t) ?? []), it.name]);
+      source.set(t, f.path);
+    }
+  /** { "registry/knowns/...": { rule: count } } */
+  const now = {};
+  const byFile = [];
+  let total = 0;
+  for (const r of report) {
+    if (!r.messages.length) continue;
+    const rel = path.normalize(path.relative(dir, r.filePath));
+    const key = source.get(rel) ?? rel;
+    const own = owners.get(rel) ?? [];
+    const tier = !free || !own.length || own.some((n) => free.has(n)) ? "Free" : "Pro";
+    const rules = {};
+    for (const m of r.messages) rules[m.ruleId ?? "eslint"] = (rules[m.ruleId ?? "eslint"] ?? 0) + 1;
+    now[key] = rules;
+    total += r.messages.length;
+    byFile.push({ file: key, tier, rules, messages: r.messages.map((m) => `${m.line}:${m.column} ${m.ruleId ?? "eslint"} ${short(m.message.split("\n")[0], 110)}`) });
+  }
+  return { stack: stack.key, versions, now, byFile, total, files: files.length };
+}
+
+/** One stack's run against the baseline: counts above it are new problems, counts below it are a stale baseline. */
+function judge({ stack, versions, byFile, total, files }, baseline) {
+  const over = [];
+  for (const f of byFile)
+    for (const [rule, n] of Object.entries(f.rules)) {
+      const was = baseline[f.file]?.[rule] ?? 0;
+      if (n > was) over.push({ ...f, rule, n, was });
+    }
+  byFile.sort((a, b) => (a.tier === b.tier ? a.file.localeCompare(b.file) : a.tier === "Free" ? -1 : 1));
+  const sum = (fs_) => fs_.reduce((n, f) => n + Object.values(f.rules).reduce((a, b) => a + b, 0), 0);
+  return { stack, versions, ok: !over.length, total, free: sum(byFile.filter((f) => f.tier === "Free")), files, byFile, over };
+}
+
+function printLint(all) {
+  for (const lint of all.stacks) printStack(lint);
+  if (all.stale.length) console.log(`  fixed, so lower the baseline (bun run registry:check -- --lint-only --lint-update-baseline):\n    ${all.stale.join("\n    ")}`);
+}
+
+function printStack(lint) {
+  const head = `lint (Next 16 ${lint.stack}${lint.versions ? `: ${lint.versions}` : ""})`;
+  if (lint.error) return console.log(`\n${head}: FAIL · ${lint.error}`);
+  console.log(`\n${head}: ${lint.ok ? "ok" : "FAIL"} · ${lint.total} problems (${lint.free} in Free files, ${lint.total - lint.free} in Pro) across ${lint.files} installed files, baseline in ${path.relative(ROOT, LINT_BASELINE)}`);
+  if (verbose) for (const f of lint.byFile) console.log(`  ${pad(f.tier, 5)} ${f.file}  ${Object.entries(f.rules).map(([r, n]) => `${r} ${n}`).join(", ")}`);
+  if (lint.over.length) {
+    console.log(`  new problems (above the baseline):`);
+    const seen = new Set();
+    for (const o of lint.over) {
+      console.log(`  ${pad(o.tier, 5)} ${o.file}  ${o.rule} ${o.was} -> ${o.n}`);
+      if (seen.has(o.file)) continue;
+      seen.add(o.file);
+      for (const m of o.messages.filter((m) => m.includes(` ${o.rule} `)).slice(0, 4)) console.log(`        ${m}`);
+    }
+  }
+}
 
 /* ── Smoke page ── */
 

@@ -6,6 +6,7 @@
  * provider (Stripe, Polar, Paddle). Cancel asks for confirmation.
  */
 import { useState, type ReactNode } from "react";
+import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { Badge, type BadgeTone } from "../../badge";
 import { Button, buttonClass } from "../../button";
 import { Dialog } from "../../dialog";
@@ -63,8 +64,12 @@ export interface Invoice {
   amount: number;
   currency?: string;
   status: InvoiceStatus;
+  /** What was bought, e.g. "Pro lifetime". With any description the invoices show as a table. */
+  description?: string;
   /** PDF or hosted invoice page. */
   href?: string;
+  /** This row's action label, e.g. "Receipt" for a bank transfer. Default invoiceActionLabel. */
+  actionLabel?: string;
 }
 
 export interface BillingSettingsProps {
@@ -95,6 +100,26 @@ export interface BillingSettingsProps {
   /** For "expires soon" and the like; defaults to now. */
   now?: number;
   locale?: string;
+  /** Replaces the status badge beside the plan name, e.g. { label: "Waiting for transfer", tone: "warning" }; null hides it. */
+  badge?: { label: string; tone: BadgeTone } | null;
+  /** Replaces the price on the right, e.g. a local currency; null hides it (a plan granted for free). */
+  price?: ReactNode | null;
+  /** More under the plan line: transfer details, upgrade options. */
+  planBody?: ReactNode;
+  /** Replaces the plan's buttons (change plan, manage billing). */
+  planActions?: ReactNode;
+  /** "body" puts the plan's buttons under the plan line instead of the section header. Default "header". */
+  planActionsAt?: "header" | "body";
+  /** A card beside the plan on wide screens, e.g. what the plan includes. */
+  aside?: ReactNode;
+  /** For invoices without an href: opens the receipt elsewhere (e.g. the billing portal). Shows the action label on each row. */
+  onOpenInvoice?: (invoice: Invoice) => void;
+  /** The row action. Default "Download" for an href, "Receipt" with onOpenInvoice. */
+  invoiceActionLabel?: string;
+  /** Which rows without an href get the onOpenInvoice button. Default all of them. */
+  canOpenInvoice?: (invoice: Invoice) => boolean;
+  /** Shown when there are no invoices. Default "No invoices yet." */
+  invoicesEmpty?: ReactNode;
 }
 
 const PLAN_TONE: Record<PlanStatus, BadgeTone> = { active: "success", trialing: "info", past_due: "danger", canceled: "neutral" };
@@ -117,9 +142,22 @@ export function BillingSettings({
   onUpdatePayment,
   onCancel,
   onResume,
-  now = Date.now(),
+  now: nowProp,
   locale = "en-US",
+  badge,
+  price,
+  planBody,
+  planActions: actionsOverride,
+  planActionsAt = "header",
+  aside,
+  onOpenInvoice,
+  invoiceActionLabel,
+  canOpenInvoice,
+  invoicesEmpty,
 }: BillingSettingsProps) {
+  // A snapshot taken on mount when no `now` is given (the clock is not read during render).
+  const [mountNow] = useState(() => Date.now());
+  const now = nowProp ?? mountNow;
   const [managing, setManaging] = useState(false);
   const manage = async () => {
     if (!onManageBilling) return;
@@ -160,7 +198,7 @@ export function BillingSettings({
       {changePlanLabel}
     </Button>
   ) : null;
-  const planActions =
+  const planActions = actionsOverride !== undefined ? actionsOverride :
     changePlan || onManageBilling ? (
       <>
         {onManageBilling && (
@@ -172,11 +210,51 @@ export function BillingSettings({
       </>
     ) : null;
 
-  return (
-    <>
+  const linkClass = "rounded text-[13px] underline-offset-[3px] hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring";
+  const invoiceAction = (inv: Invoice) => {
+    const of = inv.number ?? shortDate(inv.date, locale);
+    if (inv.href) {
+      const label = inv.actionLabel ?? invoiceActionLabel ?? "Download";
+      return (
+        <a href={inv.href} target="_blank" rel="noreferrer" className={linkClass} aria-label={`${label} for ${of}`}>
+          {label}
+        </a>
+      );
+    }
+    if (!onOpenInvoice || (canOpenInvoice && !canOpenInvoice(inv))) return null;
+    const label = inv.actionLabel ?? invoiceActionLabel ?? "Receipt";
+    return (
+      <button type="button" onClick={() => onOpenInvoice(inv)} className={linkClass} aria-label={`${label} for ${of}`}>
+        {label}
+      </button>
+    );
+  };
+
+  const invoiceList = (className?: string) => (
+          <ul className={cn("-my-2 divide-y", className)} aria-label="Invoices">
+            {invoices.map((inv) => (
+              <li key={inv.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+                <div className="min-w-0">
+                  <div className="font-medium">{shortDate(inv.date, locale)}</div>
+                  {inv.description && <div className="truncate text-[12.5px] text-muted-foreground">{inv.description}</div>}
+                  {inv.number && <div className="truncate font-mono text-[11.5px] text-muted-foreground">{inv.number}</div>}
+                </div>
+                <span className="text-right tabular-nums">{money(inv.amount, inv.currency ?? currency, locale)}</span>
+                <span className="col-start-1 sm:col-start-auto">
+                  <Badge tone={INVOICE_TONE[inv.status]} size="sm">
+                    {INVOICE_STATUS_LABEL[inv.status]}
+                  </Badge>
+                </span>
+                <span className="text-right">{invoiceAction(inv)}</span>
+              </li>
+            ))}
+          </ul>
+  );
+
+  const planSection = (
       <SettingsSection
         title="Plan"
-        actions={planActions}
+        actions={planActionsAt === "header" ? planActions : undefined}
         footer={
           (onCancel && plan.status !== "canceled" && !plan.cancelAtPeriodEnd) || (onResume && plan.cancelAtPeriodEnd) || result ? (
             <>
@@ -200,8 +278,13 @@ export function BillingSettings({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[16px] font-semibold tracking-[-0.01em]">{plan.name}</span>
-              {/* An active free plan has no billing state worth a badge. */}
-              {!(plan.amount === 0 && plan.status === "active") && (
+              {badge !== undefined ? (
+                badge && (
+                  <Badge tone={badge.tone} dot={badge.tone !== "neutral"}>
+                    {badge.label}
+                  </Badge>
+                )
+              ) : /* An active free plan has no billing state worth a badge. */ !(plan.amount === 0 && plan.status === "active") && (
                 <Badge tone={plan.cancelAtPeriodEnd ? "warning" : PLAN_TONE[plan.status]} dot>
                   {plan.cancelAtPeriodEnd && plan.status !== "canceled" ? "Canceling" : PLAN_STATUS_LABEL[plan.status]}
                 </Badge>
@@ -209,8 +292,9 @@ export function BillingSettings({
             </div>
             {(planNote ?? renewal) && <p className={!planNote && plan.status === "past_due" ? "mt-1 text-[13px] text-red-600 dark:text-red-400" : "mt-1 text-[13px] text-muted-foreground"}>{planNote ?? renewal}</p>}
           </div>
-          {/* "Free" once: skip the price when the plan's name already says it. */}
-          {!(plan.amount === 0 && /^free$/i.test(plan.name.trim())) && (
+          {price !== undefined ? (
+            price !== null && <div className="text-right text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{price}</div>
+          ) : /* "Free" once: skip the price when the plan's name already says it. */ !(plan.amount === 0 && /^free$/i.test(plan.name.trim())) && (
           <div className="text-right tabular-nums">
             <span className="text-[22px] font-semibold tracking-[-0.02em]">{plan.amount === 0 ? "Free" : money(plan.amount, currency, locale)}</span>
             {plan.amount > 0 && plan.interval && <span className="ml-1 text-[13px] text-muted-foreground">{PER[plan.interval]}</span>}
@@ -218,6 +302,9 @@ export function BillingSettings({
           </div>
           )}
         </div>
+
+        {planBody && <div className="mt-4">{planBody}</div>}
+        {planActionsAt === "body" && planActions && <div className="mt-4 flex flex-wrap items-center gap-2">{planActions}</div>}
 
         {usage.length > 0 && (
           <div className="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
@@ -237,6 +324,18 @@ export function BillingSettings({
           </div>
         )}
       </SettingsSection>
+  );
+
+  return (
+    <>
+      {aside ? (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+          {planSection}
+          {aside}
+        </div>
+      ) : (
+        planSection
+      )}
 
       {showPaymentMethod && (
       <SettingsSection
@@ -251,7 +350,7 @@ export function BillingSettings({
       >
         {paymentMethod ? (
           <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="grid h-8 w-12 place-items-center rounded-[9px] border bg-muted text-[11px] font-semibold tracking-wide uppercase">
+            <span aria-hidden="true" className="grid h-8 w-12 place-items-center rounded-[9px] border border-border bg-muted text-[11px] font-semibold tracking-wide uppercase">
               {cardBrand(paymentMethod.brand).slice(0, 4)}
             </span>
             <div className="text-[13.5px]">
@@ -269,31 +368,43 @@ export function BillingSettings({
 
       <SettingsSection title="Invoices" description={invoicesDescription ?? (invoices.length ? "Your last invoices, newest first." : undefined)}>
         {invoices.length === 0 ? (
-          <p className="text-[13.5px] text-muted-foreground">No invoices yet.</p>
+          (invoicesEmpty ?? <p className="text-[13.5px] text-muted-foreground">No invoices yet.</p>)
+        ) : invoices.some((i) => i.description) ? (
+          <>
+          {invoiceList("sm:hidden")}
+          <div className="-mx-4 -my-2 hidden sm:-mx-5 sm:block">
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="border-b text-[12px] text-muted-foreground">
+                  <th scope="col" className="px-4 py-2 font-medium sm:px-5">Date</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Description</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Invoice</th>
+                  <th scope="col" className="px-2 py-2 text-right font-medium">Amount</th>
+                  <th scope="col" className="px-2 py-2 font-medium">Status</th>
+                  <th scope="col" className="px-4 py-2 sm:px-5"><span className="sr-only">Receipt</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {invoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td className="px-4 py-2.5 whitespace-nowrap sm:px-5">{shortDate(inv.date, locale)}</td>
+                    <td className="px-2 py-2.5 font-medium">{inv.description ?? ""}</td>
+                    <td className="px-2 py-2.5 font-mono text-[12px] text-muted-foreground">{inv.number ?? ""}</td>
+                    <td className="px-2 py-2.5 text-right tabular-nums">{money(inv.amount, inv.currency ?? currency, locale)}</td>
+                    <td className="px-2 py-2.5">
+                      <Badge tone={INVOICE_TONE[inv.status]} size="sm">
+                        {INVOICE_STATUS_LABEL[inv.status]}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-right sm:px-5">{invoiceAction(inv)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          </>
         ) : (
-          <ul className="-my-2 divide-y" aria-label="Invoices">
-            {invoices.map((inv) => (
-              <li key={inv.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2.5 text-[13.5px] sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-                <div className="min-w-0">
-                  <div className="font-medium">{shortDate(inv.date, locale)}</div>
-                  {inv.number && <div className="truncate font-mono text-[11.5px] text-muted-foreground">{inv.number}</div>}
-                </div>
-                <span className="text-right tabular-nums">{money(inv.amount, inv.currency ?? currency, locale)}</span>
-                <span className="col-start-1 sm:col-start-auto">
-                  <Badge tone={INVOICE_TONE[inv.status]} size="sm">
-                    {INVOICE_STATUS_LABEL[inv.status]}
-                  </Badge>
-                </span>
-                <span className="text-right">
-                  {inv.href ? (
-                    <a href={inv.href} target="_blank" rel="noreferrer" className="rounded text-[13px] underline-offset-[3px] hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring" aria-label={`Download invoice ${inv.number ?? shortDate(inv.date, locale)}`}>
-                      Download
-                    </a>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
+          invoiceList()
         )}
       </SettingsSection>
 

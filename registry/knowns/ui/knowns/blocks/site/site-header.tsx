@@ -1,5 +1,5 @@
 "use client";
-/** @registry name="site-header" type="block" title="Site header" description="Sticky site header with a blur and hairline on scroll, links, dropdowns and a mega panel with a featured card, active indicator, search trigger, theme toggle, account or Sign in, and CTA. Includes a mobile drawer: a modal dialog with accordion groups and scroll lock. Marketing and minimal variants." */
+/** @registry name="site-header" type="block" title="Site header" description="Sticky site header with a blur and hairline on scroll, links, dropdowns and mega panels in one shared box that springs between items, product cards with thumbnails, a featured card, active indicator, search trigger, theme toggle, account or Sign in, and CTA. Includes a mobile drawer: a modal dialog with accordion groups and scroll lock. Marketing and minimal variants." */
 
 /**
  * SiteHeader: the top bar of a marketing site or app. Brand, primary links, dropdowns and a mega panel
@@ -9,21 +9,31 @@
  * - Sticky: transparent at the top, a blurred background and a hairline once the page scrolls.
  * - The link for the current page gets an indicator and aria-current.
  * - Panels follow the disclosure pattern: buttons with aria-expanded, ← → between top items, ↓ into a
- *   panel, ↑ ↓ through its links, Escape closes and returns focus. Hover opens them on a mouse.
+ *   panel, ↑ ↓ through its links, Escape closes and returns focus. Hover opens them on a mouse (80ms intent,
+ *   150ms grace, and a safe triangle so a diagonal into the panel never flips to the item it crosses).
+ * - All panels share one box. It opens from under its item (fade, 0.9 to 1, a 10px rise on a light spring); moving
+ *   to another item it stays open and springs to the new content's place and size while the content crossfades with
+ *   a short slide in the direction of travel; it closes with a quick fade to 0.96. Reduced motion: instant.
+ * - A mega panel can hold product cards (a thumbnail, a title, one line).
  * - Below 768px the links move into a drawer: a modal <dialog> (focus stays inside, Escape closes),
  *   groups as accordions, page scroll locked.
  */
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
-import { prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
+import { EASE, MOTION, createSpring, prefersReducedMotion, type SpringHandle } from "@/registry/knowns/lib/knowns/motion";
 import { useHomeLink } from "@/registry/knowns/lib/knowns/home";
 import { Button } from "../../button";
 import { Kbd } from "../../kbd";
 import { ThemeToggle } from "../../theme-toggle";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../../accordion";
+import { DitherWave, type DitherWaveProps } from "../backgrounds/dither-wave";
 import {
+  HOVER_GRACE_MS,
+  HOVER_OPEN_MS,
   activeEntry,
   entryKind,
+  panelX,
+  towardPanel,
   inPageHash,
   isActiveHref,
   isScrolled,
@@ -31,11 +41,12 @@ import {
   panelStep,
   stepIndex,
   topNavKey,
+  type NavCard,
   type NavEntry,
   type NavMegaItem,
 } from "./site-utils";
 
-export type { NavEntry, NavLink, NavMegaFooter, NavMegaGroup, NavMegaItem } from "./site-utils";
+export type { NavCard, NavEntry, NavLink, NavMegaFooter, NavMegaGroup, NavMegaItem } from "./site-utils";
 
 export interface SiteHeaderProps {
   /** Before the brand, e.g. a SidebarTrigger that opens the docs navigation on small screens. */
@@ -66,8 +77,22 @@ export interface SiteHeaderProps {
   signIn?: { label?: string; href?: string; onClick?: () => void };
   /** The call to action on the right. */
   cta?: { label: string; href?: string; onClick?: () => void };
-  /** "marketing": 64px, links centred, primary CTA. "minimal": 52px, links next to the brand, quieter. */
-  variant?: "marketing" | "minimal";
+  /**
+   * "marketing": 64px, links centred, primary CTA. "minimal": 52px, links next to the brand, quieter. "wave": the
+   * marketing bar with a dither-wave band hanging under it into the hero; the band fades out once the page scrolls,
+   * when the background and hairline come in.
+   */
+  variant?: "marketing" | "minimal" | "wave";
+  /** The "wave" variant's band: any DitherWave prop (colour, cell, amplitude...), plus its height in px (default 88). */
+  wave?: Omit<DitherWaveProps, "children" | "className" | "style" | "direction"> & { height?: number };
+  /** A small chip after the brand, e.g. { label: "New", href: "/changelog" }. */
+  badge?: { label: string; href?: string; onClick?: () => void };
+  /**
+   * How the top links show where you are. "active": a bar under the current page's link. "slide": one bar that
+   * slides to the link under the pointer (or focus) and back to the current page when it leaves. Default "slide" for
+   * the wave variant, "active" otherwise.
+   */
+  underline?: "active" | "slide";
   /** Stick to the top. Default true. */
   sticky?: boolean;
   /** Always show the background and hairline, not only once the page scrolls (app and docs layouts). */
@@ -207,7 +232,54 @@ function MegaLink({ item, onNavigate, current, onPick }: { item: NavMegaItem; on
   );
 }
 
+/** A product card: a thumbnail (light and dark), a title and one line. The thumbnail box keeps its ratio before the image loads, so the panel measures true. */
+function NavCardLink({ card, onNavigate, onPick }: { card: NavCard; onNavigate?: SiteHeaderProps["onNavigate"]; onPick: () => void }) {
+  return (
+    <a
+      href={card.href}
+      data-panel-link=""
+      target={card.external ? "_blank" : undefined}
+      rel={card.external ? "noreferrer" : undefined}
+      onClick={(e) => {
+        onNavigate?.(card.href, e);
+        onPick();
+      }}
+      className={cn("group/card flex flex-col gap-1.5 rounded-[10px] p-1.5 transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast) hover:bg-muted", focusRing)}
+    >
+      <span className="block aspect-[16/10] overflow-hidden rounded-[7px] bg-muted shadow-[0_0_0_1px_var(--border)]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
+        <img src={card.image} alt="" loading="lazy" decoding="async" className={cn("size-full object-cover object-top", card.imageDark && "dark:hidden")} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
+        {card.imageDark && <img src={card.imageDark} alt="" loading="lazy" decoding="async" className="hidden size-full object-cover object-top dark:block" />}
+      </span>
+      <span className="px-1 text-[13px] leading-tight font-medium text-foreground">{card.label}</span>
+      {card.description && <span className="line-clamp-1 px-1 text-[12px] leading-snug text-muted-foreground">{card.description}</span>}
+    </a>
+  );
+}
+
 /* ── Header ── */
+
+type Morph = { x: SpringHandle; w: SpringHandle; h: SpringHandle; p: SpringHandle; phase: "closed" | "open" | "closing"; closing?: Animation };
+
+/** The shared panel's springs, writing straight to the stage and box elements. */
+function createMorph(box: () => HTMLDivElement | null, stage: () => HTMLDivElement | null): Morph {
+  return {
+    x: createSpring(0, { onUpdate: (v) => void (stage() && (stage()!.style.transform = `translate3d(${v}px,0,0)`)) }),
+    w: createSpring(0, { onUpdate: (v) => void (box() && (box()!.style.width = `${v}px`)) }),
+    h: createSpring(0, { onUpdate: (v) => void (box() && (box()!.style.height = `${v}px`)) }),
+    p: createSpring(0, {
+      config: { stiffness: 420, damping: 30 },
+      onUpdate: (v) => {
+        const b = box();
+        if (!b) return;
+        b.style.opacity = String(Math.min(1, Math.max(0, v * 1.4)));
+        b.style.transform = `translateY(${(10 * (1 - v)).toFixed(2)}px) scale(${(0.9 + 0.1 * v).toFixed(4)})`;
+      },
+    }),
+    phase: "closed",
+  };
+}
 
 export function SiteHeader({
   leading,
@@ -226,6 +298,9 @@ export function SiteHeader({
   signIn,
   cta,
   variant = "marketing",
+  wave: waveCfg,
+  badge,
+  underline,
   sticky = true,
   solid = false,
   scrollRoot,
@@ -241,8 +316,17 @@ export function SiteHeader({
   // The brand goes home; on the home page itself, or in a preview frame, it scrolls back to the top instead.
   const home = useHomeLink(brandHref, { scrollRoot, onHome });
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const wrapRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const contentRefs = useRef<(HTMLDivElement | null)[]>([]);
   const active = activeEntry(nav, currentHref);
   const minimal = variant === "minimal";
+  const wave = variant === "wave";
+  const slide = (underline ?? (wave ? "slide" : "active")) === "slide";
+  const barRef = useRef<HTMLSpanElement>(null);
+  // Whether the sliding bar has a place yet: its first placement is instant, then it slides.
+  const barPlaced = useRef(false);
 
   // Sticky look: blurred background + hairline once scrolled.
   useEffect(() => {
@@ -262,11 +346,12 @@ export function SiteHeader({
   useEffect(() => {
     const scroller = scrollRoot ?? document.documentElement;
     const header = headerRef.current;
-    let mine = "";
+    // The padding this header set, so cleanup clears only its own value.
+    const mine = { pad: "" };
     const pad = () => {
       if (!sticky || !header) return;
-      mine = `${header.offsetHeight}px`;
-      scroller.style.scrollPaddingTop = mine;
+      mine.pad = `${header.offsetHeight}px`;
+      scroller.style.setProperty("scroll-padding-top", mine.pad);
     };
     pad();
     const ro = typeof ResizeObserver !== "undefined" && header ? new ResizeObserver(pad) : null;
@@ -289,7 +374,7 @@ export function SiteHeader({
     return () => {
       document.removeEventListener("click", onClick);
       ro?.disconnect();
-      if (mine && scroller.style.scrollPaddingTop === mine) scroller.style.scrollPaddingTop = "";
+      if (mine.pad && scroller.style.scrollPaddingTop === mine.pad) scroller.style.removeProperty("scroll-padding-top");
     };
   }, [sticky, scrollRoot]);
 
@@ -297,22 +382,105 @@ export function SiteHeader({
   useEffect(() => {
     if (open < 0) return;
     const onDown = (e: PointerEvent) => {
-      if (!navRef.current?.contains(e.target as Node)) setOpen(-1);
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(-1);
+    };
+    // A panel opened by hover has no focus inside the header, so its own key handlers never see Escape. Close it here
+    // and leave focus where it is; with focus inside, onTopKey and onPanelKey close it and return focus.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || wrapRef.current?.contains(document.activeElement)) return;
+      clearTimeout(hoverTimer.current);
+      setOpen(-1);
     };
     document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
-  const tops = () => [...(navRef.current?.querySelectorAll<HTMLElement>("[data-top]") ?? [])];
-  const panelLinks = (i: number) => [...(navRef.current?.querySelectorAll<HTMLElement>(`[data-panel="${i}"] [data-panel-link]`) ?? [])];
-  const focusTop = (i: number) => tops()[i]?.focus();
+  // The shared panel's motion. Three glide springs move its box (x, width, height); a lightly damped one plays the
+  // first open (0 to 1: opacity, scale from 0.9, 10px rise, from the top centre of the trigger). Width and height
+  // move only on this one absolutely placed panel, so nothing on the page reflows. Styles are written straight to the
+  // elements, never through React state.
+  // Created once on the client, before the layout effect below first drives it.
+  const morph = useRef<Morph | null>(null);
+  useLayoutEffect(() => {
+    if (!morph.current) morph.current = createMorph(() => boxRef.current, () => stageRef.current);
+  }, []);
+  const tops = useCallback(() => [...(navRef.current?.querySelectorAll<HTMLElement>("[data-top]") ?? [])], []);
+  const focusTop = useCallback((i: number) => tops()[i]?.focus(), [tops]);
+  useEffect(() => () => {
+    const m = morph.current;
+    if (m) for (const s of [m.x, m.w, m.h, m.p]) s.stop();
+  }, []);
+
+  useLayoutEffect(() => {
+    const m = morph.current;
+    const stage = stageRef.current;
+    const box = boxRef.current;
+    if (!m || !stage || !box) return;
+    if (open < 0) {
+      if (m.phase !== "open") return;
+      // Close: a quick fade, down to 0.96 and 4px lower, then hidden.
+      m.phase = "closing";
+      m.p.stop();
+      const done = () => {
+        if (m.phase !== "closing") return;
+        m.phase = "closed";
+        m.closing?.cancel();
+        m.closing = undefined;
+        stage.classList.add("invisible");
+      };
+      if (prefersReducedMotion() || typeof box.animate !== "function") return done();
+      m.closing = box.animate([{ opacity: box.style.opacity || "1", transform: box.style.transform || "none" }, { opacity: 0, transform: "translateY(4px) scale(0.96)" }], { duration: MOTION.fast, easing: EASE.out, fill: "forwards" });
+      m.closing.onfinish = done;
+      m.closing.finished?.catch(() => {});
+      return;
+    }
+    const content = contentRefs.current[open];
+    const trigger = tops()[open];
+    const container = (stage.offsetParent ?? stage.parentElement) as HTMLElement | null;
+    const entry = nav[open];
+    if (!content || !trigger || !container || !entry) return;
+    const cr = container.getBoundingClientRect();
+    const tr = trigger.getBoundingClientRect();
+    // The box draws a 1px border around the content (border-box), so it is 2px larger than what it holds.
+    const w = content.offsetWidth + 2;
+    const h = content.offsetHeight + 2;
+    const x = panelX({ kind: entry.kind === "mega" ? "mega" : "dropdown", triggerLeft: tr.left - cr.left, width: w, container: cr.width });
+    stage.style.top = `${tr.bottom - cr.top}px`;
+    if (m.phase === "open") {
+      // Switch: same panel, the box springs to the new content; the content slides in from the side it comes from.
+      delete box.dataset.first;
+      m.x.set(x);
+      m.w.set(w);
+      m.h.set(h);
+      return;
+    }
+    // First open (or reopening while it closes): place the box at once, then grow it in from under the trigger.
+    m.closing?.cancel();
+    m.closing = undefined;
+    m.phase = "open";
+    box.dataset.first = "";
+    m.x.jump(x);
+    m.w.jump(w);
+    m.h.jump(h);
+    box.style.transformOrigin = `${Math.round(tr.left + tr.width / 2 - cr.left - x)}px 0`;
+    stage.classList.remove("invisible");
+    m.p.jump(0);
+    m.p.set(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the open panel changes; nav and the helpers are read fresh then
+  }, [open]);
+
+  const panelLinks = (i: number) => [...(wrapRef.current?.querySelectorAll<HTMLElement>(`[data-panel="${i}"] [data-panel-link]`) ?? [])];
 
   const close = useCallback((focusBack?: number) => {
     setOpen(-1);
     if (focusBack !== undefined && focusBack >= 0) requestAnimationFrame(() => focusTop(focusBack));
-  }, []);
+  }, [focusTop]);
 
   const onTopKey = (i: number, hasPanel: boolean) => (e: KeyboardEvent<HTMLElement>) => {
     const k = topNavKey(e.key);
@@ -354,17 +522,75 @@ export function SiteHeader({
     else links[next]?.focus();
   };
 
-  // Hover intent on a mouse: open after a short pause, close after leaving.
+  // Hover intent on a mouse. Resting on an item opens its panel after a short pause; once open, moving to another item
+  // switches at once, unless the pointer is on its way into the panel (the safe triangle), so a diagonal toward a link
+  // never flips to the item it crosses. Leaving the bar and the panel closes after a grace.
+  const pointer = useRef<{ prev: { x: number; y: number } | null; cur: { x: number; y: number } | null; want: number | null }>({ prev: null, cur: null, want: null });
+  const track = (e: ReactPointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    pointer.current.prev = pointer.current.cur;
+    pointer.current.cur = { x: e.clientX, y: e.clientY };
+  };
+  const heading = () => {
+    const { prev, cur } = pointer.current;
+    const r = boxRef.current?.getBoundingClientRect();
+    return !!(prev && cur && r && open >= 0 && towardPanel(prev, cur, r));
+  };
   const hover = (i: number) => (e: ReactPointerEvent) => {
     if (e.pointerType !== "mouse") return;
     clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setOpen(i), open >= 0 ? 0 : 90);
+    pointer.current.want = i;
+    if (open < 0) {
+      if (i >= 0) hoverTimer.current = setTimeout(() => setOpen(i), HOVER_OPEN_MS);
+      return;
+    }
+    if (i === open) return;
+    // On its way into the panel: wait; a still pointer or a turn away switches (see recheck).
+    if (heading()) hoverTimer.current = setTimeout(() => pointer.current.want === i && setOpen(i), HOVER_GRACE_MS);
+    else setOpen(i);
+  };
+  const recheck = (i: number) => (e: ReactPointerEvent) => {
+    if (e.pointerType !== "mouse" || open < 0 || i === open || pointer.current.want !== i) return;
+    if (!heading()) {
+      clearTimeout(hoverTimer.current);
+      setOpen(i);
+    }
   };
   const leave = (e: ReactPointerEvent) => {
     if (e.pointerType !== "mouse") return;
     clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setOpen(-1), 160);
+    pointer.current.want = null;
+    hoverTimer.current = setTimeout(() => setOpen(-1), HOVER_GRACE_MS);
   };
+
+  // The sliding bar: one span under the links, moved with transform only (a 100px bar scaled to the link's width).
+  // It slides from link to link; the first time it shows it is put in place at once and only fades in.
+  const moveBar = (target: Element | null | undefined) => {
+    const bar = barRef.current;
+    const list = navRef.current;
+    if (!bar || !list) return;
+    if (!(target instanceof HTMLElement)) {
+      bar.style.opacity = "0";
+      return;
+    }
+    const x = target.offsetLeft + 12;
+    const w = Math.max(8, target.offsetWidth - 24);
+    if (!barPlaced.current) {
+      bar.style.transition = "none";
+      bar.style.transform = `translate3d(${x}px,0,0) scaleX(${w / 100})`;
+      void bar.offsetWidth;
+      bar.style.transition = "";
+      barPlaced.current = true;
+    }
+    bar.style.transform = `translate3d(${x}px,0,0) scaleX(${w / 100})`;
+    bar.style.opacity = "1";
+  };
+  const topAt = (i: number) => navRef.current?.querySelectorAll("[data-top]")[i];
+  const barHome = () => moveBar(active >= 0 ? topAt(active) : null);
+  useLayoutEffect(() => {
+    if (slide) barHome();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-placed when the current page or the links change
+  }, [slide, active, nav.length]);
 
   const topClass = (on: boolean, isActive: boolean) =>
     cn(
@@ -374,7 +600,7 @@ export function SiteHeader({
       focusRing,
     );
 
-  const indicator = (isActive: boolean) => (
+  const indicator = (isActive: boolean) => slide ? null : (
     <span
       aria-hidden="true"
       className={cn(
@@ -455,7 +681,7 @@ export function SiteHeader({
       data-scrolled={scrolled || undefined}
       className={cn(
         "z-40 w-full transition-[background-color,box-shadow,backdrop-filter] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none",
-        sticky && "sticky top-0",
+        sticky ? "sticky top-0" : wave && "relative",
         scrolled || !sticky || solid
           ? "bg-[color-mix(in_srgb,var(--background)_78%,transparent)] shadow-[0_1px_0_var(--border)] backdrop-blur-md backdrop-saturate-150"
           : "bg-transparent shadow-[0_1px_0_transparent]",
@@ -472,17 +698,45 @@ export function SiteHeader({
         >
           {brand}
         </a>
+        {badge && <HeaderBadge badge={badge} onNavigate={onNavigate} />}
 
         {nav.length > 0 && (
-          <nav aria-label="Main" className={cn("hidden min-w-0 md:flex", minimal ? "ml-2" : "flex-1 justify-center")}>
-            <ul ref={navRef} className="flex items-center gap-0.5" onPointerLeave={leave}>
+          <nav
+            ref={wrapRef}
+            aria-label="Main"
+            onPointerLeave={(e) => {
+              leave(e);
+              if (slide) barHome();
+            }}
+            onPointerMove={track}
+            onFocus={(e) => {
+              if (slide && e.target instanceof HTMLElement && e.target.hasAttribute("data-top")) moveBar(e.target);
+            }}
+            onBlur={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+              setOpen(-1);
+              if (slide) barHome();
+            }}
+            className={cn("hidden min-w-0 md:flex", minimal ? "ml-2" : "flex-1 justify-center")}
+          >
+            <ul ref={navRef} className="relative flex items-center gap-0.5">
+              {slide && (
+                <span
+                  ref={barRef}
+                  aria-hidden="true"
+                  data-slot="site-header-bar"
+                  className={cn("pointer-events-none absolute left-0 h-0.5 w-[100px]", minimal ? "-bottom-[9px]" : "-bottom-[15px]", " origin-left rounded-full bg-foreground opacity-0 transition-[opacity,transform] duration-(--kn-dur) ease-(--kn-ease-inout) motion-reduce:transition-none")}
+                />
+              )}
               {nav.map((entry, i) => {
-                const kind = entryKind(entry);
                 const isActive = i === active;
                 if (entry.kind !== "dropdown" && entry.kind !== "mega") {
                   const here = isActiveHref(entry.href, currentHref) && entry.href === currentHref;
                   return (
-                    <li key={entry.label} onPointerEnter={(e) => e.pointerType === "mouse" && open >= 0 && hover(-1)(e)}>
+                    <li key={entry.label} onPointerEnter={(e) => {
+                        if (open >= 0) hover(-1)(e);
+                        if (slide) moveBar(e.currentTarget.firstElementChild);
+                      }} onPointerMove={recheck(-1)}>
                       <a
                         href={entry.href}
                         data-top=""
@@ -502,7 +756,10 @@ export function SiteHeader({
                 const on = open === i;
                 const panelId = `${uid}-panel-${i}`;
                 return (
-                  <li key={entry.label} className={kind === "dropdown" ? "relative" : undefined} onPointerEnter={hover(i)}>
+                  <li key={entry.label} onPointerEnter={(e) => {
+                      hover(i)(e);
+                      if (slide) moveBar(e.currentTarget.firstElementChild);
+                    }} onPointerMove={recheck(i)}>
                     <button
                       type="button"
                       data-top=""
@@ -516,23 +773,42 @@ export function SiteHeader({
                       <Chevron open={on} />
                       {indicator(isActive)}
                     </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {/* One panel for every dropdown and mega item. It opens from under its trigger and, moving to another item,
+                stays open: its box springs to the new content's size and place while the content crossfades with a short
+                slide in the direction of travel. Each item's content keeps its own id for aria-controls. */}
+            <div
+              ref={stageRef}
+              data-slot="site-header-panel"
+              onPointerEnter={() => clearTimeout(hoverTimer.current)}
+              className="invisible absolute top-0 left-0 z-50 pt-3"
+            >
+              <div ref={boxRef} className="group/box relative overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-[0_18px_48px_-16px_rgb(0_0_0/0.28)]">
+                {nav.map((entry, i) => {
+                  if (entry.kind !== "dropdown" && entry.kind !== "mega") return null;
+                  const on = open === i;
+                  return (
                     <div
-                      id={panelId}
+                      key={entry.label}
+                      ref={(el) => void (contentRefs.current[i] = el)}
+                      id={`${uid}-panel-${i}`}
                       data-panel={i}
+                      data-pos={on ? "on" : open >= 0 && i > open ? "after" : "before"}
                       inert={!on}
                       onKeyDown={onPanelKey(i)}
-                      onBlur={(e) => {
-                        if (!e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) setOpen((o) => (o === i ? -1 : o));
-                      }}
                       className={cn(
-                        "absolute top-full z-50 pt-3 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
-                        kind === "mega" ? "left-1/2 w-[min(760px,calc(100%-2rem))] -translate-x-1/2" : "left-0 w-72",
-                        on ? "visible opacity-100" : "invisible opacity-0",
+                        "absolute top-0 left-0 p-2 transition-[opacity,translate] duration-(--kn-dur-fast) ease-(--kn-ease-out) group-data-[first]/box:transition-none motion-reduce:transition-none",
+                        "data-[pos=after]:pointer-events-none data-[pos=after]:translate-x-2.5 data-[pos=after]:opacity-0 data-[pos=before]:pointer-events-none data-[pos=before]:-translate-x-2.5 data-[pos=before]:opacity-0",
+                        entry.kind === "mega" ? (entry.groups.length ? "w-[min(760px,calc(100vw-4rem))]" : "w-[min(600px,calc(100vw-4rem))]") : "w-72",
                       )}
                     >
-                      <div className="rounded-2xl border bg-popover p-2 text-popover-foreground shadow-[0_18px_48px_-16px_rgb(0_0_0/0.28)]">
+
                         {entry.kind === "mega" ? (
                           <>
+                            {entry.groups.length > 0 && (
                             <div className={cn("grid gap-2", entry.featured ? "grid-cols-[1fr_240px]" : "grid-cols-1")}>
                             <div className={cn("grid gap-x-2 gap-y-3", entry.groups.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
                               {entry.groups.map((g) => (
@@ -550,6 +826,16 @@ export function SiteHeader({
                             </div>
                             {entry.featured && <div className="min-w-0 rounded-[12px] bg-muted/50 p-1">{entry.featured}</div>}
                           </div>
+                            )}
+                            {entry.cards && entry.cards.length > 0 && (
+                              <ul className={cn("grid gap-1", entry.groups.length > 0 ? "mt-2 grid-cols-4 border-t pt-2" : "grid-cols-3")}>
+                                {entry.cards.map((card) => (
+                                  <li key={card.href}>
+                                    <NavCardLink card={card} onNavigate={onNavigate} onPick={() => setOpen(-1)} />
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                             {entry.footer && (
                           <div className="mt-2 flex items-center justify-between gap-3 border-t px-2.5 pt-2 pb-0.5 text-[12.5px] text-muted-foreground">
                             <span className="min-w-0">{entry.footer.text}</span>
@@ -579,17 +865,18 @@ export function SiteHeader({
                             ))}
                           </ul>
                         )}
-                      </div>
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
+                  );
+                })}
+              </div>
+            </div>
           </nav>
         )}
 
         <div className={cn(minimal || nav.length === 0 ? "ml-auto" : "ml-auto md:ml-0")}>{right}</div>
       </div>
+
+      {wave && <HeaderWave cfg={waveCfg} hidden={scrolled || solid} />}
 
       {nav.length > 0 && (
         <SiteDrawer
@@ -612,7 +899,7 @@ export function SiteHeader({
 
 function buttonLook(variant: "primary" | "secondary") {
   return cn(
-    "inline-flex h-7 items-center rounded-[8px] px-3 text-[12.5px] font-medium whitespace-nowrap transition-[background-color,box-shadow] ease-(--kn-ease-out) duration-(--kn-dur-fast) pointer-coarse:h-9",
+    "inline-flex h-7 items-center rounded-[8px] px-3 text-[12.5px] font-medium whitespace-nowrap transition-[background-color,box-shadow,transform] ease-(--kn-ease-out) duration-(--kn-dur-fast) active:scale-[.97] motion-reduce:transform-none pointer-coarse:h-9",
     variant === "primary" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-card text-foreground shadow-[0_0_0_1px_var(--border)] hover:bg-muted",
     focusRing,
   );
@@ -723,11 +1010,13 @@ export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavig
                   </a>
                 );
               }
+              // Cards read as plain items in the drawer: a title and its line.
+              const cardGroup = entry.kind === "mega" && entry.cards?.length ? [{ title: entry.groups.length ? "Featured" : entry.label, items: entry.cards.map(({ label, href, description, external }): NavMegaItem => ({ label, href, description, external })) }] : [];
               if (entry.kind === "mega" && entry.drawer === "flat") {
                 return (
                   <section key={entry.label} aria-label={entry.label} className="py-1">
                     <p className="px-3 pt-2 pb-1 text-[12px] font-medium tracking-wide text-muted-foreground uppercase">{entry.label}</p>
-                    {entry.groups.map((g) => (
+                    {[...entry.groups, ...cardGroup].map((g) => (
                       <div key={g.title} role="group" aria-label={g.title} className="pb-1">
                         <p className="px-3 pt-1.5 pb-0.5 text-[12.5px] text-muted-foreground">{g.title}</p>
                         <ul>
@@ -764,7 +1053,7 @@ export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavig
                   </section>
                 );
               }
-              const items = entry.kind === "mega" ? entry.groups.flatMap((g) => g.items) : entry.items;
+              const items = entry.kind === "mega" ? [...entry.groups, ...cardGroup].flatMap((g) => g.items) : entry.items;
               return (
                 <AccordionItem key={entry.label} value={String(i)} className="border-b-0">
                   <AccordionTrigger className="min-h-11 rounded-[10px] px-3 py-0 text-[15px] font-normal hover:bg-muted">{entry.label}</AccordionTrigger>
@@ -824,3 +1113,41 @@ export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavig
   );
 }
 
+
+/** The small chip after the brand ("New"): a link when it has an href, a button with onClick, else a label. */
+function HeaderBadge({ badge, onNavigate }: { badge: NonNullable<SiteHeaderProps["badge"]>; onNavigate?: SiteHeaderProps["onNavigate"] }) {
+  const look = "hidden h-5 flex-none items-center rounded-full bg-primary/10 px-2 text-[11px] leading-none font-medium text-primary sm:inline-flex";
+  if (badge.href)
+    return (
+      <a href={badge.href} onClick={(e) => (onNavigate?.(badge.href!, e), badge.onClick?.())} className={cn(look, "transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-primary/15", focusRing)}>
+        {badge.label}
+      </a>
+    );
+  if (badge.onClick)
+    return (
+      <button type="button" onClick={badge.onClick} className={cn(look, "cursor-pointer transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-primary/15", focusRing)}>
+        {badge.label}
+      </button>
+    );
+  return <span className={look}>{badge.label}</span>;
+}
+
+/**
+ * The wave variant's band: a DitherWave hanging from the bar's bottom edge over the top of the hero. It is
+ * pointer-transparent (the hero under it keeps its clicks; the ripple reads the pointer on the document), fades out
+ * once the page scrolls and stops drawing while hidden.
+ */
+function HeaderWave({ cfg, hidden }: { cfg?: SiteHeaderProps["wave"]; hidden: boolean }) {
+  const { height = 88, ...rest } = cfg ?? {};
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="site-header-wave"
+      data-hidden={hidden || undefined}
+      className="pointer-events-none absolute inset-x-0 top-full transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) data-[hidden]:opacity-0 motion-reduce:transition-none"
+      style={{ height }}
+    >
+      <DitherWave direction="hang" level={0.62} amplitude={0.22} fade={0.7} cell={4} {...rest} paused={hidden || rest.paused} className="absolute inset-0" />
+    </div>
+  );
+}

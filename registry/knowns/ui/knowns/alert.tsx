@@ -23,7 +23,7 @@ const TONE_VAR: Record<AlertTone, string> = {
 };
 
 /** The surface as a cva map. Each tone sets `--alert-tone`, the icon colour: add your own tone under `tone`. */
-export const alertVariants = cva("flex gap-3 rounded-xl border bg-card p-3.5 text-[13.5px] leading-relaxed text-card-foreground", { variants: { tone: TONE_VAR }, defaultVariants: { tone: "info" } });
+export const alertVariants = cva("flex gap-3 rounded-xl border border-border bg-card p-3.5 text-[13.5px] leading-relaxed text-card-foreground", { variants: { tone: TONE_VAR }, defaultVariants: { tone: "info" } });
 
 const GLYPH: Record<AlertTone, ReactNode> = {
   neutral: (

@@ -28,6 +28,8 @@ export interface Actor {
   spend?: number;
   /** The coordinating agent, placed right under the human. Defaults to the first agent. */
   root?: boolean;
+  /** The line under the node's name in AgentGraph, instead of the model (agents) or the call rate (tools). */
+  subtitle?: string;
   /** Agents: a fixed hex colour (e.g. "#0d9488", your brand colour) for its bars, links and marks, instead of the next one from the palette. Hex, because text on it picks its ink from it. */
   color?: string;
 }

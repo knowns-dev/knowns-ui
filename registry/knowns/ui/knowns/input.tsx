@@ -45,14 +45,19 @@ const SIZE: Record<InputSize, string> = {
   lg: "h-9 gap-2 rounded-[10px] px-3.5 text-sm [&_svg]:size-[17px] pointer-coarse:h-11",
 };
 
-function useMergedRef<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useCallback((el: T | null) => {
-    for (const r of refs) {
-      if (typeof r === "function") r(el);
-      else if (r) (r as { current: T | null }).current = el;
-    }
-  }, refs);
+function assignRef<T>(r: Ref<T> | undefined, el: T | null) {
+  if (typeof r === "function") r(el);
+  else if (r) (r as { current: T | null }).current = el;
+}
+
+function useMergedRef<T>(a: Ref<T> | undefined, b: Ref<T> | undefined): RefCallback<T> {
+  return useCallback(
+    (el: T | null) => {
+      assignRef(a, el);
+      assignRef(b, el);
+    },
+    [a, b],
+  );
 }
 
 /**

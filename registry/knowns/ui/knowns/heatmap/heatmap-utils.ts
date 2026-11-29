@@ -28,7 +28,13 @@ export function cellColor(t: number): string {
 export function scaleOf(values: readonly (readonly HeatValue[])[], min?: number, max?: number): { min: number; max: number } {
   let lo = Infinity;
   let hi = -Infinity;
-  for (const row of values) for (const v of row) if (typeof v === "number" && Number.isFinite(v)) (lo = Math.min(lo, v)), (hi = Math.max(hi, v));
+  for (const row of values) {
+    for (const v of row) {
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+  }
   if (lo === Infinity) lo = 0;
   if (hi === -Infinity) hi = 0;
   return { min: min ?? Math.min(0, lo), max: max ?? hi };

@@ -89,7 +89,7 @@ export function Newsletter({ onSubscribe, variant = "inline", title = "Get the c
 
   const form =
     state === "success" ? (
-      <div role="status" className="flex min-h-10 items-center gap-3 rounded-xl border bg-card px-4 py-2 text-left text-[14px]">
+      <div role="status" className="flex min-h-10 items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-left text-[14px]">
         <span className="grid size-6 flex-none place-items-center rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
           <Check />
         </span>
@@ -156,8 +156,8 @@ export function Newsletter({ onSubscribe, variant = "inline", title = "Get the c
 
   if (variant === "card")
     return (
-      <section className={cn("mx-auto w-full max-w-md rounded-2xl border bg-card p-6", className)} aria-labelledby={`${id}-title`}>
-        <span className="mb-4 grid size-10 place-items-center rounded-xl border bg-background text-muted-foreground">
+      <section className={cn("mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6", className)} aria-labelledby={`${id}-title`}>
+        <span className="mb-4 grid size-10 place-items-center rounded-xl border border-border bg-background text-muted-foreground">
           <Mail />
         </span>
         <h2 id={`${id}-title`} className="text-[20px] font-semibold">

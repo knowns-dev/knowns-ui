@@ -1,8 +1,9 @@
 "use client";
 /** @registry name="slider" type="ui" title="Slider" description="Single value or range slider with steps, marks, a value bubble and full keyboard support." */
 
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { MOTION, Odometer } from "@/registry/knowns/lib/knowns/motion";
 
 /* ── Math (pure, exported for tests) ── */
 
@@ -126,6 +127,11 @@ const SIZE = {
 };
 
 const EASE = "duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none";
+/**
+ * The thumb is a direct-manipulation handle: it grows a touch under a mouse (1.08) and sinks to 0.9 while held, so the
+ * hand feels it take hold. Hover only where the device can hover; reduced motion keeps the size still.
+ */
+const HANDLE = { "data-kn-handle": "", hover: "[@media(hover:hover)]:hover:scale-[1.08]", held: "scale-[.9] hover:scale-[.9]" } as const;
 
 /**
  * Pick a number, or a range, by dragging, clicking the track or using the keyboard:
@@ -160,7 +166,9 @@ export function Slider<T extends SliderValue = number>({
   const [own, setOwn] = useState<number[]>(() => toList(defaultValue).map((v) => snap(v, min, max, step)));
   const values = value !== undefined ? toList(value).map((v) => clamp(v, min, max)) : own;
   const latest = useRef(values);
-  latest.current = values;
+  useLayoutEffect(() => {
+    latest.current = values;
+  });
 
   const big = largeStep ?? step * 10;
   const s = SIZE[size];
@@ -308,6 +316,7 @@ export function Slider<T extends SliderValue = number>({
                 aria-labelledby={label ? (thumbName ? `${labelId} ${base}-t${i}` : labelId) : undefined}
                 onKeyDown={(e) => onKeyDown(e, i)}
                 onBlur={() => setKeyFocus((k) => (k === i ? -1 : k))}
+                data-kn-handle={HANDLE["data-kn-handle"]}
                 className={cn(
                   // touch-none on the thumb too: Safari on iOS decides a gesture from the element the finger lands on, so the thumb must not rely on its parent's touch-action.
                   "absolute top-1/2 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full bg-card outline-none",
@@ -316,7 +325,9 @@ export function Slider<T extends SliderValue = number>({
                   EASE,
                   // A wider invisible hit area for fingers.
                   "before:absolute before:-inset-2 before:rounded-full pointer-coarse:before:-inset-3.5",
-                  dragging === i && "scale-110",
+                  !disabled && HANDLE.hover,
+                  dragging === i && HANDLE.held,
+                  "motion-reduce:scale-100 motion-reduce:hover:scale-100",
                   focusRing,
                   dragging === i ? "z-20" : "z-10",
                   s.thumb,
@@ -337,7 +348,8 @@ export function Slider<T extends SliderValue = number>({
                     showTip ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
                   )}
                 >
-                  {formatValue(v)}
+                  {/* A key or a click rolls the number to its new value; a drag shows it plainly, it changes too often to roll. */}
+                  {dragging === i ? formatValue(v) : <Odometer value={v} format={formatValue} ms={MOTION.base} />}
                 </span>
               </span>
             );

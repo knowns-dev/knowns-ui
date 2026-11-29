@@ -170,7 +170,7 @@ function CallDemo({ brand }: { brand: string }) {
       />
       {phase >= 1 && <AiAnswer key={`a${round}`} question="What did we agree?" text={SUMMARY} status={phase === 1 ? "streaming" : "done"} reveal={phase === 1} wordsPerSecond={30} />}
       {phase >= 2 && (
-        <div className="rounded-2xl border bg-card p-4 shadow-xs">
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           <div className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
             <span>
               To <span className="font-medium text-foreground">Dana, Maya, Theo</span>
@@ -189,6 +189,7 @@ function CallDemo({ brand }: { brand: string }) {
 function Countdown({ launchAt }: { launchAt: number }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is read after mount so the server and first client render agree
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);

@@ -321,9 +321,15 @@ function ReleaseEntryRow({ e, maxLinks }: { e: ChangelogEntry; maxLinks: number 
       </h4>
       {e.summary && <p className="mt-1 text-[14px] leading-relaxed text-pretty text-muted-foreground">{e.summary}</p>}
       {e.note && (
-        <div role="note" aria-label={e.note.title ?? "Note"} className="mt-3 rounded-[8px] bg-[color-mix(in_oklab,var(--foreground)_3.5%,transparent)] px-3.5 py-2.5 text-[13.5px] leading-relaxed shadow-[inset_2px_0_0_color-mix(in_oklab,var(--foreground)_30%,transparent)]">
-          {e.note.title && <strong className="mb-0.5 block text-[13px] font-semibold text-foreground">{e.note.title}</strong>}
-          <span className="text-foreground/80">{e.note.text}</span>
+        <div role="note" aria-label={e.note.title ?? "Note"} className="mt-3 flex gap-2.5 rounded-[8px] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] px-3.5 py-2.5 text-[13.5px] leading-relaxed">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="mt-[3px] size-4 flex-none text-muted-foreground">
+            <circle cx="8" cy="8" r="6.25" />
+            <path d="M8 7.25v3.5M8 5.2v.05" />
+          </svg>
+          <span className="min-w-0">
+            {e.note.title && <strong className="mb-0.5 block text-[13px] font-semibold text-foreground">{e.note.title}</strong>}
+            <span className="text-foreground/80">{e.note.text}</span>
+          </span>
         </div>
       )}
       {e.links && e.links.length > 0 && <NameList links={e.links} max={maxLinks} />}

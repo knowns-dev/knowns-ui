@@ -140,26 +140,28 @@ const Chevron = ({ open }: { open: boolean }) => (
 
 /* ── Hooks ── */
 
-/** Re-render every `ms` while `on`. */
-function useTick(on: boolean, ms = 250) {
-  const [, set] = useState(0);
+/**
+ * Times the run when the caller gives no timestamps (starts when status turns thinking, stops when it leaves), and
+ * keeps `now`, refreshed every `ms` while `on`. A status change stamps both in the render that shows it.
+ */
+function useClock(status: ThinkingStatus, on: boolean, ms = 250) {
+  const [clock, setClock] = useState(() => {
+    const t = Date.now();
+    return { status, start: t, end: undefined as number | undefined, now: t };
+  });
+  let c = clock;
+  if (clock.status !== status) {
+    // eslint-disable-next-line react-hooks/purity -- the status change is stamped in the render that shows it, so the first frame has the right time
+    const t = Date.now();
+    c = { status, now: t, start: status === "thinking" ? t : clock.start, end: status === "thinking" ? undefined : clock.status === "thinking" ? t : clock.end };
+    setClock(c);
+  }
   useEffect(() => {
     if (!on) return;
-    const t = setInterval(() => set((n) => n + 1), ms);
-    return () => clearInterval(t);
+    const id = setInterval(() => setClock((x) => ({ ...x, now: Date.now() })), ms);
+    return () => clearInterval(id);
   }, [on, ms]);
-}
-
-/** Times the run when the caller gives no timestamps: starts when status turns thinking, stops when it leaves. */
-function useOwnClock(status: ThinkingStatus) {
-  const clock = useRef<{ start: number; end?: number }>({ start: Date.now() });
-  const prev = useRef(status);
-  if (prev.current !== status) {
-    if (status === "thinking") clock.current = { start: Date.now() };
-    else if (prev.current === "thinking") clock.current = { ...clock.current, end: Date.now() };
-    prev.current = status;
-  }
-  return clock.current;
+  return c;
 }
 
 /* ── Pieces ── */
@@ -167,7 +169,7 @@ function useOwnClock(status: ThinkingStatus) {
 /** Text with a soft light band sweeping across it (kn-shimmer). */
 function Shimmer({ children, on }: { children: ReactNode; on: boolean }) {
   return (
-    <span className="relative inline-block min-w-0 truncate align-bottom">
+    <span className="relative inline-block max-w-full min-w-0 truncate align-bottom">
       {children}
       {on && (
         <span
@@ -186,6 +188,7 @@ function SourceIcon({ source }: { source: ThinkingSource }) {
   if (source.favicon && !broken)
     return (
       <span aria-hidden className={box}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
         <img src={source.favicon} alt="" loading="lazy" draggable={false} onError={() => setBroken(true)} />
       </span>
     );
@@ -266,12 +269,11 @@ export function ThinkingState({
   const bodyId = useId();
 
   /* Time */
-  const own = useOwnClock(status);
+  const own = useClock(status, running && elapsed === undefined);
   const timed = elapsed === undefined && startedAt === undefined;
-  useTick(running && elapsed === undefined);
   const seconds = timed
-    ? elapsedSeconds({ startedAt: own.start, endedAt: own.end, now: Date.now() })
-    : elapsedSeconds({ elapsed, startedAt, endedAt: running ? undefined : endedAt ?? Date.now(), now: Date.now() });
+    ? elapsedSeconds({ startedAt: own.start, endedAt: own.end, now: own.now })
+    : elapsedSeconds({ elapsed, startedAt, endedAt: running ? undefined : endedAt ?? own.now, now: own.now });
 
   const endText = !running ? endedLabel(status as Exclude<ThinkingStatus, "thinking">, seconds) : "";
 
@@ -284,26 +286,37 @@ export function ThinkingState({
   };
   const prevStatus = useRef(status);
   const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
   const secondsRef = useRef(seconds);
-  secondsRef.current = seconds;
+  const setOpenRef = useRef(setOpen);
+  useLayoutEffect(() => {
+    onDoneRef.current = onDone;
+    secondsRef.current = seconds;
+    setOpenRef.current = setOpen;
+  });
   const [announce, setAnnounce] = useState("");
+  // The end of a run is announced in the render that shows it; the first render announces nothing.
+  const [spokenFor, setSpokenFor] = useState(status);
+  if (spokenFor !== status) {
+    setSpokenFor(status);
+    if (status !== "thinking") setAnnounce(endText);
+  }
   useEffect(() => {
     const prev = prevStatus.current;
     prevStatus.current = status;
+    // Runs once per status change; other runs return here. setOpen also calls onOpenChange and this effect calls
+    // onDone, and parent callbacks must not run during render.
     if (prev === status) return;
-    if (status === "thinking") setOpen(true);
-    else setAnnounce(endText);
+    if (status === "thinking") setOpenRef.current(true);
     if (status === "done") {
-      if (collapseOnDone) setOpen(false);
+      if (collapseOnDone) setOpenRef.current(false);
       onDoneRef.current?.(Math.round((secondsRef.current ?? 0) * 10) / 10);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, collapseOnDone]);
 
   /* Steps that arrive after mount rise in; the first render's steps don't. */
   const seen = useRef<Set<string> | null>(null);
   if (seen.current === null) seen.current = new Set(steps.map((s) => s.id));
+  // eslint-disable-next-line react-hooks/refs -- the step ids of the last commit; steps is rebuilt every render, so it cannot be state compared in render
   const fresh = steps.filter((s) => !seen.current!.has(s.id)).map((s) => s.id);
   useEffect(() => {
     for (const s of steps) seen.current!.add(s.id);
@@ -360,7 +373,7 @@ export function ThinkingState({
         aria-controls={bodyId}
         onClick={() => setOpen(!open)}
         className={cn(
-          "group -mx-1 flex max-w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-0.5 text-left",
+          "group -mx-1 flex min-w-0 max-w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-0.5 text-left",
           "text-muted-foreground transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast) hover:text-foreground",
           focusRing,
         )}
@@ -380,7 +393,7 @@ export function ThinkingState({
           )}
         />
         )}
-        <span className={cn("min-w-0 flex-none truncate font-medium max-w-[70%]", running && "text-foreground/85", status === "failed" && "text-red-600 dark:text-red-400")}>
+        <span className={cn("min-w-0 shrink truncate font-medium max-w-[70%]", running && "text-foreground/85", status === "failed" && "text-red-600 dark:text-red-400")}>
           <Shimmer on={running}>{headline}</Shimmer>
         </span>
         {running && seconds !== null && <span className="flex-none text-muted-foreground tabular-nums">{formatDuration(seconds)}</span>}
@@ -432,7 +445,7 @@ export function ThinkingState({
                     </span>
                     <div className="min-w-0">
                       <div className="flex min-h-5.5 items-center gap-2">
-                        <span className={cn("min-w-0 flex-1 leading-snug", s === "running" ? "text-foreground" : s === "failed" ? "text-red-700 dark:text-red-300" : "text-foreground/80")}>
+                        <span className={cn("line-clamp-2 min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]", s === "running" ? "text-foreground" : s === "failed" ? "text-red-700 dark:text-red-300" : "text-foreground/80")}>
                           {step.title}
                           <span className="sr-only">, {STATUS_TEXT[s]}</span>
                         </span>
@@ -441,7 +454,7 @@ export function ThinkingState({
                           <StatusMark s={s} />
                         </span>
                       </div>
-                      {step.detail && <div className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{step.detail}</div>}
+                      {step.detail && <div className="mt-0.5 text-[12.5px] leading-relaxed [overflow-wrap:anywhere] text-muted-foreground">{step.detail}</div>}
                       {step.sources && step.sources.length > 0 && (
                         <BadgeGroup max={maxSources} aria-label={`Sources for ${step.title}`} className="mt-1.5 gap-1.5">
                           {step.sources.map((src, k) => (
@@ -471,6 +484,7 @@ function Reasoning({ text, lines, live, indent, compact }: { text: string; lines
   const box = useRef<HTMLDivElement>(null);
   // Fade in only what arrived since the last render.
   const prev = useRef("");
+  // eslint-disable-next-line react-hooks/refs -- the text of the last commit: any re-render settles the fade, and state would keep it running
   const stable = text.startsWith(prev.current) ? prev.current : "";
   const added = text.slice(stable.length);
   useEffect(() => {

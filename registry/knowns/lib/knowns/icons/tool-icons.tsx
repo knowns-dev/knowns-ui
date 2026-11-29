@@ -45,31 +45,31 @@ const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLin
 const GENERIC: [RegExp, ReactNode][] = [
   [
     /search|crawl|lookup|find/i,
-    <svg viewBox="0 0 24 24" {...stroke}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>,
+    <svg key="search" viewBox="0 0 24 24" {...stroke}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>,
   ],
   [
     /shell|bash|terminal|cli|exec/i,
-    <svg viewBox="0 0 24 24" {...stroke}><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4" /></svg>,
+    <svg key="shell" viewBox="0 0 24 24" {...stroke}><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4" /></svg>,
   ],
   [
     /doc|sheet|wiki|arxiv|paper|file|pdf|read/i,
-    <svg viewBox="0 0 24 24" {...stroke}><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></svg>,
+    <svg key="doc" viewBox="0 0 24 24" {...stroke}><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></svg>,
   ],
   [
     /translate|web|http|fetch|api|url/i,
-    <svg viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></svg>,
+    <svg key="web" viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></svg>,
   ],
   [
     /weather|cloud/i,
-    <svg viewBox="0 0 24 24" {...stroke}><path d="M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z" /></svg>,
+    <svg key="weather" viewBox="0 0 24 24" {...stroke}><path d="M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z" /></svg>,
   ],
   [
     /vision|image|camera|ocr/i,
-    <svg viewBox="0 0 24 24" {...stroke}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></svg>,
+    <svg key="vision" viewBox="0 0 24 24" {...stroke}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></svg>,
   ],
   [
     /db|database|sql|store/i,
-    <svg viewBox="0 0 24 24" {...stroke}><ellipse cx="12" cy="6" rx="7" ry="2.8" /><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" /></svg>,
+    <svg key="db" viewBox="0 0 24 24" {...stroke}><ellipse cx="12" cy="6" rx="7" ry="2.8" /><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" /></svg>,
   ],
 ];
 

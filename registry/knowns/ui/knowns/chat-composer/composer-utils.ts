@@ -1,5 +1,5 @@
 /** @registry part-of="chat-composer" */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /** "820 B", "14 KB", "2.4 MB". Empty for a missing or negative size. */
 export function formatBytes(bytes?: number): string {
@@ -99,7 +99,9 @@ export function useControllable<T>(prop: T | undefined, initial: T, onChange?: (
   const controlled = prop !== undefined;
   const value = controlled ? (prop as T) : local;
   const cb = useRef(onChange);
-  cb.current = onChange;
+  useLayoutEffect(() => {
+    cb.current = onChange;
+  });
   const set = useCallback(
     (v: T) => {
       if (!controlled) setLocal(v);

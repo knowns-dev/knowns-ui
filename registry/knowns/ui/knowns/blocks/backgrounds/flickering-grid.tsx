@@ -69,9 +69,9 @@ export function FlickeringGrid({
     rng: xorshift32(seed * 2654435761 || 1),
     carry: 0,
     ink: "rgb(128 128 128)",
-    repaint: (_i: number) => {},
+    repaint: (() => {}) as (i: number) => void,
     full: () => {},
-    roll: (_i: number) => {},
+    roll: (() => {}) as (i: number) => void,
   });
 
   useEffect(() => {

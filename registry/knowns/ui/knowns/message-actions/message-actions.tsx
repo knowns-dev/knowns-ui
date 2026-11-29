@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
+import { MotionStyle } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
 import { Menu, type MenuItem } from "../menu";
 import { Tooltip } from "../tooltip";
@@ -46,7 +47,9 @@ export interface MessageActionsProps {
 }
 
 const CSS = `
-@keyframes kmsa-pop { 0% { transform: scale(1) } 40% { transform: scale(1.28) } 100% { transform: scale(1) } }
+@keyframes kmsa-ring { from { opacity: .55; transform: scale(.8) } to { opacity: 0; transform: scale(1.7) } }
+.kmsa-ring { animation: kmsa-ring var(--kn-dur-travel, 420ms) var(--kn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both; }
+@media (prefers-reduced-motion: reduce) { .kmsa-ring { display: none; } }
 @keyframes kmsa-eq { 0%, 100% { transform: scaleY(.35) } 50% { transform: scaleY(1) } }
 @keyframes kmsa-in { from { opacity: 0; transform: translateY(-3px) } to { opacity: 1; transform: none } }
 `;
@@ -74,6 +77,23 @@ const Icon = ({ children, className }: { children: ReactNode; className?: string
     {children}
   </svg>
 );
+
+/**
+ * The rare confirm, in two beats on one glyph: the icon pops from small past its size and settles (the motion lib's
+ * "confirm"), while a thin ring of its own colour opens behind it and fades. `beat` replays it once per press; 0 (first
+ * render) plays nothing. Reduced motion: the icon just changes.
+ */
+function Confirm({ beat, ring = true, children }: { beat: number; ring?: boolean; children: ReactNode }) {
+  if (!beat) return <>{children}</>;
+  return (
+    <span key={beat} className="relative grid place-items-center">
+      <span data-kn-m="confirm" className="grid place-items-center">
+        {children}
+      </span>
+      {ring && <span aria-hidden="true" className="kmsa-ring pointer-events-none absolute -inset-1 rounded-full border border-current" />}
+    </span>
+  );
+}
 
 /** Three bars that move while the message is read aloud (still with reduced motion). */
 function Equalizer() {
@@ -115,6 +135,9 @@ export function MessageActions({
   const [ownFeedback, setOwnFeedback] = useState<Feedback>(null);
   const feedback = feedbackProp !== undefined ? feedbackProp : ownFeedback;
   const [popped, setPopped] = useState<"up" | "down" | null>(null);
+  // Counts presses that earn a confirm, so each one plays once (0 on first render).
+  const [beat, setBeat] = useState(0);
+  const [copyBeat, setCopyBeat] = useState(0);
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -139,6 +162,7 @@ export function MessageActions({
       /* clipboard blocked: still report the click */
     }
     setCopied(true);
+    setCopyBeat((n) => n + 1);
     say("Copied");
     onCopy?.();
     setTimeout(() => setCopied(false), 1600);
@@ -164,6 +188,7 @@ export function MessageActions({
   const thumb = (which: "up" | "down") => {
     const next = nextFeedback(feedback, which);
     setPopped(next ? which : null);
+    if (next) setBeat((n) => n + 1);
     if (which === "down" && next === "down") {
       setFeedback("down");
       setAsking(true);
@@ -234,13 +259,38 @@ export function MessageActions({
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
+      <MotionStyle />
       <style href="kn-message-actions" precedence="default">
         {CSS}
       </style>
       <div ref={bar} role="toolbar" aria-label="Message actions" onKeyDown={onKeyDown} className="-ml-1.5 flex flex-wrap items-center gap-0.5">
-        {iconButton(copied ? "Copied" : "Copy", <Icon className={cn(copied && "text-emerald-600 dark:text-emerald-400")}>{copied ? I.check : I.copy}</Icon>, copy)}
-        {iconButton("Good response", <Icon className={cn(popped === "up" && feedback === "up" && "motion-safe:[animation:kmsa-pop_var(--kn-dur-slow)_var(--kn-ease-out)]")}>{I.up}</Icon>, () => thumb("up"), { pressed: feedback === "up" })}
-        {iconButton("Bad response", <Icon className={cn(popped === "down" && feedback === "down" && "motion-safe:[animation:kmsa-pop_var(--kn-dur-slow)_var(--kn-ease-out)]")}>{I.down}</Icon>, () => thumb("down"), { pressed: feedback === "down" })}
+        {iconButton(
+          copied ? "Copied" : "Copy",
+          copied ? (
+            <Confirm beat={copyBeat} ring={false}>
+              <Icon className="text-emerald-600 dark:text-emerald-400">{I.check}</Icon>
+            </Confirm>
+          ) : (
+            <Icon>{I.copy}</Icon>
+          ),
+          copy,
+        )}
+        {iconButton(
+          "Good response",
+          <Confirm beat={popped === "up" && feedback === "up" ? beat : 0}>
+            <Icon>{I.up}</Icon>
+          </Confirm>,
+          () => thumb("up"),
+          { pressed: feedback === "up" },
+        )}
+        {iconButton(
+          "Bad response",
+          <Confirm beat={popped === "down" && feedback === "down" ? beat : 0} ring={false}>
+            <Icon>{I.down}</Icon>
+          </Confirm>,
+          () => thumb("down"),
+          { pressed: feedback === "down" },
+        )}
         {onRegenerate && iconButton(regenerating ? "Regenerating" : "Regenerate", <Icon className={cn(regenerating && "motion-safe:animate-spin")}>{I.regen}</Icon>, regenerate, { disabled: regenerating })}
         {versions > 1 && (
           <span className="ml-0.5 flex items-center motion-safe:[animation:kmsa-in_var(--kn-dur)_var(--kn-ease-out)]">

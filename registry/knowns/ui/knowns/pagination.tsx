@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="pagination" type="ui" title="Pagination" description="Pages with ellipsis, previous/next, page size select and a compact variant." */
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { Button } from "./button";
 import { Select } from "./select";
@@ -39,6 +39,22 @@ export function pageRange(page: number, count: number, siblings = 1, boundaries 
   return items;
 }
 
+/** Where a slot shows: on every width, only from the sm breakpoint up (a sibling page), or only below it (an ellipsis that stands in for siblings). */
+export type SlotShow = "always" | "wide" | "narrow";
+
+/**
+ * The page row for every width at once: `pageRange` with `siblings` from sm up and with none below it, merged in order, so
+ * CSS alone picks the phone row and the server and the first paint already match it. Each list keeps its fixed length.
+ */
+export function pageSlots(page: number, count: number, siblings = 1): { item: PageItem; show: SlotShow }[] {
+  const wide = pageRange(page, count, siblings);
+  const narrow = pageRange(page, count, 0);
+  // Order: a page sits at its number, an ellipsis just after the first page or just before the last.
+  const at = (x: PageItem) => (x === "start-ellipsis" ? 1.5 : x === "end-ellipsis" ? count - 0.5 : x);
+  const all = [...new Set([...wide, ...narrow])].sort((a, b) => at(a) - at(b));
+  return all.map((item) => ({ item, show: wide.includes(item) ? (narrow.includes(item) ? "always" : "wide") : "narrow" }));
+}
+
 /** Number of pages for `total` items at `pageSize` per page (at least 1). */
 export function pageCountOf(total: number, pageSize: number) {
   return Math.max(1, Math.ceil(Math.max(0, total) / Math.max(1, pageSize)));
@@ -53,16 +69,10 @@ export function itemBounds(page: number, pageSize: number, total: number): [from
 
 /* ── Component ── */
 
-const NARROW = "(max-width: 639.98px)";
-const subscribeNarrow = (cb: () => void) => {
-  const mq = window.matchMedia(NARROW);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-};
-/** True below the sm breakpoint. False on the server and during hydration. */
-function useNarrow() {
-  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
-}
+/** Page items are like segments: they do not shrink on press (kn-motion), so this wins over the button's press scale. */
+const NO_PRESS = "not-disabled:active:scale-100";
+/** Below sm, Prev and Next drop their label and turn square, as Button does for an icon-only button of that size. */
+const SQUARE_NARROW = { sm: "max-sm:w-7 max-sm:gap-0 max-sm:px-0 max-sm:pointer-coarse:w-9", md: "max-sm:w-8 max-sm:gap-0 max-sm:px-0 max-sm:pointer-coarse:w-10" } as const;
 
 const Chevron = ({ dir }: { dir: "left" | "right" }) => (
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -124,7 +134,6 @@ export function Pagination({
     onPageChange?.(next);
   };
   const btn = size === "sm" ? "sm" : "md";
-  const narrow = useNarrow();
   const [from, to] = total !== undefined ? itemBounds(page, pageSize, total) : [0, 0];
 
   const summary =
@@ -154,14 +163,16 @@ export function Pagination({
       </label>
     ) : null;
 
+  const compact = variant === "compact";
+  const step = cn(NO_PRESS, !compact && SQUARE_NARROW[btn]);
   const prev = (
-    <Button variant="ghost" size={btn} icon={<Chevron dir="left" />} disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Previous page">
-      {variant === "compact" || narrow ? undefined : "Previous"}
+    <Button variant="ghost" size={btn} icon={<Chevron dir="left" />} disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Previous page" className={step}>
+      {compact ? undefined : <span className="max-sm:hidden">Previous</span>}
     </Button>
   );
   const next = (
-    <Button variant="ghost" size={btn} iconRight={<Chevron dir="right" />} disabled={page >= count} onClick={() => go(page + 1)} aria-label="Next page">
-      {variant === "compact" || narrow ? undefined : "Next"}
+    <Button variant="ghost" size={btn} iconRight={<Chevron dir="right" />} disabled={page >= count} onClick={() => go(page + 1)} aria-label="Next page" className={step}>
+      {compact ? undefined : <span className="max-sm:hidden">Next</span>}
     </Button>
   );
 
@@ -181,26 +192,27 @@ export function Pagination({
         ) : (
           <ul className="flex items-center gap-1">
             <li>{prev}</li>
-            {pageRange(page, count, narrow ? 0 : siblings).map((item) =>
-              typeof item === "number" ? (
-                <li key={item}>
+            {pageSlots(page, count, siblings).map(({ item, show }) => {
+              const where = show === "wide" ? "max-sm:hidden" : show === "narrow" ? "sm:hidden" : undefined;
+              return typeof item === "number" ? (
+                <li key={item} className={where}>
                   <Button
                     size={btn}
                     variant={item === page ? "secondary" : "ghost"}
                     aria-current={item === page ? "page" : undefined}
                     aria-label={`Page ${item}`}
                     onClick={() => go(item)}
-                    className={cn("min-w-8 px-2 tabular-nums", size === "sm" && "min-w-7", item === page && "text-foreground")}
+                    className={cn("min-w-8 px-2 tabular-nums", NO_PRESS, size === "sm" && "min-w-7", item === page && "text-foreground")}
                   >
                     {item}
                   </Button>
                 </li>
               ) : (
-                <li key={item} aria-hidden="true" className="grid w-6 place-items-center text-[13px] text-muted-foreground select-none">
+                <li key={item} aria-hidden="true" className={cn("grid w-6 place-items-center text-[13px] text-muted-foreground select-none", where)}>
                   …
                 </li>
-              ),
-            )}
+              );
+            })}
             <li>{next}</li>
           </ul>
         )}

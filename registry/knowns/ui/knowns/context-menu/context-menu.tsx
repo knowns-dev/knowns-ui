@@ -57,7 +57,8 @@ export function ContextMenu({ children, longPress = true, ...menu }: ContextMenu
   const props = children.props as { className?: string; onPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void; onPointerMove?: (e: ReactPointerEvent<HTMLElement>) => void; onPointerUp?: (e: ReactPointerEvent<HTMLElement>) => void; onPointerCancel?: (e: ReactPointerEvent<HTMLElement>) => void };
 
   const region = longPress
-    ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+    ? // eslint-disable-next-line react-hooks/refs -- props handed to cloneElement, the handlers run on pointer events
+      cloneElement(children as ReactElement<Record<string, unknown>>, {
         // iOS shows its own callout on a long press; without this it covers the menu.
         className: cn("[-webkit-touch-callout:none]", props.className),
         onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {

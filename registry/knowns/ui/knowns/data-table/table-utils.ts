@@ -89,7 +89,10 @@ export function selectRange(selected: string[], order: string[], anchor: string 
   const on = !selected.includes(id);
   const span = order.slice(Math.min(a, b), Math.max(a, b) + 1);
   const set = new Set(selected);
-  for (const x of span) on ? set.add(x) : set.delete(x);
+  for (const x of span) {
+    if (on) set.add(x);
+    else set.delete(x);
+  }
   return [...set];
 }
 
@@ -105,7 +108,10 @@ export function headerState(selected: string[], shown: string[]): { checked: boo
 export function toggleShown(selected: string[], shown: string[]): string[] {
   const { checked } = headerState(selected, shown);
   const set = new Set(selected);
-  for (const id of shown) checked ? set.delete(id) : set.add(id);
+  for (const id of shown) {
+    if (checked) set.delete(id);
+    else set.add(id);
+  }
   return [...set];
 }
 

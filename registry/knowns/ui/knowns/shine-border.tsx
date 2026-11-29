@@ -119,6 +119,7 @@ export function ShineBorder({
   const { live } = useLive(ref, paused);
   // Server and first paint assume support; the still ring only replaces it where @property is missing.
   const [still, setStill] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- support is checked after mount so the server and first client render agree
   useEffect(() => setStill(!supportsShine()), []);
   const vars = {
     "--knsb-bg": shineGradient(colors, arc),

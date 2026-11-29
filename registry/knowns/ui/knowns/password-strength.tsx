@@ -412,11 +412,9 @@ export function PasswordStrength({
 
   // Level = filled segments. Remember the previous one so only a level change animates, with a stagger.
   const level = filledSegments(shownScore, segments, empty && ramp === null);
-  const prevLevel = useRef(level);
-  const fromLevel = prevLevel.current;
-  useEffect(() => {
-    prevLevel.current = level;
-  }, [level]);
+  const [levels, setLevels] = useState({ from: level, at: level });
+  if (levels.at !== level) setLevels({ from: levels.at, at: level });
+  const fromLevel = levels.at !== level ? levels.at : levels.from;
 
   // A single shimmer across the bar when Very strong is reached.
   const barRef = useRef<HTMLDivElement>(null);
@@ -440,19 +438,18 @@ export function PasswordStrength({
   // Polite, debounced announcement: once typing pauses, and only when the message changes.
   const message = empty ? "" : `Password strength: ${result.label}.${checklist && checks.length ? ` ${met} of ${checks.length} requirements met.` : ""}`;
   const [announced, setAnnounced] = useState("");
+  // Cleared at once when the message goes away.
+  if (!message && announced !== "") setAnnounced("");
   useEffect(() => {
-    if (!message) {
-      setAnnounced("");
-      return;
-    }
+    if (!message) return;
     const t = setTimeout(() => setAnnounced(message), announceDelay);
     return () => clearTimeout(t);
   }, [message, announceDelay]);
 
   // The hint keeps its line: the text fades, nothing below moves. The last text stays while it fades out.
   const hint = !empty && result.score < 3 ? result.warnings[0] : undefined;
-  const lastHint = useRef(hint);
-  if (hint) lastHint.current = hint;
+  const [lastHint, setLastHint] = useState(hint);
+  if (hint && hint !== lastHint) setLastHint(hint);
 
   // Generate + copy.
   const [generated, setGenerated] = useState<string | null>(null);
@@ -553,7 +550,7 @@ export function PasswordStrength({
           hint ? "opacity-100" : "opacity-0",
         )}
       >
-        {hint ?? lastHint.current ?? " "}
+        {hint ?? lastHint ?? " "}
       </p>
 
       {onGenerate && (

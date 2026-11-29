@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="trace-waterfall" type="ui" title="Trace waterfall" description="Every call of a run on one time axis: nested by caller, live bars, inline input/output/error, filters, search, brush zoom, critical path and virtualised rows." */
 
-import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { actorColors, formatUsd, readableInk, rootAgent, spanColor } from "@/registry/knowns/lib/knowns/status";
 import { useAgentSnapshot, type AgentRun } from "@/registry/knowns/lib/knowns/run";
@@ -71,11 +71,30 @@ const X = (t: string) => `calc((${t} - var(--kn-v0)) / var(--kn-vlen) * 100%)`;
 const LEN = (from: string, to: string) => `max(2px, (${to} - ${from}) / var(--kn-vlen) * 100%)`;
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
+/** A once-a-second clock for useSyncExternalStore. It resyncs to the real time when something subscribes. */
+function makeClock() {
+  let now = Date.now();
+  return {
+    read: () => now,
+    subscribe(onTick: () => void) {
+      const step = () => {
+        now = Date.now();
+        onTick();
+      };
+      step();
+      const iv = window.setInterval(step, 1000);
+      return () => window.clearInterval(iv);
+    },
+  };
+}
+const noUnsubscribe = () => {};
+
 function useReducedMotion() {
   const [reduce, setReduce] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!mq) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- matchMedia is read after mount so the server render matches
     setReduce(mq.matches);
     const on = () => setReduce(mq.matches);
     mq.addEventListener("change", on);
@@ -90,7 +109,7 @@ const DETAIL_GUESS = 190;
 const INDENT = 14;
 
 const SURFACE = cn(
-  "@container relative flex flex-col overflow-x-clip rounded-2xl border bg-card text-[13px] text-card-foreground",
+  "@container relative flex flex-col overflow-x-clip rounded-2xl border border-border bg-card text-[13px] text-card-foreground",
   "[border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)]",
   "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_5%,transparent),0_1px_2px_rgb(0_0_0/0.04)]",
   "dark:[background:color-mix(in_srgb,var(--card)_70%,#000)] dark:shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_7%,transparent),0_10px_24px_-16px_rgb(0_0_0/0.55)]",
@@ -156,13 +175,11 @@ export function TraceWaterfall({
   /* Clock for React (labels, filters, aria): once a second while something runs. The bars themselves move
      every frame through --kn-now (see the loop below). */
   const live = spans.some(isRunning);
-  const [tick, setTick] = useState(() => Date.now());
-  useEffect(() => {
-    if (fixedNow !== undefined || !live) return;
-    setTick(Date.now());
-    const iv = window.setInterval(() => setTick(Date.now()), 1000);
-    return () => clearInterval(iv);
-  }, [live, fixedNow]);
+  const [clock] = useState(makeClock);
+  const ticking = fixedNow === undefined && live;
+  // Subscribing resyncs the clock the moment a span starts running; Date.now cannot run during render.
+  const subscribe = useCallback((onTick: () => void) => (ticking ? clock.subscribe(onTick) : noUnsubscribe), [clock, ticking]);
+  const tick = useSyncExternalStore(subscribe, clock.read, clock.read);
   const now = fixedNow ?? (live ? tick : Math.max(tick, ...spans.map((s) => s.endedAt ?? 0)));
 
   const actorById = useMemo(() => new Map(actors.map((a) => [a.id, a])), [actors]);
@@ -191,7 +208,9 @@ export function TraceWaterfall({
   const shownView = useRef<{ v0: number; v1: number } | null>(null);
   const trackW = useRef(0);
   const latest = useRef({ spans, zoom, fixedNow, reduce });
-  latest.current = { spans, zoom, fixedNow, reduce };
+  useLayoutEffect(() => {
+    latest.current = { spans, zoom, fixedNow, reduce };
+  });
 
   /** Target view now: the zoom, else the (live) domain. */
   const targetView = (wall: number): [number, number] => latest.current.zoom ?? liveDomain(latest.current.spans, wall);
@@ -228,7 +247,9 @@ export function TraceWaterfall({
     }
   };
   const placeRef = useRef(place);
-  placeRef.current = place;
+  useLayoutEffect(() => {
+    placeRef.current = place;
+  });
 
   // After every commit, before paint: new and re-rendered elements get their px placement.
   useLayoutEffect(() => {
@@ -252,7 +273,8 @@ export function TraceWaterfall({
       const wall = fixed ?? Date.now();
       const running = ss.some(isRunning);
       const [t0, t1] = targetView(wall);
-      const cur = (shownView.current ??= { v0: t0, v1: t1 });
+      if (shownView.current == null) shownView.current = { v0: t0, v1: t1 };
+      const cur = shownView.current;
       const dt = Math.min(64, ts - last);
       last = ts;
       const before = cur.v0 + cur.v1;
@@ -282,7 +304,6 @@ export function TraceWaterfall({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spans, zoom, fixedNow, reduce, anchor]);
 
   const filtered = useMemo(() => filterRows(rows, { filter, query, actors: actorById, now }), [rows, filter, query, actorById, now]);
@@ -293,6 +314,7 @@ export function TraceWaterfall({
   /* Rows that just appeared (new spans, an expanded subtree, a filter change) settle in; spans that just
      finished fade their duration in. Not on first render, not under reduced motion, not on virtual scroll. */
   const seen = useRef<{ shown: Set<string>; running: Set<string> } | null>(null);
+  // What the last commit showed: a row is new only against that, and stays new until the next render.
   const prevSeen = seen.current;
   const entering = (sid: string) => !reduce && !!prevSeen && !prevSeen.shown.has(sid);
   const justFinished = (sid: string) => !reduce && !!prevSeen && prevSeen.running.has(sid);
@@ -339,7 +361,9 @@ export function TraceWaterfall({
         for (const e of entries) {
           const sid = (e.target as HTMLElement).dataset.span!;
           const h = Math.round((e.target as HTMLElement).offsetHeight);
-          if (prev.get(sid) !== h) (next ??= new Map(prev)).set(sid, h);
+          if (prev.get(sid) === h) continue;
+          if (next === null) next = new Map(prev);
+          next.set(sid, h);
         }
         return next ?? prev;
       });
@@ -747,6 +771,7 @@ export function TraceWaterfall({
               })}
               {cursor !== null && <span className="absolute inset-y-0 z-10 w-px bg-[color-mix(in_srgb,var(--foreground)_40%,transparent)]" style={{ left: `${cursor * 100}%` }} />}
             </div>
+            {/* eslint-disable-next-line react-hooks/refs -- rows read the last commit's row set (a ref written in an effect); state would end the settle-in a render early */}
             {shown.slice(layout.start, layout.end).map((r, k) => renderRow(r, layout.start + k))}
           </div>
         )}

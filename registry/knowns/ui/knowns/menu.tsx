@@ -281,27 +281,30 @@ const SubChevron = () => (
 );
 
 /**
- * One highlight that follows the active row of a scrolling list. Returns the offset and height of the row
- * with id `activeId` (null hides it) and keeps that row scrolled into view. Shared by Menu and Combobox.
+ * One highlight that follows the active row of a scrolling list. Returns the ref for `GlideHighlight`, which this
+ * places on the row with id `activeId` (null hides it), and keeps that row scrolled into view. Shared by Menu,
+ * Combobox and UserMenu. The box is written to the element after each commit, before paint, never through state:
+ * a menu is a high-frequency list and the highlight needs no render of its own.
  */
-export function useGlide(list: RefObject<HTMLElement | null>, activeId: string | null, ...deps: unknown[]) {
-  const [hi, setHi] = useState<{ top: number; height: number; instant: boolean } | null>(null);
+export function useGlide(list: RefObject<HTMLElement | null>, activeId: string | null, ...deps: unknown[]): RefObject<HTMLDivElement | null> {
+  const highlight = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const l = list.current;
+    const el = highlight.current;
     const row = activeId && l ? l.querySelector<HTMLElement>(`[id="${CSS.escape(activeId)}"]`) : null;
-    if (!l || !row) {
-      setHi(null);
-      return;
+    // Rows must be positioned against the list (the list is the offsetParent). No row: no highlight.
+    const top = row ? row.offsetTop : 0;
+    const height = row ? row.offsetHeight : 0;
+    if (el) {
+      if (row) Object.assign(el.style, { translate: `0 ${top}px`, height: `${height}px` });
+      el.style.opacity = row ? "1" : "0";
     }
-    // Rows must be positioned against the list (the list is the offsetParent).
-    const top = row.offsetTop;
-    const height = row.offsetHeight;
-    setHi((prev) => (prev && prev.top === top && prev.height === height ? prev : { top, height, instant: !prev }));
-    if (top < l.scrollTop) l.scrollTop = top - 4;
-    else if (top + height > l.scrollTop + l.clientHeight) l.scrollTop = top + height - l.clientHeight + 4;
+    if (!l || !row) return;
+    if (top < l.scrollTop) l.scrollTo({ top: top - 4 });
+    else if (top + height > l.scrollTop + l.clientHeight) l.scrollTo({ top: top + height - l.clientHeight + 4 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, list, ...deps]);
-  return hi;
+  return highlight;
 }
 
 /** The highlight element, placed instantly on the active row (a menu is a high-frequency list: no glide). Render it first inside a `relative` list. */
@@ -309,11 +312,12 @@ export function GlideHighlight({ hi, danger }: { hi: ReturnType<typeof useGlide>
   return (
     <div
       aria-hidden
-      style={{ translate: `0 ${hi?.top ?? 0}px`, height: hi?.height ?? 0 }}
+      ref={hi}
+      // Hidden until useGlide places it. React renders these same values every time, so it never overwrites the box.
+      style={{ translate: "0 0px", height: 0, opacity: 0 }}
       className={cn(
         "pointer-events-none absolute inset-x-1 top-0 rounded-[8px]",
         danger ? "bg-red-500/[0.09] dark:bg-red-500/15" : "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)]",
-        hi ? "opacity-100" : "opacity-0",
       )}
     />
   );
@@ -392,34 +396,36 @@ function MenuPanel(p: PanelProps) {
 
   const [active, setActive] = useState(() => startIndex(flat, p.initial));
   const activeRef = useRef(active);
-  activeRef.current = active;
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  });
   const [sub, setSub] = useState<{ index: number; focus: number; initial: Initial } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", timer: undefined as ReturnType<typeof setTimeout> | undefined });
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const grace = useRef<{ poly: Point[]; until: number } | null>(null);
 
-  const fl = useFloating<HTMLElement, HTMLDivElement>({
+  const { floatingRef, style: floatStyle, portalHost, ready } = useFloating<HTMLElement, HTMLDivElement>({
     open: true,
     side: p.side,
     align: p.align,
     offset: p.offset,
     matchWidth: p.width === "trigger",
+    // The anchor is the trigger (root) or the parent row (submenu); it exists before this panel mounts.
+    anchor: p.anchor,
   });
-  // The anchor is the trigger (root) or the parent row (submenu); it exists before this panel mounts.
-  fl.triggerRef.current = p.anchor();
 
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
   /* Move focus into the panel once it is placed, and again on each new request. */
   useEffect(() => {
-    if (!fl.ready || !p.focusRequest) return;
+    if (!ready || !p.focusRequest) return;
     list.current?.focus({ preventScroll: true });
     if (activeRef.current < 0 && p.initial !== "none") setActive(startIndex(flat, p.initial));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fl.ready, p.focusRequest]);
+  }, [ready, p.focusRequest]);
 
-  const hi = useGlide(list, fl.ready && active >= 0 ? rowId(active) : null, items);
+  const hi = useGlide(list, ready && active >= 0 ? rowId(active) : null, items);
 
   const subPanel = () => (sub ? document.getElementById(`${subListId(sub.index)}-panel`) : null);
   const closeSub = (refocus?: boolean) => {
@@ -504,7 +510,7 @@ function MenuPanel(p: PanelProps) {
   const onRowPointerMove = (e: ReactPointerEvent<HTMLElement>, i: number) => {
     const g = grace.current;
     if (g) {
-      if (performance.now() < g.until && pointInPolygon({ x: e.clientX, y: e.clientY }, g.poly)) return;
+      if (e.timeStamp < g.until && pointInPolygon({ x: e.clientX, y: e.clientY }, g.poly)) return;
       grace.current = null;
     }
     // Pointer back in this panel while focus sits in a submenu (or elsewhere in the menu): take focus back.
@@ -534,7 +540,7 @@ function MenuPanel(p: PanelProps) {
     if (sub?.index !== i) return;
     const panel = subPanel();
     if (!panel) return;
-    grace.current = { poly: graceArea({ x: e.clientX, y: e.clientY }, panel.getBoundingClientRect()), until: performance.now() + GRACE_MS };
+    grace.current = { poly: graceArea({ x: e.clientX, y: e.clientY }, panel.getBoundingClientRect()), until: e.timeStamp + GRACE_MS };
   };
 
   const activeItem = flat[active];
@@ -542,16 +548,16 @@ function MenuPanel(p: PanelProps) {
 
   return (
     <>
-      {fl.portalHost &&
+      {portalHost &&
         createPortal(
           <div
-            ref={fl.floatingRef}
+            ref={floatingRef}
             id={depth > 0 ? `${p.listId}-panel` : undefined}
             data-kn-menu={tree.id}
             data-state={p.closing ? "closed" : "open"}
             style={{
-              ...fl.style,
-              width: typeof p.width === "number" ? p.width : fl.style.width,
+              ...floatStyle,
+              width: typeof p.width === "number" ? p.width : floatStyle.width,
               // Line the submenu's first row up with its parent row (the list has 4px padding).
               marginTop: depth > 0 ? -5 : undefined,
             }}
@@ -690,7 +696,7 @@ function MenuPanel(p: PanelProps) {
             </div>
             {p.footer && <div className="flex-none border-t px-3 py-2 text-[12.5px] text-muted-foreground">{p.footer}</div>}
           </div>,
-          fl.portalHost,
+          portalHost,
         )}
       {sub && flat[sub.index]?.items && (
         <MenuPanel
@@ -741,11 +747,14 @@ export function Menu({
   const open = openProp ?? own;
   const { mounted, closing } = useExit(open);
   const openRef = useRef(open);
-  openRef.current = open;
   const onOpenChangeRef = useRef(onOpenChange);
-  onOpenChangeRef.current = onOpenChange;
   const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
+  // The latest values for handlers and effects, written after each commit (never during render).
+  useLayoutEffect(() => {
+    openRef.current = open;
+    onOpenChangeRef.current = onOpenChange;
+    onSelectRef.current = onSelect;
+  });
   const controlled = openProp !== undefined;
   const set = useCallback(
     (v: boolean) => {
@@ -760,7 +769,8 @@ export function Menu({
   const context = openOn === "contextmenu";
 
   /** Highlight to apply on the next open (set by the trigger's keyboard handler). */
-  const intent = useRef<Initial>("checked");
+  // Which row gets focus when the panel opens: set by the event that opens it.
+  const [intent, setIntent] = useState<Initial>("checked");
   const triggerEl = useRef<HTMLElement | null>(null);
   /** Context menus: a zero-size element at the pointer to anchor the panel to. */
   const pointEl = useRef<HTMLSpanElement>(null);
@@ -821,12 +831,14 @@ export function Menu({
 
   const tp = trigger.props as TriggerProps;
   const openAt = (x: number, y: number, initial: Initial) => {
-    intent.current = initial;
+    setIntent(initial);
     setPoint({ x: Math.round(x), y: Math.round(y) });
     set(true);
   };
+  // cloneElement only attaches the callback ref and handlers to the trigger; none of them runs during render.
   const triggerNode = context
-    ? cloneElement(trigger as ReactElement<Record<string, unknown>>, {
+    ? // eslint-disable-next-line react-hooks/refs -- props handed to cloneElement, nothing is read here
+      cloneElement(trigger as ReactElement<Record<string, unknown>>, {
         ref: setTrigger,
         onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
           tp.onContextMenu?.(e);
@@ -849,7 +861,8 @@ export function Menu({
           }
         },
       })
-    : cloneElement(trigger as ReactElement<Record<string, unknown>>, {
+    : // eslint-disable-next-line react-hooks/refs -- props handed to cloneElement, nothing is read here
+      cloneElement(trigger as ReactElement<Record<string, unknown>>, {
         ref: setTrigger,
         "aria-haspopup": role,
         "aria-expanded": open,
@@ -857,7 +870,7 @@ export function Menu({
         onClick: (e: ReactMouseEvent<HTMLElement>) => {
           tp.onClick?.(e);
           if (!e.defaultPrevented) {
-            intent.current = "checked";
+            setIntent("checked");
             set(!open);
           }
         },
@@ -866,7 +879,7 @@ export function Menu({
           if (e.defaultPrevented || open) return;
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            intent.current = e.key === "ArrowUp" ? "last" : "checked";
+            setIntent(e.key === "ArrowUp" ? "last" : "checked");
             set(true);
           }
         },
@@ -894,7 +907,7 @@ export function Menu({
           label={label}
           listId={listId}
           focusRequest={1}
-          initial={intent.current}
+          initial={intent}
         />
       )}
     </>

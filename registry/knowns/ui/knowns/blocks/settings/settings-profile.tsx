@@ -86,8 +86,17 @@ export function ProfileSettings({
 
   // A new saved value from the app (after save, or a reload) resets the draft.
   const savedKey = JSON.stringify(saved);
-  useEffect(() => setDraft(JSON.parse(savedKey)), [savedKey]);
-  useEffect(() => setAvatar(value.avatarUrl ?? null), [value.avatarUrl]);
+  const [draftFor, setDraftFor] = useState(savedKey);
+  if (draftFor !== savedKey) {
+    setDraftFor(savedKey);
+    setDraft(JSON.parse(savedKey));
+  }
+  const avatarProp = value.avatarUrl;
+  const [avatarFor, setAvatarFor] = useState(avatarProp);
+  if (avatarFor !== avatarProp) {
+    setAvatarFor(avatarProp);
+    setAvatar(avatarProp ?? null);
+  }
   useEffect(() => () => void (preview.current && URL.revokeObjectURL(preview.current)), []);
 
   const hasUsername = value.username !== undefined;

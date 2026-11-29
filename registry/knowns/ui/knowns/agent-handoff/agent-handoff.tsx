@@ -225,7 +225,11 @@ function useFade(dep: unknown) {
     const el = ref.current;
     setFade(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 2);
   }, []);
-  useLayoutEffect(check, [check, dep]);
+  // Recheck before paint when the content changes; a resize or a scroll rechecks on its own.
+  useLayoutEffect(() => {
+    const recheck = () => check();
+    recheck();
+  }, [check, dep]);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -255,7 +259,7 @@ function Lane({
   dotRef: (side: "from" | "to", el: HTMLElement | null) => void;
   children: ReactNode;
 }) {
-  const fade = useFade(count);
+  const { ref: fadeRef, onScroll: onFadeScroll, fade } = useFade(count);
   return (
     <div
       role="region"
@@ -293,18 +297,18 @@ function Lane({
       </div>
       {count ? (
         <ul
-          ref={fade.ref}
-          onScroll={fade.onScroll}
+          ref={fadeRef}
+          onScroll={onFadeScroll}
           style={{ maxHeight }}
           className={cn(
             "flex flex-col gap-1.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]",
-            fade.fade && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]",
+            fade && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)]",
           )}
         >
           {children}
         </ul>
       ) : (
-        <p className={cn("rounded-[12px] border border-dashed px-3 py-5 text-center text-[12.5px] text-muted-foreground", HAIRLINE)}>Nothing handed over yet</p>
+        <p className={cn("rounded-[12px] border border-border border-dashed px-3 py-5 text-center text-[12.5px] text-muted-foreground", HAIRLINE)}>Nothing handed over yet</p>
       )}
     </div>
   );
@@ -421,16 +425,18 @@ export function AgentHandoff({
   }, [measure]);
 
   // Wires present at first paint draw in a stagger; later ones draw as they appear.
-  const firstWires = useRef<Map<string, number> | null>(null);
-  if (firstWires.current === null && wires.length) firstWires.current = new Map(wires.map((w, i) => [w.key, i]));
-  const delayOf = (key: string) => (firstWires.current?.has(key) ? 120 + firstWires.current.get(key)! * 110 : 0);
+  const [firstWires, setFirstWires] = useState<Map<string, number> | null>(null);
+  if (firstWires === null && wires.length) setFirstWires(new Map(wires.map((w, i) => [w.key, i])));
+  const delayOf = (key: string) => (firstWires?.has(key) ? 120 + firstWires.get(key)! * 110 : 0);
 
   /* ── Arrivals: rise in, streak along the sender's connector, count ticks ── */
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   const [streaks, setStreaks] = useState<{ key: string; d: string }[]>([]);
   const wiresRef = useRef(wires);
-  wiresRef.current = wires;
+  useLayoutEffect(() => {
+    wiresRef.current = wires;
+  });
   useEffect(() => {
     if (!seen.current) {
       seen.current = new Set(list.map((h) => h.id));
@@ -579,7 +585,7 @@ export function AgentHandoff({
         onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setActive((a) => (a === agentId ? null : a))}
         style={{ "--c": `${2 * i + 1} / span 2` } as CSSProperties}
         className={cn(
-          "@container/agent relative flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 outline-none [grid-column:var(--c)] [grid-row:1]",
+          "@container/agent relative flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 outline-none [grid-column:var(--c)] [grid-row:1]",
           "@max-[759px]/relay:[grid-column:auto] @max-[759px]/relay:[grid-row:auto]",
           HAIRLINE,
           "dark:[background:color-mix(in_srgb,var(--card)_80%,#000)]",
@@ -707,7 +713,7 @@ export function AgentHandoff({
           onKeyDown={(e) => onKeyDown(e, h)}
           onBlur={() => held?.id === h.id && setHeld(null)}
           className={cn(
-            "flex flex-col gap-1.5 rounded-[12px] border bg-card px-3.5 py-3 text-left text-[13px] outline-none",
+            "flex flex-col gap-1.5 rounded-[12px] border border-border bg-card px-3.5 py-3 text-left text-[13px] outline-none",
             HAIRLINE,
             "dark:[background:color-mix(in_srgb,var(--card)_88%,#000)]",
             !isDragging && cn("transition-[box-shadow,scale] duration-(--kn-dur) motion-reduce:transition-none", EASE),
@@ -873,7 +879,7 @@ export function AgentHandoff({
             aria-hidden="true"
             style={{ left: drag.box.left + drag.dx, top: drag.box.top + drag.dy, width: drag.box.width }}
             className={cn(
-              "pointer-events-none fixed z-50 flex scale-[1.02] flex-col gap-1 rounded-[12px] border bg-card px-3.5 py-3 text-[13px] text-card-foreground",
+              "pointer-events-none fixed z-50 flex scale-[1.02] flex-col gap-1 rounded-[12px] border border-border bg-card px-3.5 py-3 text-[13px] text-card-foreground",
               HAIRLINE,
               "shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_18px_40px_-12px_rgb(0_0_0/0.4)] dark:[background:color-mix(in_srgb,var(--card)_88%,#000)]",
             )}

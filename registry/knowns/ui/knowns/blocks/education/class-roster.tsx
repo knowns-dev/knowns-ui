@@ -40,6 +40,7 @@ const TONE: Record<Attendance, BadgeTone> = { present: "success", late: "warning
 export function ClassRoster({ students, attendance, onAttendanceChange, onSelectStudent, onMarkAllPresent, now, title = "Class roster", pageSize = false, className }: ClassRosterProps) {
   const newest = useMemo(() => students.reduce((m, s) => Math.max(m, s.lastActiveMs ?? 0), 0), [students]);
   const [clock, setClock] = useState(newest);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is read after mount so the server and first client render agree
   useEffect(() => setClock(Date.now()), []);
   const at = now ?? clock;
   const counts = attendanceCounts(students, attendance);

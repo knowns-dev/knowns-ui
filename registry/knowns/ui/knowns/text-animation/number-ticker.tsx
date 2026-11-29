@@ -58,6 +58,7 @@ export function NumberTicker({ value, from, format, locale, duration = 900, pref
   const [shown, setShown] = useState(from ?? value);
   // Follow the value only while live, so it rolls when it comes back into view.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the start value must paint once before the digits roll to the new one
     if (live) setShown(value);
   }, [live, value]);
   const display = reduced ? value : shown;

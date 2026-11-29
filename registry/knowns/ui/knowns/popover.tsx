@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="popover" type="ui" title="Popover" description="Floating panel that closes on Escape or an outside click and returns focus." */
 
-import { cloneElement, useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { cloneElement, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { FLOAT_FADE, FLOAT_SURFACE, setRefs, useFloating } from "./use-floating";
@@ -49,12 +49,17 @@ export function Popover({
   const id = useId();
   const { triggerRef, floatingRef, style, placement, portalHost, ready, closing } = useFloating<HTMLElement, HTMLDivElement>({ open, side, align, offset: 8 });
 
+  // The effects below read these from the last commit, so a new callback or flag does not re-run them.
+  const latest = useRef({ set, focusOnOpen });
+  useEffect(() => {
+    latest.current = { set, focusOnOpen };
+  });
+
   // Focus the first control once the panel is placed (it is visibility:hidden until then).
   useEffect(() => {
-    if (!ready || !focusOnOpen) return;
+    if (!ready || !latest.current.focusOnOpen) return;
     const panel = floatingRef.current;
     (panel && (tabbables(panel)[0] ?? panel))?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, floatingRef]);
 
   useEffect(() => {
@@ -62,12 +67,12 @@ export function Popover({
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (floatingRef.current?.contains(t) || triggerRef.current?.contains(t)) return;
-      set(false);
+      latest.current.set(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault(); // keep an enclosing <dialog> open
-      set(false);
+      latest.current.set(false);
       triggerRef.current?.focus();
     };
     document.addEventListener("pointerdown", onDown);
@@ -76,8 +81,7 @@ export function Popover({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, floatingRef, triggerRef]);
 
   /** The panel lives at the end of <body>: stitch it into the tab order right after the trigger. */
   const onPanelKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -103,6 +107,7 @@ export function Popover({
   const tp = trigger.props;
   return (
     <>
+      {/* eslint-disable-next-line react-hooks/refs -- props handed to cloneElement, the callback ref runs at commit */}
       {cloneElement(trigger, {
         ref: (node: HTMLElement | null) => setRefs(node, triggerRef, tp.ref),
         onClick: (e: unknown) => {

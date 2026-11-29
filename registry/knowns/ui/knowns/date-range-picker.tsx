@@ -158,6 +158,8 @@ export function DateRangePicker({
   const activePreset = list.find((p) => sameRange(p.range, draft));
 
   const trigger = (
+    // The trigger stands in for the field, so it carries the field's invalid and required state; screen readers announce both on a button.
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- see above
     <button
       type="button"
       id={id}

@@ -65,6 +65,8 @@ export interface CursorComment {
 export interface Presence {
   target?: string;
   action?: string;
+  /** A short mono line under the action naming the element touched, e.g. `edit <p> "Step 2 asks…"`. */
+  detail?: string;
   away?: boolean;
 }
 
@@ -227,6 +229,29 @@ export function layoutTags(boxes: TagBox[], frame: { w: number; h: number }, opt
 export function approach(current: number, target: number, dt: number, tau = 160) {
   if (Math.abs(target - current) < 0.25) return target;
   return current + (target - current) * (1 - Math.exp(-Math.max(0, dt) / tau));
+}
+
+/**
+ * Where a calm tag sits for one trip: just under the block being edited (a paragraph, or the comment card being
+ * written), else just above it, so it never covers the words being typed, which may wrap onto a new line. Sideways it
+ * starts at the tip and shifts to stay inside the frame and clear of `hard` rects (the words being edited, comment
+ * cards, other tags).
+ */
+export function calmTagSpot(tip: { x: number; y: number }, tag: { w: number; h: number }, block: Rect, frame: { w: number; h: number }, hard: Rect[], gap = 4): { left: number; top: number; onText: boolean } {
+  const tops = [block.top + block.h + gap, block.top - tag.h - gap];
+  const lefts = [tip.x - 10, tip.x - tag.w / 2, tip.x - tag.w + 10, tip.x + 40, tip.x + 120, 0, frame.w - tag.w];
+  let best = { left: 0, top: tops[0]!, cost: Infinity };
+  tops.forEach((top, i) => {
+    for (const l of lefts) {
+      const left = Math.max(0, Math.min(l, frame.w - tag.w));
+      const r = { left, top, w: tag.w, h: tag.h };
+      const outside = top < 0 || top + tag.h > frame.h ? 1e6 : 0;
+      // Clear spots first, then below over above, then the one nearest the tip.
+      const cost = outside + hard.reduce((s, o) => s + overlapArea(r, o, 0), 0) * 100 + i * 400 + Math.abs(left - (tip.x - 10));
+      if (cost < best.cost) best = { left, top, cost };
+    }
+  });
+  return { left: best.left, top: best.top, onText: true };
 }
 
 /** Small idle wander around the target, a few px, different per agent. */

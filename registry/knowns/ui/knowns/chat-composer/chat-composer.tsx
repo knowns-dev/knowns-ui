@@ -122,8 +122,22 @@ export interface ChatComposerProps {
   folder?: string | null;
   defaultFolder?: string | null;
   onFolderChange?: (folder: string | null) => void;
-  /** Voice input, driven by the caller. The transcript shows muted under the text while listening. */
-  dictation?: { listening: boolean; transcript?: string; onToggle: () => void };
+  /**
+   * Voice input, driven by the caller. The transcript shows muted under the text while listening. `status` replaces the
+   * placeholder (a voice mode that says "Thinking" or "Speaking"); `keep` leaves the transcript shown when not listening.
+   */
+  dictation?: { listening: boolean; transcript?: string; onToggle: () => void; status?: string; keep?: boolean };
+  /** Extra toolbar buttons, after the mic and before send (a close button for a voice mode). */
+  actions?: ReactNode;
+  /** The send button. "auto" shows it only once there is something to send and dictation is off. Stop still shows while busy. Default true. */
+  send?: boolean | "auto";
+  /** Fills the free space in the toolbar between the left and right buttons. Never under a button. */
+  fill?: ReactNode;
+  /**
+   * A layer along the card's bottom edge, behind everything (VoiceDots in a voice mode). It adds no height: it sits under
+   * the toolbar inside the card's clip, and the toolbar buttons get a solid fill and a ring so it never shows through them.
+   */
+  edge?: ReactNode;
   /** Replaces the bottom row (folder + apps); false removes it. */
   footer?: ReactNode | false;
   /** The + menu in the toolbar. false hides it, for a layout that places its own. Default true. */
@@ -294,6 +308,15 @@ function WorkingGlow({ on }: { on: boolean }) {
   );
 }
 
+/** Over an edge layer, every toolbar button but send and stop gets a solid round fill and a hairline ring. */
+const EDGE_BUTTONS = cn(
+  "[&_button:not([data-send])]:rounded-full [&_button:not([data-send])]:bg-card",
+  "[&_button:not([data-send])]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)]",
+  "[&_button:not([data-send]):hover]:bg-[color-mix(in_srgb,var(--foreground)_6%,var(--card))]",
+  "dark:[&_button:not([data-send])]:bg-[color-mix(in_srgb,var(--muted)_30%,var(--card))]",
+  "dark:[&_button:not([data-send]):hover]:bg-[color-mix(in_srgb,var(--foreground)_9%,var(--card))]",
+);
+
 /* ── Attachment tiles ── */
 
 const TILE_CSS = `
@@ -413,6 +436,10 @@ export function ChatComposer({
   defaultFolder = null,
   onFolderChange,
   dictation,
+  actions,
+  send = true,
+  fill,
+  edge,
   footer,
   attachMenu = true,
   modeMenu = true,
@@ -472,9 +499,10 @@ export function ChatComposer({
 
   /* Tiles land one by one (a tile added after first paint rises in, 40ms apart, at most 4) and collapse when removed. */
   const tiles = useMotionList(attachments, (a) => a.id);
-  const landing = useRef(new Map<string, number>());
-  let batch = 0;
-  for (const t of tiles) if (t.entering && !landing.current.has(t.key)) landing.current.set(t.key, Math.min(batch++, 3));
+  // Each tile's slot is fixed the first time it enters. Only new keys set state, so this settles in one pass.
+  const [landing, setLanding] = useState(() => new Map<string, number>());
+  const arriving = tiles.filter((t) => t.entering && !landing.has(t.key));
+  if (arriving.length) setLanding(new Map([...landing, ...arriving.map((t, i) => [t.key, Math.min(i, 3)] as const)]));
 
   /* ── Menus ── */
 
@@ -540,7 +568,7 @@ export function ChatComposer({
     area.current?.focus();
   };
 
-  const words = listening && dictation?.transcript ? dictation.transcript.trim().split(/\s+/) : [];
+  const words = (listening || dictation?.keep) && dictation?.transcript ? dictation.transcript.trim().split(/\s+/) : [];
 
   /* ── Render ── */
 
@@ -668,6 +696,7 @@ export function ChatComposer({
       aria-disabled={disabled || undefined}
       className={cn(
         "@container relative w-full text-foreground",
+        edge && "isolate",
         ...(frame ? [
           "max-w-[640px] overflow-hidden rounded-2xl bg-card",
           "shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent),0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]",
@@ -680,6 +709,7 @@ export function ChatComposer({
       )}
     >
       {frame && <WorkingGlow on={busy} />}
+      {edge && <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10">{edge}</div>}
       <div aria-live="polite" aria-atomic className="sr-only">
         <span key={said.n}>{said.text}</span>
       </div>
@@ -713,7 +743,7 @@ export function ChatComposer({
               const Icon = KIND_ICON[a.kind ?? "file"];
               const size = formatBytes(a.size);
               const uploading = a.progress !== undefined && a.progress < 1;
-              const slot = landing.current.get(key) ?? 0;
+              const slot = landing.get(key) ?? 0;
               return (
                 <li
                   key={key}
@@ -761,7 +791,7 @@ export function ChatComposer({
           rows={1}
           value={text}
           disabled={disabled}
-          placeholder={listening ? "Listening…" : placeholder}
+          placeholder={dictation?.status ?? (listening ? "Listening…" : placeholder)}
           aria-label="Message"
           aria-describedby={hintId}
           onChange={(e) => setText(e.target.value)}
@@ -787,7 +817,7 @@ export function ChatComposer({
         )}
 
         {/* Toolbar */}
-        <div className={cn("mt-1 flex items-center gap-1", withAgents && "-mx-3 mt-2 border-t border-[color-mix(in_srgb,var(--foreground)_8%,transparent)] pt-2 pr-4 pl-2")}>
+        <div className={cn("mt-1 flex items-center gap-1", edge && EDGE_BUTTONS, withAgents && "-mx-3 mt-2 border-t border-[color-mix(in_srgb,var(--foreground)_8%,transparent)] pt-2 pr-4 pl-2")}>
           {attachMenu && (
             <Menu
               aria-label="Add to message"
@@ -869,7 +899,7 @@ export function ChatComposer({
 
           {withAgents && modelMenu}
 
-          <div className="flex-1" />
+          {fill ? <div className="flex h-7 min-w-0 flex-1 items-center self-center px-1.5 pointer-coarse:h-9">{fill}</div> : <div className="flex-1" />}
 
           {!withAgents && modelMenu}
 
@@ -886,15 +916,18 @@ export function ChatComposer({
                 dictation.onToggle();
                 area.current?.focus();
               }}
-              className={cn(listening && "bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] text-foreground")}
+              className={cn(listening && (edge ? "bg-[color-mix(in_srgb,var(--foreground)_9%,var(--card))]! text-foreground" : "bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] text-foreground"))}
             />
           )}
 
+          {actions}
+
           {busy ? (
-            <TipButton tip="Stop" variant="primary" size="sm" aria-label="Stop" icon={<StopGlyph />} onClick={onStop} className="rounded-full! animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none" />
-          ) : (
+            <TipButton tip="Stop" data-send="" variant="primary" size="sm" aria-label="Stop" icon={<StopGlyph />} onClick={onStop} className="rounded-full! animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none" />
+          ) : send === false || (send === "auto" && (!sendable || listening)) ? null : (
             <TipButton
               tip="Send"
+              data-send=""
               variant="primary"
               size="sm"
               aria-label="Send"
@@ -902,7 +935,7 @@ export function ChatComposer({
               disabled={disabled || !sendable}
               onClick={submit}
               data-pressed={sendPressed || undefined}
-              className="rounded-full! data-[pressed=true]:scale-[.97]"
+              className={cn("rounded-full! data-[pressed=true]:scale-[.97]", send === "auto" && "animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none")}
             />
           )}
         </div>
@@ -919,6 +952,7 @@ export function ChatComposer({
           {bottom}
         </div>
       )}
+
     </div>
   );
 }

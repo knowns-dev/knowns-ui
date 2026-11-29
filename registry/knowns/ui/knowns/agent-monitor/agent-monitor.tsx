@@ -115,7 +115,7 @@ const HAIR = "[border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)]
 
 /* Quiet surface: hairline, a thin inner top light, a deeper card in dark mode. */
 const SURFACE = cn(
-  "rounded-2xl border bg-card text-[13px] text-card-foreground",
+  "rounded-2xl border border-border bg-card text-[13px] text-card-foreground",
   HAIR,
   "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_5%,transparent),0_1px_2px_rgb(0_0_0/0.04),0_12px_28px_-18px_rgb(0_0_0/0.25)]",
   "dark:[background:color-mix(in_srgb,var(--card)_70%,#000)] dark:shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_7%,transparent),0_12px_28px_-16px_rgb(0_0_0/0.6)]",
@@ -153,17 +153,20 @@ const WELL: Record<MonitorState, string> = {
   failed: "",
 };
 
+const NO_STEPS: MonitorStep[] = [];
+
 /** Ticks once a second while `on` (the strip's 1s linear transition fills the gaps). */
 function useNow(on: boolean, fixed?: number) {
   const [now, setNow] = useState(() => fixed ?? Date.now());
   useEffect(() => {
-    if (fixed !== undefined) return setNow(fixed);
+    if (fixed !== undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resyncs the clock when it starts or stops; Date.now cannot run during render
     setNow(Date.now());
     if (!on) return;
     const iv = window.setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(iv);
   }, [on, fixed]);
-  return now;
+  return fixed ?? now;
 }
 
 /* ---------- Small glyphs ---------- */
@@ -303,8 +306,9 @@ function TimeStrip({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.clientWidth || 300);
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 300));
+    const measure = () => setWidth(el.clientWidth || 300);
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -360,7 +364,7 @@ export function AgentMonitor(props: AgentMonitorProps) {
   /* Explicit props win; the run fills the rest. */
   const state: MonitorState = props.state ?? live?.state ?? "idle";
   const agent: MonitorAgent = props.agent ?? { name: live?.name ?? "Agent", model: live?.model, role: live?.role };
-  const steps: MonitorStep[] = props.steps ?? live?.steps ?? [];
+  const steps: MonitorStep[] = props.steps ?? live?.steps ?? NO_STEPS;
   const since = props.since ?? live?.since;
   const until = props.until ?? (state === "finished" || state === "failed" ? live?.until : undefined);
   const costValue = props.cost ?? live?.spend;
@@ -390,10 +394,11 @@ export function AgentMonitor(props: AgentMonitorProps) {
 
   /* Clock: ticks while live; holds where it was while paused. */
   const tickNow = useNow(isLive(state), props.now);
-  const heldAt = useRef<number | null>(null);
-  if (state === "paused") heldAt.current ??= tickNow;
-  else heldAt.current = null;
-  const now = state === "paused" ? heldAt.current! : tickNow;
+  const [heldAt, setHeldAt] = useState<number | null>(null);
+  const paused = state === "paused";
+  if (paused && heldAt === null) setHeldAt(tickNow);
+  if (!paused && heldAt !== null) setHeldAt(null);
+  const now = paused ? (heldAt ?? tickNow) : tickNow;
 
   /* Collapse. */
   const [ownCollapsed, setOwnCollapsed] = useState(props.defaultCollapsed ?? false);

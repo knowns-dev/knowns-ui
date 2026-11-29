@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="text-animation-core" type="ui" title="Text animation core" description="Shared pieces for text animations: accessible shell, motion gate, caret." */
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 
@@ -70,7 +70,9 @@ export function Caret({ blink = true, className }: { blink?: boolean; className?
  */
 export function useStep(live: boolean, delay: number | null, step: () => void, key: unknown) {
   const ref = useRef(step);
-  ref.current = step;
+  useLayoutEffect(() => {
+    ref.current = step;
+  });
   useEffect(() => {
     if (!live || delay === null) return;
     const t = setTimeout(() => ref.current(), delay);

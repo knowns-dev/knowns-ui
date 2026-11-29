@@ -22,7 +22,9 @@ import { layoutScale } from "@/registry/knowns/lib/knowns/utils";
 import { EASE, MOTION } from "@/registry/knowns/lib/knowns/motion-utils";
 import { buildTree } from "./tree";
 import { EMPTY_LAYOUT, layoutCenterStable, layoutFlow, layoutTree, type Layout } from "./layout";
-import { layoutRadial } from "./radial";
+import { aspectFor, layoutRadial } from "./radial";
+import { bipartiteEdges, buildBipartiteTree, layoutBands, layoutRings, splitIds, type Edge } from "./bipartite";
+import { OBJECT_KIND_LABEL, objectGlyph, type GraphObjectKind } from "./object-glyphs";
 import { contentBox, fitFrame, nodeBox, type Corner as ZoomCorner, type SafeArea } from "./frame";
 import { pairKey, roundedPath, route, type Pt } from "./routing";
 import { PulseLayer, type Flash, type Pulse, type PulseKind } from "./pulse-layer";
@@ -31,6 +33,22 @@ import { Badge } from "../badge";
 import { Button } from "../button";
 
 export type AgentGraphLayout = "tree" | "horizontal" | "center" | "radial";
+export type { GraphObjectKind } from "./object-glyphs";
+
+/** Something actors touch in the bipartite mode: an issue, a doc, a decision. */
+export interface GraphObject {
+  id: string;
+  label: string;
+  /** Picks the glyph and the default subtitle. Default "doc". */
+  kind?: GraphObjectKind;
+  /** Shorter label for narrow containers. */
+  short?: string;
+  description?: string;
+  /** Replaces the kind's glyph. */
+  icon?: ReactNode;
+  /** The line under the name. Default: the kind ("Issue", "Doc", "Decision"). */
+  subtitle?: string;
+}
 /** Where the zoom controls sit in a fixed frame. */
 export type AgentGraphZoomCorner = ZoomCorner;
 
@@ -47,6 +65,21 @@ export interface AgentGraphProps {
   spans?: Span[];
   /** Permanent links, drawn before any span uses them. */
   links?: Link[];
+  /**
+   * "agents" (default): the team, person → root agent → agents → tools. "bipartite": actors (people and agents) linked
+   * only to the `objects` they touched, never to each other; actor ↔ actor links and spans are left out. Actors keep
+   * their look (agent colours, the person glyph, tintAgents); no agent is drawn as the lead. Layouts: "tree" puts the
+   * actors in a band above the objects, "horizontal" (and any layout below 520px) in a column beside them, "radial"
+   * the objects on an inner ring (one object in the centre) with the actors around them.
+   */
+  mode?: "agents" | "bipartite";
+  /** Bipartite mode: the issues, docs and decisions. Link them to actors with `links` or spans (actor → object). */
+  objects?: GraphObject[];
+  /**
+   * The line under a node's name, from the actor and the spans to or from it. Default: an alert state, else
+   * `actor.subtitle`, else the model for agents and "N calls/min" for tools (the kind for objects).
+   */
+  renderSubtitle?: (actor: Actor, spans: Span[]) => ReactNode;
   /**
    * "tree": top-down. "horizontal": left to right, grows downward.
    * "center": root agent in the middle, branches on both sides (falls back to "tree" below 520px).
@@ -117,6 +150,7 @@ const ZOOM_INSET = 10;
 const NO_ACTORS: Actor[] = [];
 const NO_SPANS: Span[] = [];
 const NO_LINKS: Link[] = [];
+const NO_OBJECTS: GraphObject[] = [];
 
 const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -158,16 +192,37 @@ export function AgentGraph(props: AgentGraphProps) {
     fit = "contain",
     zoomControls,
     touch = "pan",
+    actors: actorsProp,
+    spans: spansProp,
+    links: linksProp,
+    mode = "agents",
+    objects: objectsProp,
+    renderSubtitle,
+    ref,
   } = props;
+  const bipartite = mode === "bipartite";
   /** A fixed frame: the canvas is scaled to fit `height` (and `width`), with pan and zoom. */
   const framed = height !== undefined && fit === "contain";
   const showZoom = framed && zoomControls !== false;
   const zoomCorner: ZoomCorner = typeof zoomControls === "string" ? zoomControls : "bottom-right";
 
   const snap = useAgentSnapshot(run);
-  const actors = snap?.actors ?? props.actors ?? NO_ACTORS;
-  const spans = snap?.spans ?? props.spans ?? NO_SPANS;
-  const permanent = snap?.links ?? props.links ?? NO_LINKS;
+  const baseActors = snap?.actors ?? actorsProp ?? NO_ACTORS;
+  const objectList = bipartite ? (objectsProp ?? NO_OBJECTS) : NO_OBJECTS;
+  const objectKind = useMemo(() => new Map(objectList.map((o) => [o.id, o.kind ?? "doc"] as const)), [objectList]);
+  // Objects join the actor list as quiet tool-like nodes, so selection, focus and the detail card work as they do.
+  const actors = useMemo(
+    () =>
+      objectList.length
+        ? [
+            ...baseActors.filter((a) => !objectKind.has(a.id)),
+            ...objectList.map((o): Actor => ({ id: o.id, type: "tool", label: o.label, short: o.short, description: o.description, icon: o.icon, subtitle: o.subtitle })),
+          ]
+        : baseActors,
+    [baseActors, objectList, objectKind],
+  );
+  const spans = snap?.spans ?? spansProp ?? NO_SPANS;
+  const permanent = snap?.links ?? linksProp ?? NO_LINKS;
 
   const gid = `ag${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -194,16 +249,33 @@ export function AgentGraph(props: AgentGraphProps) {
   const clock = clockProp ?? tick;
 
   const byId = useMemo(() => new Map(actors.map((a) => [a.id, a])), [actors]);
-  const lead = rootAgent(actors);
+  // Bipartite: nobody leads; every actor is drawn as itself.
+  const lead = bipartite ? undefined : rootAgent(actors);
+  /** Bipartite: an actor ↔ object pair (either way round). Elsewhere every pair counts. */
+  const counts = (x: string, y: string) => !bipartite || objectKind.has(x) !== objectKind.has(y);
 
   /* Links used by spans (and permanent ones), with activity. */
-  const firstSeen = useRef(new Map<string, number>());
+  // The order each link was first seen in, kept for the life of the graph (ties in the tree go to the older link).
+  const [firstSeen, setFirstSeen] = useState(() => new Map<string, number>());
+  const grownSeen = useMemo(() => {
+    let grown: Map<string, number> | null = null;
+    const note = (x: string, y: string) => {
+      if (x === y || !byId.has(x) || !byId.has(y)) return;
+      const k = pairKey(x, y);
+      if ((grown ?? firstSeen).has(k)) return;
+      grown ??= new Map(firstSeen);
+      grown.set(k, grown.size);
+    };
+    for (const [x, y] of permanent) note(x, y);
+    for (const s of spans) note(s.from, s.to);
+    return grown;
+  }, [permanent, spans, byId, firstSeen]);
+  if (grownSeen) setFirstSeen(grownSeen);
   const spanLinks = useMemo(() => {
     const map = new Map<string, DrawnLink>();
     const add = (x: string, y: string) => {
-      if (x === y || !byId.has(x) || !byId.has(y)) return null;
+      if (x === y || !byId.has(x) || !byId.has(y) || !counts(x, y)) return null;
       const k = pairKey(x, y);
-      if (!firstSeen.current.has(k)) firstSeen.current.set(k, firstSeen.current.size);
       let l = map.get(k);
       if (!l) {
         const [a, b] = x < y ? [x, y] : [y, x];
@@ -220,7 +292,8 @@ export function AgentGraph(props: AgentGraphProps) {
       if (!s.outcome) l.running++;
     }
     return map;
-  }, [permanent, spans, byId, clock, activityWindow]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- counts() only reads bipartite and objectKind
+  }, [permanent, spans, byId, clock, activityWindow, bipartite, objectKind]);
 
   const adjacency = (links: Iterable<DrawnLink>) => {
     const m = new Map<string, Set<string>>();
@@ -238,10 +311,20 @@ export function AgentGraph(props: AgentGraphProps) {
     () => [...spanLinks.keys()].sort().join("|") + "#" + actors.map((a) => `${a.id}:${a.type}:${a.root ? 1 : 0}`).join(","),
     [spanLinks, actors],
   );
+  const seqOf = (a: string, b: string) => (grownSeen ?? firstSeen).get(pairKey(a, b)) ?? Infinity;
+  // Bipartite: the actor → object edges in first-seen order, and the two sides.
+  const bip = useMemo(() => {
+    if (!bipartite) return null;
+    const split = splitIds(actors, new Set(objectKind.keys()));
+    const pairs = [...spanLinks.values()].map((l) => [l.a, l.b] as const).sort((x, y) => seqOf(x[0], x[1]) - seqOf(y[0], y[1]));
+    const edges: Edge[] = bipartiteEdges(pairs, new Set(split.actors), new Set(split.objects));
+    return { ...split, edges };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relayout only when the topology changes
+  }, [topoKey, bipartite, grownSeen, firstSeen]);
   const tree = useMemo(
-    () => buildTree(actors, adjacency(spanLinks.values()), (a, b) => firstSeen.current.get(pairKey(a, b)) ?? Infinity),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [topoKey],
+    () => (bip ? buildBipartiteTree(bip.actors, bip.objects, bip.edges) : buildTree(actors, adjacency(spanLinks.values()), seqOf)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relayout only when the topology changes, not on every span
+    [topoKey, grownSeen, firstSeen, bip],
   );
 
   /* Drawn links: every tree edge, plus span links that cross branches. */
@@ -254,9 +337,10 @@ export function AgentGraph(props: AgentGraphProps) {
       const [a, b] = child < p ? [child, p] : [p, child];
       map.set(k, { a, b, heat: base?.heat ?? 0, running: base?.running ?? 0, tree: true });
     }
-    for (const [k, l] of spanLinks) if (!map.has(k)) map.set(k, { ...l, tree: false });
+    // Bipartite: every actor → object link is a real relation, drawn solid; nothing there is a cross link.
+    for (const [k, l] of spanLinks) if (!map.has(k)) map.set(k, { ...l, tree: !!bip });
     return map;
-  }, [tree, spanLinks]);
+  }, [tree, spanLinks, bip]);
   const neighbors = useMemo(() => adjacency(links.values()), [links]);
 
   const leadId = lead?.id;
@@ -265,12 +349,13 @@ export function AgentGraph(props: AgentGraphProps) {
   // Center re-lays out on every join or leave (everyone eases to the new spots); bursts of changes within
   // ~150ms make one relayout (at most 400ms late while changes keep coming). Other layouts use `tree` as is.
   const [centerTree, setCenterTree] = useState(tree);
+  // Outside center the tree is used as is; keep it in step so switching to center starts from it.
+  if (layoutMode !== "center" && centerTree !== tree) setCenterTree(tree);
   const burst = useRef<{ timer?: ReturnType<typeof setTimeout>; since?: number }>({});
   useEffect(() => {
     if (layoutMode !== "center") {
       clearTimeout(burst.current.timer);
       burst.current = {};
-      setCenterTree(tree);
       return;
     }
     const b = burst.current;
@@ -286,26 +371,41 @@ export function AgentGraph(props: AgentGraphProps) {
   }, [tree, layoutMode]);
   useEffect(() => () => clearTimeout(burst.current.timer), []);
   // Center and radial reuse the previous layout (prev is only reused for the same key) to stay calm.
-  const stable = useRef<{ key: string; layout: Layout } | null>(null);
-  const geo = useMemo(() => {
-    if (!width) return EMPTY_LAYOUT;
-    const isStable = (layoutMode === "center" || layoutMode === "radial") && !narrow;
-    if (!isStable) stable.current = null; // leaving center / radial: come back with a full layout
-    // In a fixed frame the canvas is scaled to fit, so rows keep their natural spacing (no squeezing).
-    if (layoutMode === "tree" || narrow && (layoutMode === "center" || layoutMode === "radial")) return layoutTree(tree, width, height, narrow, !framed);
-    if (layoutMode === "horizontal") return layoutFlow(tree, width, height, narrow, false, leadId, agentIds, !framed);
-    const key = `${layoutMode}|${width}|${height ?? ""}|${narrow}`;
-    const prev = stable.current?.key === key ? stable.current.layout : null;
-    const callers = new Map([...neighbors].map(([id, set]) => [id, [...set].filter((x) => agentIds.has(x))]));
-    const next =
-      layoutMode === "radial"
-        ? layoutRadial(prev, tree, { avail: width, fixedH: height, narrow, leadId, agents: agentIds, callers })
-        : layoutCenterStable(prev, centerTree, { avail: width, fixedH: height, narrow, leadId, agents: agentIds });
-    stable.current = { key, layout: next };
-    return next;
-    // `neighbors` only matters for radial (shared tools); it changes with the tree anyway.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tree, centerTree, width, height, narrow, layoutMode, leadId, agentIds]);
+  // Kept in state and recomputed during render when an input changes, so the previous layout is at hand.
+  // `neighbors` and `framed` are left out on purpose: neighbors only matters for radial and changes with the tree.
+  const geoInputs = [tree, centerTree, width, height, narrow, layoutMode, leadId, agentIds, bip] as const;
+  const [geoMemo, setGeoMemo] = useState<{ inputs: typeof geoInputs; geo: Layout; stable: { key: string; layout: Layout } | null } | null>(null);
+  let geo: Layout;
+  if (geoMemo && geoInputs.every((x, i) => Object.is(x, geoMemo.inputs[i]))) {
+    geo = geoMemo.geo;
+  } else {
+    let stable = geoMemo?.stable ?? null;
+    if (!width) geo = EMPTY_LAYOUT;
+    else {
+      const isStable = (layoutMode === "center" || layoutMode === "radial") && !narrow;
+      if (!isStable) stable = null; // leaving center / radial: come back with a full layout
+      // In a fixed frame the canvas is scaled to fit, so rows keep their natural spacing (no squeezing).
+      if (bip) {
+        stable = null;
+        geo =
+          layoutMode === "radial" && !narrow
+            ? layoutRings(bip.actors, bip.objects, bip.edges, { avail: width, fixedH: height, narrow, aspect: aspectFor(width, height) })
+            : layoutBands(bip.actors, bip.objects, bip.edges, { avail: width, fixedH: framed ? undefined : height, narrow, orient: layoutMode === "horizontal" || narrow ? "h" : "v" });
+      } else if (layoutMode === "tree" || narrow && (layoutMode === "center" || layoutMode === "radial")) geo = layoutTree(tree, width, height, narrow, !framed);
+      else if (layoutMode === "horizontal") geo = layoutFlow(tree, width, height, narrow, false, leadId, agentIds, !framed);
+      else {
+        const key = `${layoutMode}|${width}|${height ?? ""}|${narrow}`;
+        const prev = stable?.key === key ? stable.layout : null;
+        const callers = new Map([...neighbors].map(([id, set]) => [id, [...set].filter((x) => agentIds.has(x))]));
+        geo =
+          layoutMode === "radial"
+            ? layoutRadial(prev, tree, { avail: width, fixedH: height, narrow, leadId, agents: agentIds, callers })
+            : layoutCenterStable(prev, centerTree, { avail: width, fixedH: height, narrow, leadId, agents: agentIds });
+        stable = { key, layout: geo };
+      }
+    }
+    setGeoMemo({ inputs: geoInputs, geo, stable });
+  }
   const targets = geo.pos;
   const stageH = geo.height;
   const canvasW = geo.width;
@@ -488,10 +588,13 @@ export function AgentGraph(props: AgentGraphProps) {
   /* Position easing (only runs while actors move to a new layout). */
   const display = useRef(new Map<string, Pt>());
   const targetsRef = useRef(targets);
-  targetsRef.current = targets;
+  useLayoutEffect(() => {
+    targetsRef.current = targets;
+  });
   const raf = useRef<number | null>(null);
   const lastStep = useRef(0);
-  const [, setFrame] = useState(0);
+  // What the last animation frame drew; render reads this, the loop writes `display`.
+  const [shown, setShown] = useState<ReadonlyMap<string, Pt>>(() => new Map());
 
   const step = useCallback(() => {
     const t = performance.now();
@@ -525,7 +628,7 @@ export function AgentGraph(props: AgentGraphProps) {
     if (raf.current !== null) return;
     const loop = () => {
       const busy = step();
-      setFrame((f) => (f + 1) % 1e9);
+      setShown(new Map([...display.current].map(([id, p]) => [id, { ...p }])));
       raf.current = busy ? requestAnimationFrame(loop) : null;
       if (!busy) lastStep.current = 0;
     };
@@ -540,7 +643,6 @@ export function AgentGraph(props: AgentGraphProps) {
     [],
   );
 
-  if (display.current.size === 0 && targets.size) for (const [id, p] of targets) display.current.set(id, { ...p });
   useEffect(() => {
     for (const [id, p] of targets) if (!display.current.has(id)) display.current.set(id, { ...p });
     kick();
@@ -597,7 +699,9 @@ export function AgentGraph(props: AgentGraphProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardH, setCardH] = useState(0);
   const onSelectRef = useRef(onActorSelect);
-  onSelectRef.current = onActorSelect;
+  useLayoutEffect(() => {
+    onSelectRef.current = onActorSelect;
+  });
 
   const select = useCallback(
     (id: string | null) => {
@@ -608,13 +712,16 @@ export function AgentGraph(props: AgentGraphProps) {
   );
 
   useEffect(() => {
-    if (selected && !byId.has(selected)) select(null);
+    // Not in render: select() also tells the parent through onActorSelect.
+    const drop = () => select(null);
+    if (selected && !byId.has(selected)) drop();
   }, [selected, byId, select]);
 
   useEffect(() => {
     if (selected) closeRef.current?.focus();
   }, [selected]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measures the card after every commit (any prop can change its content); the 1px guard ends the loop
   useLayoutEffect(() => {
     const h = cardRef.current?.offsetHeight ?? 0;
     if (Math.abs(h - cardH) > 1) setCardH(h);
@@ -663,14 +770,19 @@ export function AgentGraph(props: AgentGraphProps) {
           : narrow ? 36 : 48;
   const labelRoom = (a: Actor) => Math.max(narrow ? 68 : 64, Math.min(narrow ? 96 : 160, geo.room.get(a.id) ?? 120));
 
-  const iconFor = (a: Actor): ReactNode => actorIcon(a, a === lead);
+  const iconFor = (a: Actor): ReactNode => {
+    const kind = objectKind.get(a.id);
+    return kind ? (a.icon ?? objectGlyph(kind)) : actorIcon(a, a === lead);
+  };
 
-  const pos = (id: string) => display.current.get(id) ?? targets.get(id);
+  const pos = (id: string) => shown.get(id) ?? targets.get(id);
   const dip = Math.max(28, geo.rowGap * 0.35);
   const pathFor = (from: string, to: string, isTree: boolean): Pt[] | null => {
     const a = pos(from);
     const b = pos(to);
     if (!a || !b) return null;
+    const own = geo.linkRoute?.(from, to, a, b);
+    if (own) return own;
     if (isTree) {
       const child = tree.parent.get(to) === from ? to : tree.parent.get(from) === to ? from : null;
       if (child && geo.stacked.has(child)) {
@@ -699,9 +811,11 @@ export function AgentGraph(props: AgentGraphProps) {
     flare.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: MOTION.slow, easing: EASE.out });
   });
   const pulsePathRef = useRef((from: string, to: string) => pathFor(from, to, links.get(pairKey(from, to))?.tree ?? true));
-  pulsePathRef.current = (from, to) => pathFor(from, to, links.get(pairKey(from, to))?.tree ?? true);
   const hueRef = useRef(hueFor);
-  hueRef.current = hueFor;
+  useLayoutEffect(() => {
+    pulsePathRef.current = (from, to) => pathFor(from, to, links.get(pairKey(from, to))?.tree ?? true);
+    hueRef.current = hueFor;
+  });
 
   /* ── Intro ──
      Armed on mount, after a reset (the graph empties), when the run changes, or by replayIntro().
@@ -711,18 +825,21 @@ export function AgentGraph(props: AgentGraphProps) {
   const [introTick, setIntroTick] = useState(0);
   /** The introTick an intro last ran for; the join effect treats that commit as a reveal, not joins. */
   const introRanAt = useRef(-1);
-  useImperativeHandle(props.ref, () => ({
+  useImperativeHandle(ref, () => ({
     replayIntro: () => {
       introArmed.current = true;
       setIntroTick((t) => t + 1);
     },
   }));
   const lastRun = useRef(run);
-  if (lastRun.current !== run) {
-    lastRun.current = run;
-    introArmed.current = true;
-  }
-  if (actors.length === 0) introArmed.current = true;
+  // Arms the intro for this commit, before the intro effect below reads the flag.
+  useLayoutEffect(() => {
+    if (lastRun.current !== run) {
+      lastRun.current = run;
+      introArmed.current = true;
+    }
+    if (actors.length === 0) introArmed.current = true;
+  });
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -811,8 +928,7 @@ export function AgentGraph(props: AgentGraphProps) {
      arrives (280ms) and the label rises 6px. A node that leaves shrinks to 0.9 and fades, its link undraws
      (shorter than the enter), and only then is it unmounted. WAAPI only; reduced motion: instant. */
   const known = useRef<Set<string> | null>(null);
-  const leaving = useRef(new Map<string, { actor: Actor; p: Pt; size: number; d?: string; at: number }>());
-  const [, setLeaveTick] = useState(0);
+  const [leaving, setLeaving] = useState<ReadonlyMap<string, { actor: Actor; p: Pt; size: number; d?: string; at: number }>>(() => new Map());
   const lastActors = useRef<Actor[]>(actors);
 
   useLayoutEffect(() => {
@@ -870,23 +986,27 @@ export function AgentGraph(props: AgentGraphProps) {
     const now = new Set(actors.map((a) => a.id));
     const gone = before.filter((a) => !now.has(a.id) && display.current.has(a.id));
     if (!gone.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    for (const a of gone) {
+    const ghosts = gone.map((a) => {
       const p = { ...display.current.get(a.id)! };
       const parentPath = rootRef.current
         ? [...rootRef.current.querySelectorAll<SVGPathElement>("path[data-a]")].find((x) => x.dataset.a === a.id || x.dataset.b === a.id)
         : undefined;
-      leaving.current.set(a.id, { actor: a, p, size: tileSize(a), d: parentPath?.getAttribute("d") ?? undefined, at: performance.now() });
-    }
-    setLeaveTick((t) => t + 1);
+      return [a.id, { actor: a, p, size: tileSize(a), d: parentPath?.getAttribute("d") ?? undefined, at: performance.now() }] as const;
+    });
+    setLeaving((m) => {
+      const next = new Map(m);
+      for (const [id, g] of ghosts) next.set(id, g);
+      return next;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actors]);
 
   // Animate ghosts out once they are mounted, then drop them.
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root || !leaving.current.size) return;
+    if (!root || !leaving.size) return;
     let latest = 0;
-    for (const [id, g] of leaving.current) {
+    for (const [id, g] of leaving) {
       const el = root.querySelector<HTMLElement>(`[data-ghost="${CSS.escape(id)}"]`);
       if (!el || el.dataset.animated) continue;
       el.dataset.animated = "1";
@@ -906,8 +1026,11 @@ export function AgentGraph(props: AgentGraphProps) {
     }
     const t = window.setTimeout(() => {
       const cutoff = performance.now() - (MOTION.base + 40);
-      for (const [id, g] of leaving.current) if (g.at <= cutoff) leaving.current.delete(id);
-      setLeaveTick((x) => x + 1);
+      setLeaving((m) => {
+        const next = new Map(m);
+        for (const [id, g] of next) if (g.at <= cutoff) next.delete(id);
+        return next;
+      });
     }, MOTION.base + 80);
     return () => clearTimeout(t);
   });
@@ -949,21 +1072,23 @@ export function AgentGraph(props: AgentGraphProps) {
     // In a fixed frame the card lives in the scaled layer but is scaled back by 1/k, so it reads at full
     // size and then moves with its node while panning. It's placed in frame pixels: beside the node on the
     // side with more room, clamped inside the frame, then converted back to canvas coordinates.
-    const v = view.current;
-    const half = (tileSize(sel) / 2) * v.s;
-    const sx = v.x + selPos.x * v.s;
-    const sy = v.y + selPos.y * v.s;
-    const h = Math.min(cardH || 240, frameBoxH - 16);
-    const left = Math.max(8, Math.min(frameBoxW - CARD_W - 8, sx < frameBoxW / 2 ? sx + half + 14 : sx - half - 14 - CARD_W));
-    const top = Math.max(8, Math.min(frameBoxH - h - 8, sy - 40));
-    cardStyle = {
-      left: (left - v.x) / v.s,
-      top: (top - v.y) / v.s,
-      width: CARD_W,
-      maxHeight: frameBoxH - 16,
-      transform: "scale(calc(1 / var(--kn-s, 1)))",
-      transformOrigin: "left top",
+    const place = (v: { s: number; x: number; y: number }): CSSProperties => {
+      const half = (tileSize(sel) / 2) * v.s;
+      const sx = v.x + selPos.x * v.s;
+      const sy = v.y + selPos.y * v.s;
+      const h = Math.min(cardH || 240, frameBoxH - 16);
+      const left = Math.max(8, Math.min(frameBoxW - CARD_W - 8, sx < frameBoxW / 2 ? sx + half + 14 : sx - half - 14 - CARD_W));
+      const top = Math.max(8, Math.min(frameBoxH - h - 8, sy - 40));
+      return {
+        left: (left - v.x) / v.s,
+        top: (top - v.y) / v.s,
+        width: CARD_W,
+        maxHeight: frameBoxH - 16,
+        transform: "scale(calc(1 / var(--kn-s, 1)))",
+        transformOrigin: "left top",
+      };
     };
+    cardStyle = place(view.current);
   } else if (sel && selPos && !narrow) {
     const half = tileSize(sel) / 2;
     const left = selPos.x < canvasW / 2 ? selPos.x + half + 14 : selPos.x - half - 14 - CARD_W;
@@ -977,6 +1102,8 @@ export function AgentGraph(props: AgentGraphProps) {
   }
 
   const ariaFor = (a: Actor) => {
+    const kind = objectKind.get(a.id);
+    if (kind) return [a.label, OBJECT_KIND_LABEL[kind], a.subtitle, `${neighbors.get(a.id)?.size ?? 0} linked`].filter(Boolean).join(", ");
     const parts = [a.label, a.type, STATE_LABEL[stateOf(a)]];
     if (a.model) parts.push(a.model);
     if (a.activity) parts.push(a.activity);
@@ -1070,7 +1197,7 @@ export function AgentGraph(props: AgentGraphProps) {
               )}
               <svg className="absolute inset-0 overflow-visible" width={canvasW} height={stageH} aria-hidden="true">
                 <g>{linkEls}</g>
-                {[...leaving.current.values()].map((g) =>
+                {[...leaving.values()].map((g) =>
                   g.d ? (
                     <path
                       key={`ghost-${g.actor.id}`}
@@ -1101,13 +1228,20 @@ export function AgentGraph(props: AgentGraphProps) {
                 const alert = state === "blocked" || state === "failed";
                 const tinted = tintAgents && a.type === "agent" && !alert;
                 const rate = perMinute.get(a.id) ?? 0;
-                const sub = alert
+                const kind = objectKind.get(a.id);
+                const sub: ReactNode = alert
                   ? STATE_LABEL[state]
-                  : a.type === "tool"
-                    ? rate
-                      ? `${rate} ${rate === 1 ? "call" : "calls"}/min`
-                      : undefined
-                    : a.model;
+                  : renderSubtitle
+                    ? renderSubtitle(a, spans.filter((s) => s.from === a.id || s.to === a.id))
+                    : a.subtitle !== undefined
+                      ? a.subtitle
+                      : kind
+                        ? OBJECT_KIND_LABEL[kind]
+                        : a.type === "tool"
+                          ? rate
+                            ? `${rate} ${rate === 1 ? "call" : "calls"}/min`
+                            : undefined
+                          : a.model;
                 return (
                   <div
                     key={a.id}
@@ -1245,12 +1379,12 @@ export function AgentGraph(props: AgentGraphProps) {
                 );
               })}
               {/* Nodes that just left: shrink, then their link undraws, then they unmount. */}
-              {[...leaving.current.values()].map((g) => (
+              {[...leaving.values()].map((g) => (
                 <div key={`ghost-${g.actor.id}`} data-ghost={g.actor.id} aria-hidden="true" className="pointer-events-none absolute size-0" style={{ left: g.p.x, top: g.p.y }}>
                   <div
                     data-tile=""
                     style={{ width: g.size, height: g.size }}
-                    className="absolute left-0 top-0 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[14px] border bg-card [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)] dark:[background:color-mix(in_srgb,var(--card)_70%,#000)]"
+                    className="absolute left-0 top-0 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[14px] border border-border bg-card [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)] dark:[background:color-mix(in_srgb,var(--card)_70%,#000)]"
                   >
                     <span className="grid size-[52%] place-items-center [&>svg]:size-full">{iconFor(g.actor)}</span>
                   </div>
@@ -1274,7 +1408,7 @@ export function AgentGraph(props: AgentGraphProps) {
                     }
                   }}
                   className={cn(
-                    "absolute z-20 overflow-auto overscroll-contain rounded-2xl border bg-popover p-4 pb-3 text-popover-foreground shadow-xl animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)] motion-reduce:animate-none",
+                    "absolute z-20 overflow-auto overscroll-contain rounded-2xl border border-border bg-popover p-4 pb-3 text-popover-foreground shadow-xl animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)] motion-reduce:animate-none",
                     narrow && "inset-x-2 bottom-2 max-h-[60%]",
                   )}
                 >
@@ -1311,7 +1445,7 @@ export function AgentGraph(props: AgentGraphProps) {
             aria-label="Zoom"
             style={zoomCorner === "top-right" ? { top: (zoomBox?.top ?? 0) + ZOOM_INSET } : undefined}
             className={cn(
-              "absolute z-30 flex items-center gap-px overflow-hidden rounded-[10px] border p-0.5 [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]",
+              "absolute z-30 flex items-center gap-px overflow-hidden rounded-[10px] border border-border p-0.5 [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]",
               // Translucent, no blur: a node under it (after a manual zoom or pan) still reads through.
               "bg-card/80 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] dark:[background:color-mix(in_srgb,var(--card)_72%,transparent)]",
               "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
@@ -1320,11 +1454,11 @@ export function AgentGraph(props: AgentGraphProps) {
             )}
           >
             {[
-              { label: "Zoom out", text: "−", on: () => zoomAt(1 / 1.25, frameBoxW / 2, frameBoxH / 2, true) },
-              { label: "Zoom in", text: "+", on: () => zoomAt(1.25, frameBoxW / 2, frameBoxH / 2, true) },
-              { label: "Fit to frame", text: "Fit", on: fitNow },
+              { label: "Zoom out", text: "−", zoom: 1 / 1.25 },
+              { label: "Zoom in", text: "+", zoom: 1.25 },
+              { label: "Fit to frame", text: "Fit", zoom: 0 },
             ].map((b) => (
-              <Button key={b.label} size="xs" variant="ghost" aria-label={b.label} title={b.label} onClick={b.on} className="min-w-6">
+              <Button key={b.label} size="xs" variant="ghost" aria-label={b.label} title={b.label} onClick={() => (b.zoom ? zoomAt(b.zoom, frameBoxW / 2, frameBoxH / 2, true) : fitNow())} className="min-w-6">
                 {b.text}
               </Button>
             ))}

@@ -84,7 +84,7 @@ function Methods({ methods }: { methods: ContactMethod[] }) {
       {methods.map((m) => {
         const body = (
           <>
-            {m.icon && <span className="grid size-9 flex-none place-items-center rounded-lg border bg-card text-muted-foreground [&>svg]:size-[18px]">{m.icon}</span>}
+            {m.icon && <span className="grid size-9 flex-none place-items-center rounded-lg border border-border bg-card text-muted-foreground [&>svg]:size-[18px]">{m.icon}</span>}
             <span className="flex min-w-0 flex-col">
               <span className="text-[13px] text-muted-foreground">{m.label}</span>
               <span className="text-[15px] font-medium break-words">{m.value}</span>
@@ -185,7 +185,7 @@ export function ContactSection({
 
   const form =
     state === "success" && sent ? (
-      <div role="status" style={height ? { minHeight: height } : undefined} className="flex flex-col items-center justify-center gap-3 rounded-2xl border bg-card p-6 text-center">
+      <div role="status" style={height ? { minHeight: height } : undefined} className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card p-6 text-center">
         <span className="grid size-11 place-items-center rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
           <svg viewBox="0 0 16 16" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m3.5 8.5 3 3 6-7" />
@@ -197,7 +197,7 @@ export function ContactSection({
             successText(sent)
           ) : (
             <>
-              Thanks, {sent.name.split(/\s+/)[0]}. We'll reply to <span className="font-medium text-foreground break-all">{sent.email}</span>, usually within one business day.
+              Thanks, {sent.name.split(/\s+/)[0]}. We&apos;ll reply to <span className="font-medium text-foreground break-all">{sent.email}</span>, usually within one business day.
             </>
           )}
         </p>
@@ -206,7 +206,7 @@ export function ContactSection({
         </button>
       </div>
     ) : (
-      <form ref={formRef} noValidate onSubmit={submit} aria-label="Contact form" className="flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:p-6">
+      <form ref={formRef} noValidate onSubmit={submit} aria-label="Contact form" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id={fid("name")} label="Name" required error={errors.name}>
             <Input id={fid("name")} name="name" autoComplete="name" value={v.name} disabled={busy} invalid={!!errors.name} onChange={(e) => set("name", e.target.value)} />
@@ -249,8 +249,8 @@ export function ContactSection({
         {methods.length > 0 && (
           <ul className="grid gap-4 @[640px]:grid-cols-3">
             {methods.map((m) => (
-              <li key={m.label} className="flex flex-col gap-3 rounded-2xl border bg-card p-5">
-                {m.icon && <span className="grid size-9 place-items-center rounded-lg border bg-background text-muted-foreground [&>svg]:size-[18px]">{m.icon}</span>}
+              <li key={m.label} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5">
+                {m.icon && <span className="grid size-9 place-items-center rounded-lg border border-border bg-background text-muted-foreground [&>svg]:size-[18px]">{m.icon}</span>}
                 <span className="text-[13px] text-muted-foreground">{m.label}</span>
                 {m.href ? (
                   <a href={m.href} className={cn("w-fit rounded-sm text-[15px] font-medium break-words hover:underline", focusRing)}>

@@ -84,7 +84,7 @@ function useEnabled() {
 }
 
 const ARROW = "M2.5 2 17.5 10.4l-6.6 1.7-3.3 6.9z";
-const PILL = "flex items-center gap-2 whitespace-nowrap rounded-lg border bg-popover px-2 py-1 text-[12px] leading-4 font-medium text-popover-foreground shadow-[0_4px_12px_-4px_rgb(0_0_0/0.18)] [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]";
+const PILL = "flex items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-popover px-2 py-1 text-[12px] leading-4 font-medium text-popover-foreground shadow-[0_4px_12px_-4px_rgb(0_0_0/0.18)] [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]";
 
 export function CustomCursor({ children, variant = "arrow", label = "You", color = "var(--primary)", stiffness = 0.28, nativeOverInputs = true, className, style }: CustomCursorProps) {
   const enabled = useEnabled();
@@ -183,7 +183,7 @@ export function CustomCursor({ children, variant = "arrow", label = "You", color
                 <span
                   className={cn(
                     "grid place-items-center overflow-hidden rounded-full transition-[background-color,scale] duration-(--kn-dur) ease-(--kn-ease-out)",
-                    text ? "h-8 min-w-8 px-3 bg-popover text-popover-foreground shadow-[0_4px_12px_-4px_rgb(0_0_0/0.18)] border [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]" : "size-3",
+                    text ? "h-8 min-w-8 px-3 bg-popover text-popover-foreground shadow-[0_4px_12px_-4px_rgb(0_0_0/0.18)] border border-border [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]" : "size-3",
                     pressed && "scale-90",
                   )}
                   style={text ? undefined : { background: color, boxShadow: "0 0 0 2px var(--background)" }}

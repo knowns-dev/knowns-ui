@@ -132,7 +132,7 @@ export function FanStack({ children, spread = 36, gap = 48, open, onOpenChange, 
           willChange: "transform",
         };
         return (
-          <div key={(card as { key?: string | number | null }).key ?? i} data-fan-card={i} className={cn("kn-fan-card absolute inset-0 overflow-hidden rounded-xl border bg-card shadow-md", cardClassName)} style={style}>
+          <div key={(card as { key?: string | number | null }).key ?? i} data-fan-card={i} className={cn("kn-fan-card absolute inset-0 overflow-hidden rounded-xl border border-border bg-card shadow-md", cardClassName)} style={style}>
             {card}
           </div>
         );

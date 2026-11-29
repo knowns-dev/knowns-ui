@@ -266,7 +266,7 @@ export function DatePicker({
 
   if (variant === "inline")
     return (
-      <div role="group" aria-label={label ?? "Choose a date"} className={cn("flex w-fit flex-col rounded-xl border bg-card", className)}>
+      <div role="group" aria-label={label ?? "Choose a date"} className={cn("flex w-fit flex-col rounded-xl border border-border bg-card", className)}>
         {panel(false, () => {}, true)}
       </div>
     );
@@ -275,6 +275,8 @@ export function DatePicker({
 
   if (variant === "button") {
     const trigger = (
+      // The trigger stands in for the field, so it carries the field's invalid and required state; screen readers announce both on a button.
+      // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- see above
       <button
         type="button"
         id={id}

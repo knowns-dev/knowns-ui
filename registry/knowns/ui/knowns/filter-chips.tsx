@@ -70,7 +70,8 @@ export function cleanValue(fields: FilterField[], value: FilterValue): FilterVal
 
 /** The value with `id` set to `values`; an empty list removes the field. */
 export function withField(value: FilterValue, id: string, values: string[]): FilterValue {
-  const { [id]: _drop, ...rest } = value;
+  const rest: FilterValue = { ...value };
+  delete rest[id];
   return values.length ? { ...rest, [id]: values } : rest;
 }
 
@@ -150,14 +151,20 @@ function FieldPanel({ field, selected, searchFrom, onToggle }: { field: FilterFi
   const onListKey = (e: ReactKeyboardEvent) => {
     const i = Number((e.target as HTMLElement).dataset.index ?? at);
     const items = shown.map(() => ({ disabled: false }));
-    if (e.key === "ArrowDown") (e.preventDefault(), focusRow(nextIndex(items, i, 1)));
-    else if (e.key === "ArrowUp") {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      focusRow(nextIndex(items, i, 1));
+    } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (i === 0 && searchable) search.current?.focus();
       else focusRow(nextIndex(items, i, -1));
-    } else if (e.key === "Home") (e.preventDefault(), focusRow(0));
-    else if (e.key === "End") (e.preventDefault(), focusRow(shown.length - 1));
-    else if (e.key === "Enter" || e.key === " ") {
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      focusRow(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      focusRow(shown.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       const o = shown[i];
       if (o) onToggle(o.value);
@@ -187,7 +194,10 @@ function FieldPanel({ field, selected, searchFrom, onToggle }: { field: FilterFi
             setCur(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown" && shown.length) (e.preventDefault(), focusRow(Math.max(0, firstSelected)));
+            if (e.key === "ArrowDown" && shown.length) {
+              e.preventDefault();
+              focusRow(Math.max(0, firstSelected));
+            }
           }}
         />
       )}
@@ -319,7 +329,10 @@ export function FilterChips({ fields, value, onChange, collapsed = "auto", searc
                   icon={on ? f.icon : <PlusGlyph />}
                   aria-label={on ? undefined : `Add ${f.label} filter`}
                   onKeyDown={(e: ReactKeyboardEvent) => {
-                    if (on && (e.key === "Backspace" || e.key === "Delete")) (e.preventDefault(), clear(f));
+                    if (on && (e.key === "Backspace" || e.key === "Delete")) {
+                      e.preventDefault();
+                      clear(f);
+                    }
                   }}
                   className={cn("max-w-64", on && "rounded-r-none border-r-0", !on && "border border-dashed text-muted-foreground")}
                 >
@@ -346,7 +359,7 @@ export function FilterChips({ fields, value, onChange, collapsed = "auto", searc
           items={menuItems}
           onSelect={(item) => setOpenId(item.id)}
           trigger={
-            <Button ref={add} size="sm" variant="ghost" icon={<PlusGlyph />} className="border border-dashed text-muted-foreground">
+            <Button ref={add} size="sm" variant="ghost" icon={<PlusGlyph />} className="border border-border border-dashed text-muted-foreground">
               {addLabel}
             </Button>
           }

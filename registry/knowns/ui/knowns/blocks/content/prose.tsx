@@ -186,6 +186,7 @@ export function Cover({ src, alt = "", hue = 230, ratio = 16 / 9, className, rou
       style={{ aspectRatio: ratio }}
     >
       {src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL
         <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
       ) : (
         <div role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} className="absolute inset-0">
@@ -208,6 +209,7 @@ export function AuthorChip({ author, size = "sm", className }: { author: Content
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
       {author.avatar ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL
         <img src={author.avatar} alt="" loading="lazy" className={cn(box, "shrink-0 rounded-full object-cover")} />
       ) : (
         <span aria-hidden="true" className={cn(box, "grid shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] text-foreground/80")}>
@@ -227,13 +229,53 @@ export function CodeBlock({ code, lang, file }: { code: string; lang?: string; f
   return <CodeBlockBase code={code} language={lang} filename={file} wrapToggle={false} className="my-5" />;
 }
 
+const INFO_GLYPH = (
+  <>
+    <circle cx="8" cy="8" r="6.25" />
+    <path d="M8 7.25v3.5M8 5.2v.05" />
+  </>
+);
+
+/**
+ * One tone per callout: a soft tint over the whole box and a tone icon by the title. No side stripe: the icon's
+ * shape (circle-i, bulb, triangle) says the tone without colour.
+ */
 const CALLOUT = {
-  info: { label: "Note", cls: "bg-sky-500/[.07] shadow-[inset_3px_0_0_rgb(14_165_233/.7)]" },
-  tip: { label: "Tip", cls: "bg-emerald-500/[.07] shadow-[inset_3px_0_0_rgb(16_185_129/.7)]" },
-  warning: { label: "Warning", cls: "bg-amber-500/[.08] shadow-[inset_3px_0_0_rgb(245_158_11/.75)]" },
+  info: { label: "Note", cls: "bg-sky-500/[.08]", ink: "text-sky-600 dark:text-sky-400", glyph: INFO_GLYPH },
+  tip: {
+    label: "Tip",
+    cls: "bg-emerald-500/[.08]",
+    ink: "text-emerald-600 dark:text-emerald-400",
+    glyph: (
+      <>
+        <path d="M8 1.9a4.1 4.1 0 0 0-2.5 7.35c.55.42.9 1 .9 1.65v.35h3.2v-.35c0-.65.35-1.23.9-1.65A4.1 4.1 0 0 0 8 1.9z" />
+        <path d="M6.6 13.6h2.8" />
+      </>
+    ),
+  },
+  warning: {
+    label: "Warning",
+    cls: "bg-amber-500/[.09]",
+    ink: "text-amber-600 dark:text-amber-400",
+    glyph: (
+      <>
+        <path d="M8 2.2l6 10.6H2z" />
+        <path d="M8 6.6v2.6M8 11v.05" />
+      </>
+    ),
+  },
   /** No colour of its own: for a note that sits next to something already coloured. */
-  neutral: { label: "Note", cls: "bg-[color-mix(in_oklab,var(--foreground)_3.5%,transparent)] shadow-[inset_2px_0_0_color-mix(in_oklab,var(--foreground)_30%,transparent)]" },
+  neutral: { label: "Note", cls: "bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]", ink: "text-muted-foreground", glyph: INFO_GLYPH },
 };
+
+/** The opening quote mark, hung in the quote's left padding so the words keep one edge. */
+export function HangingQuote({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("pointer-events-none absolute top-[-0.08em] left-0 text-[1.9em] leading-none font-semibold not-italic text-foreground/25 select-none", className)}>
+      {"\u201C"}
+    </span>
+  );
+}
 
 /** Renders content blocks with the article typography. */
 export function ProseBlocks({ blocks, className }: { blocks: ProseBlock[]; className?: string }) {
@@ -254,7 +296,8 @@ export function ProseBlocks({ blocks, className }: { blocks: ProseBlock[]; class
             return <ol key={i}>{b.items.map((it, j) => <li key={j}>{it}</li>)}</ol>;
           case "quote":
             return (
-              <blockquote key={i} className="my-6 border-l-2 border-foreground/20 pl-4 text-[16px] text-foreground/80 italic">
+              <blockquote key={i} className="relative my-6 pl-[1.15em] text-[16px] text-muted-foreground italic">
+                <HangingQuote />
                 <p className="!my-0">{b.text}</p>
                 {b.cite && <cite className="mt-2 block text-[13px] text-muted-foreground not-italic">{b.cite}</cite>}
               </blockquote>
@@ -264,9 +307,14 @@ export function ProseBlocks({ blocks, className }: { blocks: ProseBlock[]; class
           case "callout": {
             const c = CALLOUT[b.tone ?? "info"];
             return (
-              <div key={i} role="note" aria-label={b.title ?? c.label} className={cn("my-5 rounded-[12px] px-4 py-3 text-[14px] leading-relaxed", c.cls)}>
-                <strong className="mb-0.5 block text-[13px]">{b.title ?? c.label}</strong>
-                <span className="text-foreground/85">{b.text}</span>
+              <div key={i} role="note" aria-label={b.title ?? c.label} className={cn("my-5 flex gap-2.5 rounded-[12px] px-4 py-3 text-[14px] leading-relaxed", c.cls)}>
+                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={cn("mt-[3px] size-4 flex-none", c.ink)}>
+                  {c.glyph}
+                </svg>
+                <span className="min-w-0">
+                  <strong className="mb-0.5 block text-[13px]">{b.title ?? c.label}</strong>
+                  <span className="text-foreground/85">{b.text}</span>
+                </span>
               </div>
             );
           }

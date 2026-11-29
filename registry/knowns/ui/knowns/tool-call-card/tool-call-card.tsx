@@ -127,6 +127,7 @@ function useClock(on: boolean, fixed?: number) {
   const [t, setT] = useState(() => Date.now());
   useEffect(() => {
     if (!on || fixed !== undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resyncs the clock the moment it starts; Date.now cannot run during render
     setT(Date.now());
     const id = setInterval(() => setT(Date.now()), 1000);
     return () => clearInterval(id);
@@ -225,7 +226,7 @@ export function ToolCallCard({
 
   if (!span) {
     return (
-      <div className={cn("rounded-xl border border-dashed bg-card px-4 py-6 text-center text-[13px] text-muted-foreground", className)}>
+      <div className={cn("rounded-xl border border-border border-dashed bg-card px-4 py-6 text-center text-[13px] text-muted-foreground", className)}>
         Select a call to see its details.
       </div>
     );
@@ -391,7 +392,7 @@ export function ToolCallGroup({ spans: spansProp, run, spanIds, actors: actorsPr
   const [head, ...rest] = sum.text.split(" · ");
 
   return (
-    <div className={cn("min-w-0 overflow-hidden rounded-xl border bg-card text-card-foreground", className)} data-status={status}>
+    <div className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground", className)} data-status={status}>
       <MotionStyle />
       <button
         type="button"

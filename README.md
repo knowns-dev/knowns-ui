@@ -74,13 +74,13 @@ Registry dependencies (the core types, the run store, icons) come along automati
 
 ## What's in Free
 
-166 components and blocks (199 registry items with their dependencies), MIT licensed. Newest first:
+187 components and blocks (242 registry items with their dependencies), MIT licensed. Newest first:
 
-- **Agent views (15):** Agent Lanes, Tool Call Card, Agent Loader, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, Context Window, Agent Monitor, Agent Fleet, and 3 more.
-- **Chat (6):** Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
-- **Components (71):** Action Button, Avatar, Hold Button, Marquee, Animated Number, Calendar, Date Picker, Date Range Picker, Carousel, Context Menu, Data Table, Drawer, and 59 more.
-- **Blocks (48):** Bento Section, Deal Pipeline, Frame, Display Heading, Hero, Record Header, Record Timeline, Announcement Pill, Answer Pad, Area Trend Card, Class Roster, Eval Score, and 36 more.
-- **Motion and illustrations (26):** Context Memory, Rain Field, Dot Spotlight, Signal Lines, Aurora, Node Field, Perspective Grid, Grid Pattern, Dither Field, Flickering Grid, Cube Field, Gradient Floor, and 14 more.
+- **Agent views (16):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 4 more.
+- **Chat (8):** Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
+- **Components (77):** Comment, Countdown, Marked Heading, Save State, Secret Field, Action Button, Avatar, Heading Mark, Hold Button, Marquee, Animated Number, Calendar, and 65 more.
+- **Blocks (55):** Bento Section, Deal Pipeline, Transactions List, Category Budget, Subscriptions, Hero, Frame, Display Heading, Open in AI, Record Header, Record Timeline, Booking Card, and 43 more.
+- **Motion and illustrations (31):** ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, Aurora, Node Field, Perspective Grid, and 19 more.
 
 Browse them all, with live examples and the install command for each: [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks).
 

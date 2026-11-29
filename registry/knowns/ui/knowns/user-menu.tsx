@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -319,10 +320,12 @@ export function UserMenu({
   const [shown, setShown] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", timer: undefined as ReturnType<typeof setTimeout> | undefined });
-  const fl = useFloating<HTMLButtonElement, HTMLDivElement>({ open: open && !phone, side: "auto", align, offset: 6 });
+  // Destructured: the result carries refs, so its other fields are read as plain values.
+  const { triggerRef: triggerEl, floatingRef, style: floatStyle, portalHost: floatHost, closing: floatClosing, ready: floatReady } = useFloating<HTMLButtonElement, HTMLDivElement>({ open: open && !phone, side: "auto", align, offset: 6 });
   const sheetExit = useExit(open && phone, 260);
   const [sheetHost, setSheetHost] = useState<HTMLElement | null>(null);
-  const triggerEl = fl.triggerRef;
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   const close = useCallback(
     (refocus: boolean) => {
@@ -333,26 +336,30 @@ export function UserMenu({
   );
 
   /* Open: highlight the first row, focus the list, start the entrance. */
-  const ready = phone ? open && sheetHost !== null : fl.ready;
+  const ready = phone ? open && sheetHost !== null : floatReady;
+  // Closed: reset at once, in the render that closes it.
+  if (!open && (shown || active !== -1 || busy)) {
+    setShown(false);
+    setActive(-1);
+    setBusy(false);
+  }
   useLayoutEffect(() => {
-    if (!open) {
-      setShown(false);
-      setActive(-1);
-      setBusy(false);
-      return;
-    }
-    if (phone) setSheetHost(portalHostFor(triggerEl.current));
+    if (open && phone) setSheetHost(portalHostFor(triggerEl.current));
   }, [open, phone, triggerEl]);
+  // Ready: highlight the first row unless one is already active. Adjusted in the render that turns ready.
+  const [wasReady, setWasReady] = useState(ready);
+  if (ready !== wasReady) {
+    setWasReady(ready);
+    if (ready && active < 0) setActive(stepEntry(entries, -1, 1));
+  }
   useEffect(() => {
     if (!ready) return;
     list.current?.focus({ preventScroll: true });
-    setActive((a) => (a >= 0 ? a : stepEntry(entries, -1, 1)));
     const raf = requestAnimationFrame(() => {
       setDragY(0);
       setShown(true);
     });
     return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
   /* Close on a press outside the trigger and the panel. */
@@ -462,10 +469,10 @@ export function UserMenu({
   /* Bottom sheet drag (not under reduced motion). */
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number; v: number } | null>(null);
-  const [dragY, setDragY] = useState(0);
   const onDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!phone || reduced || busy) return;
     drag.current = { y: e.clientY, t: performance.now(), dy: 0, v: 0 };
+    setDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -481,6 +488,7 @@ export function UserMenu({
   const onDragEnd = () => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
     if (!d) return;
     // Closing keeps the pulled position: the exit carries it on down to the edge instead of snapping back first.
     if (sheetShouldClose(d.dy, d.v, panel.current?.offsetHeight ?? 400)) close(true);
@@ -491,7 +499,7 @@ export function UserMenu({
 
   const trigger = (
     <button
-      ref={fl.triggerRef}
+      ref={triggerEl}
       type="button"
       aria-haspopup="menu"
       aria-expanded={open}
@@ -541,6 +549,12 @@ export function UserMenu({
     const value = name === "theme" ? (theme ?? "system") : (status ?? "available");
     const isActive = active === i;
     const at = options.findIndex((o) => o.value === value);
+    // One click handler for the row; each option names its value in data-option.
+    const onOption = (e: ReactMouseEvent<HTMLElement>) => {
+      const entry = entries[i];
+      const option = e.currentTarget.dataset.option;
+      if (!busy && entry && option) pick(entry, option);
+    };
     return (
       <div
         key={name}
@@ -568,10 +582,8 @@ export function UserMenu({
               aria-checked={o.value === value}
               aria-label={o.label}
               title={o.label}
-              onClick={() => {
-                const entry = entries[i];
-                if (!busy && entry) pick(entry, o.value);
-              }}
+              data-option={o.value}
+              onClick={onOption}
               className={cn(
                 "relative z-10 grid h-6 min-w-9 cursor-default place-items-center rounded-[7px] px-2 text-[12px]",
                 o.value === value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -620,11 +632,14 @@ export function UserMenu({
     );
   };
 
-  let index = 0;
-  const statusRow = hasStatus ? switchRow("status", index++) : null;
-  const itemSections = sections.map((sec) => sec.map((it) => itemRow(it, index++)));
-  const themeRow = hasTheme ? switchRow("theme", index++) : null;
-  const signOutIndex = onSignOut ? index++ : -1;
+  // Row indexes in entry order: status, the items section by section, theme, sign out.
+  const firstItem = hasStatus ? 1 : 0;
+  const sectionStarts = sections.map((_, k) => firstItem + sections.slice(0, k).reduce((n, sec) => n + sec.length, 0));
+  const themeIndex = firstItem + sections.reduce((n, sec) => n + sec.length, 0);
+  const statusRow = hasStatus ? switchRow("status", 0) : null;
+  const itemSections = sections.map((sec, k) => sec.map((it, j) => itemRow(it, sectionStarts[k]! + j)));
+  const themeRow = hasTheme ? switchRow("theme", themeIndex) : null;
+  const signOutIndex = onSignOut ? themeIndex + (hasTheme ? 1 : 0) : -1;
 
   const sep = <div role="separator" aria-hidden className="mx-2.5 my-1 h-px bg-border" />;
   const content = (
@@ -697,13 +712,13 @@ export function UserMenu({
   );
 
   const popover =
-    !phone && fl.portalHost
+    !phone && floatHost
       ? createPortal(
           <div
-            ref={fl.floatingRef}
+            ref={floatingRef}
             data-kn-user-menu={baseId}
-            data-state={fl.closing ? "closed" : "open"}
-            style={fl.style}
+            data-state={floatClosing ? "closed" : "open"}
+            style={floatStyle}
             className={cn(
               "z-50 w-[272px] overflow-auto p-1",
               FLOAT_SURFACE,
@@ -712,7 +727,7 @@ export function UserMenu({
           >
             {content}
           </div>,
-          fl.portalHost,
+          floatHost,
         )
       : null;
 
@@ -731,7 +746,7 @@ export function UserMenu({
               style={{ translate: shown ? `0 ${dragY}px` : reduced ? "0 0" : "0 100%" }}
               className={cn(
                 "absolute inset-x-0 bottom-0 max-h-[85vh] overflow-auto rounded-t-2xl border-t bg-popover px-2 pt-1 pb-[max(12px,env(safe-area-inset-bottom))] text-popover-foreground",
-                !drag.current && "transition-[translate,opacity] ease-(--kn-ease-out)",
+                !dragging && "transition-[translate,opacity] ease-(--kn-ease-out)",
                 shown ? "opacity-100 duration-(--kn-dur-slow)" : "opacity-0 duration-[calc(var(--kn-dur-slow)*.67)]",
               )}
             >

@@ -11,7 +11,7 @@ import { cleanTitle, filterConversations, groupConversations, moveIndex, nextAft
 export type { ChatTime, ConversationGroupLabel } from "./conversation-list-utils";
 export { groupConversations, filterConversations, nextAfterDelete, cleanTitle } from "./conversation-list-utils";
 
-export interface Conversation extends ChatConversationLike {}
+export type Conversation = ChatConversationLike;
 
 export interface ConversationListProps<T extends Conversation = Conversation> {
   conversations: T[];

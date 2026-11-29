@@ -8,7 +8,7 @@
  * the last row, so no row hides under it, and sticky at the bottom of the window while the end is out of view (not in a portal),
  * so it works in a card, a sheet or an iframe.
  */
-import { useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Fold, MOTION, MotionStyle, TickNumber } from "@/registry/knowns/lib/knowns/motion";
 
@@ -25,9 +25,10 @@ export interface DataTableActionBarProps {
 
 export function DataTableActionBar({ count, onClear, children, noun = ["row", "rows"], className }: DataTableActionBarProps) {
   const open = count > 0;
-  const last = useRef(count);
-  if (open) last.current = count;
-  const n = last.current;
+  // The count stays on the last selection while the bar folds away.
+  const [last, setLast] = useState(count);
+  if (open && last !== count) setLast(count);
+  const n = open ? count : last;
   return (
     <>
       {open && <MotionStyle />}
@@ -38,7 +39,7 @@ export function DataTableActionBar({ count, onClear, children, noun = ["row", "r
             role="toolbar"
             aria-label="Actions for the selected rows"
             className={cn(
-              "pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-xl border bg-popover p-1.5 pl-3 text-[13px] text-popover-foreground shadow-lg",
+              "pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-border bg-popover p-1.5 pl-3 text-[13px] text-popover-foreground shadow-lg",
               "transition-[opacity,translate] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
               open ? "translate-y-0 opacity-100 duration-(--kn-dur) starting:translate-y-1.5 starting:opacity-0" : "translate-y-1.5 opacity-0",
               className,

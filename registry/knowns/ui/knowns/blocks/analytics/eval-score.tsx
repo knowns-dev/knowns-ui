@@ -232,7 +232,7 @@ export function EvalScore({ title, description, runs, run, defaultRun, onRunChan
             </span>
             <span className="mt-1 text-[12px] text-muted-foreground">out of 100</span>
             {rating && (
-              <span className="mt-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium">
+              <span className="mt-1.5 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium">
                 <SwapText value={rating}>{rating}</SwapText>
               </span>
             )}

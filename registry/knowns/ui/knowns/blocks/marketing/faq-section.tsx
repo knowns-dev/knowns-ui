@@ -89,7 +89,7 @@ export function FaqSection({ items, eyebrow, title = "Frequently asked questions
   const heading = <SectionHeading eyebrow={eyebrow} title={title} lead={lead} align={layout === "split" ? "start" : "center"} />;
   const card =
     contact !== false ? (
-      <div className="flex flex-col gap-3 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[15px] font-medium">{contact.title ?? "Still have questions?"}</p>
           <p className="mt-1 text-[14px] text-muted-foreground">{contact.text ?? "Can't find the answer? We reply within one business day."}</p>
@@ -138,7 +138,7 @@ export function FaqSection({ items, eyebrow, title = "Frequently asked questions
         {q || cat !== "all" ? `${shown.length} question${shown.length === 1 ? "" : "s"} shown` : ""}
       </p>
       {shown.length === 0 ? (
-        <div className="rounded-xl border border-dashed px-4 py-8 text-center text-[14px] text-muted-foreground">
+        <div className="rounded-xl border border-border border-dashed px-4 py-8 text-center text-[14px] text-muted-foreground">
           No questions match{q ? ` "${q}"` : ""}.{" "}
           <button type="button" className={cn("rounded-[4px] font-medium text-foreground underline-offset-2 hover:underline", focusRing)} onClick={() => (setQ(""), setCat("all"))}>
             Show all
@@ -150,30 +150,35 @@ export function FaqSection({ items, eyebrow, title = "Frequently asked questions
             {shown.map((it) => {
               const id = faqId(it);
               return (
-                <div key={id} id={`${idPrefix}${id}`} className="group/faq relative scroll-mt-24">
+                <div key={id} id={`${idPrefix}${id}`} className="scroll-mt-24">
                   <AccordionItem value={id} className="[border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)]">
-                    <AccordionTrigger className="pr-9">{it.question}</AccordionTrigger>
-                    <AccordionContent>{it.answer}</AccordionContent>
+                    <AccordionTrigger>{it.question}</AccordionTrigger>
+                    <AccordionContent>
+                      {it.answer}
+                      {/*
+                       * The link to this question sits at the end of its open answer: in the trigger row it stood next to the chevron
+                       * and read as a second toggle (always shown on touch). A button cannot go inside the trigger button, so it
+                       * lives here, quiet, on every pointer.
+                       */}
+                      <button
+                        type="button"
+                        onClick={() => copyLink(id)}
+                        aria-label={copied === id ? "Link copied" : `Copy link to "${it.question}"`}
+                        className={cn("mt-3 flex w-fit items-center gap-2 rounded-md text-[13px] text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:text-foreground", focusRing)}
+                      >
+                        {copied === id ? (
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="m3.5 8.5 3 3 6-7" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                            <path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8" />
+                          </svg>
+                        )}
+                        <span aria-hidden="true">{copied === id ? "Link copied" : "Copy link"}</span>
+                      </button>
+                    </AccordionContent>
                   </AccordionItem>
-                  <button
-                    type="button"
-                    onClick={() => copyLink(id)}
-                    aria-label={copied === id ? "Link copied" : `Copy link to "${it.question}"`}
-                    className={cn(
-                      "absolute top-4 right-8 grid size-6 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/faq:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-60",
-                      focusRing,
-                    )}
-                  >
-                    {copied === id ? (
-                      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="m3.5 8.5 3 3 6-7" />
-                      </svg>
-                    ) : (
-                      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-                        <path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8" />
-                      </svg>
-                    )}
-                  </button>
                 </div>
               );
             })}

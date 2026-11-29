@@ -1,5 +1,5 @@
 "use client";
-/** @registry name="settings-api-keys" type="block" title="API keys settings" description="API keys with live or test environments, idle detection, inline create that shows the secret once, rotate, expandable details, hold to revoke and a loading state." */
+/** @registry name="settings-api-keys" type="block" title="API keys settings" description="API keys with live or test environments, idle detection, inline create that shows the secret once, rotate, an optional hold to reveal and copy per key with an audit callback, expandable details, hold to revoke and a loading state." */
 /**
  * API keys: the list (name, masked key, environment, scopes, created, last used, expiry), a create form that unfolds
  * in the list and shows the new secret exactly once with a copy button, rename, rotate (a new secret, shown once the
@@ -7,10 +7,15 @@
  * creates, stores (hashed), rotates and revokes keys; this block never sees a secret except the one onCreate or
  * onRotate hands back. Every callback gets an AbortSignal as its last argument: closing the panel, cancelling or
  * unmounting aborts it, and an answer that arrives after that is dropped.
+ *
+ * Keys are listed with the Secret Field mask (prefix, fixed dots, last 4). Most providers store only a hash of each key,
+ * so a key cannot be shown again after create; that is the default here. If your server keeps keys encrypted and can
+ * decrypt them, pass revealKey: each row then becomes a SecretField with hold to reveal and Copy, and onKeyRevealed
+ * hears every reveal and copy for your audit log.
  */
 import { Fold, prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 import { useAbortable } from "@/registry/knowns/lib/knowns/use-abortable";
-import { cn, focusRing, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
+import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
@@ -20,6 +25,7 @@ import { Field, Input } from "../../input";
 import { HoldButton } from "../../hold-button/hold-button";
 import { Menu } from "../../menu";
 import { SegmentedControl } from "../../segmented-control";
+import { MaskedSecret, SecretField } from "../../secret-field/secret-field";
 import { Select } from "../../select";
 import { Skeleton } from "../../skeleton";
 import { SettingsSection } from "./settings-layout";
@@ -35,7 +41,7 @@ import {
   keyState,
   lastUsed,
   lastUsedInline,
-  maskKey,
+  keyMaskParts,
   settleResult,
   shortDate,
   sparkPoints,
@@ -79,6 +85,15 @@ export interface ApiKeysSettingsProps {
   onRotate?: (id: string, signal: AbortSignal) => Promise<CreateKeyResult>;
   /** What happens to the old secret, shown before the person rotates. Default: it stops working at once. */
   rotateNote?: string;
+  /**
+   * Fetch a key's full secret, for providers that can show a key again (stored encrypted, not hashed). With it, each row
+   * gets hold to reveal and Copy (the whole key, without showing it), masked again on release, after a copy, on blur and
+   * when the tab is hidden. Resolve null when that key cannot be shown. Without it (the default), a key is shown once,
+   * at create or rotate, and rows show the mask only.
+   */
+  revealKey?: (id: string, signal: AbortSignal) => Promise<string | null>;
+  /** With revealKey: called each time a row's key is shown (hold, or toggle from a screen reader) or copied, for an audit log. */
+  onKeyRevealed?: (id: string, cause: "hold" | "toggle" | "copy") => void;
   /** Keys are still loading: skeleton rows replace the list and Create waits. */
   loading?: boolean;
   /** Max keys; the Create button disables at the limit. */
@@ -122,11 +137,16 @@ export function ApiKeysSettings({
   onRename,
   onRotate,
   rotateNote = "Anything using the current secret stops working as soon as the new one is made.",
+  revealKey,
+  onKeyRevealed,
   loading = false,
   limit,
-  now = Date.now(),
+  now: nowProp,
   locale = "en-US",
 }: ApiKeysSettingsProps) {
+  // A snapshot taken on mount when no `now` is given (the clock is not read during render).
+  const [mountNow] = useState(() => Date.now());
+  const now = nowProp ?? mountNow;
   const uid = useId();
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -195,7 +215,7 @@ export function ApiKeysSettings({
         <KeySkeleton />
       ) : keys.length === 0 ? (
         !creating && (
-          <div className="grid justify-items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center">
+          <div className="grid justify-items-center gap-2 rounded-lg border border-border border-dashed px-4 py-8 text-center">
             <span className="grid size-9 place-items-center rounded-full bg-muted text-muted-foreground">
               <KeyIcon />
             </span>
@@ -204,7 +224,7 @@ export function ApiKeysSettings({
           </div>
         )
       ) : shown.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-[13px] text-muted-foreground">No {filter === "all" ? "" : `${ENV_LABEL[filter].toLowerCase()} `}keys.</p>
+        <p className="rounded-lg border border-border border-dashed px-4 py-6 text-center text-[13px] text-muted-foreground">No {filter === "all" ? "" : `${ENV_LABEL[filter].toLowerCase()} `}keys.</p>
       ) : (
         <ul className="@container -my-2 divide-y" aria-label="API keys">
           {shown.map((k) => {
@@ -247,7 +267,19 @@ export function ApiKeysSettings({
                         </Badge>
                       )}
                     </div>
-                    <code className="mt-0.5 block truncate font-mono text-[12px] text-muted-foreground">{maskKey({ prefix: k.prefix, last4: k.last4, env: k.env })}</code>
+                    {revealKey ? (
+                      <SecretField
+                        size="sm"
+                        label={`${k.name} key`}
+                        parts={keyMaskParts(k)}
+                        load={(signal) => revealKey(k.id, signal)}
+                        onReveal={(cause) => onKeyRevealed?.(k.id, cause)}
+                        onCopy={() => onKeyRevealed?.(k.id, "copy")}
+                        className="mt-1.5 max-w-[26rem]"
+                      />
+                    ) : (
+                      <MaskedSecret parts={keyMaskParts(k)} className="mt-0.5 text-[12px]" />
+                    )}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {k.scopes.map((s) => (
@@ -416,7 +448,7 @@ function CreateKeyPanel({
   };
 
   return (
-    <section aria-label={created ? "Copy your new key" : "Create API key"} className="rounded-lg border bg-muted/30 p-4" onKeyDown={onKeyDown}>
+    <section aria-label={created ? "Copy your new key" : "Create API key"} className="rounded-lg border border-border bg-muted/30 p-4" onKeyDown={onKeyDown}>
       {created ? (
         <SecretReveal id={ids.secret} title="Copy your new key" name={created.key.name} secret={created.secret} onDone={onClose} />
       ) : (
@@ -462,32 +494,24 @@ function CreateKeyPanel({
   );
 }
 
-/** The one-time view of a new secret, after create or rotate: the secret selected in a field, Copy, and a warning. */
+/**
+ * The one-time view of a new secret, after create or rotate: the secret in a SecretField (masked until the person
+ * reveals it, copy without revealing, the mask comes back on its own), and a warning.
+ */
 function SecretReveal({ id, title, name, secret, onDone }: { id: string; title: string; name: string; secret: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
-  const ref = useRef<HTMLInputElement>(null);
-  const copy = async () => {
-    try {
-      await writeClipboard(secret);
-      setCopied(true);
-    } catch {
-      ref.current?.select(); // the user can press Cmd/Ctrl+C
-    }
-  };
   return (
     <div className="grid gap-3">
       <div>
         <h3 className="text-[13.5px] font-medium">{title}</h3>
-        <p className="mt-0.5 text-[12.5px] text-muted-foreground">This is the only time you'll see the full key. Store it in a secret manager or an environment variable.</p>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">This is the only time you&apos;ll see the full key. Store it in a secret manager or an environment variable.</p>
       </div>
-      <Field label={name} id={id}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-          <Input ref={ref} id={id} readOnly value={secret} className="font-mono" autoFocus onFocus={(e) => e.currentTarget.select()} />
-          <Button variant="secondary" onClick={() => void copy()}>
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        </div>
-      </Field>
+      <div className="grid gap-1.5">
+        <span id={`${id}-label`} className="text-[13px] font-medium">
+          {name}
+        </span>
+        <SecretField id={id} aria-labelledby={`${id}-label`} value={secret} revealMode="toggle" onCopy={() => setCopied(true)} />
+      </div>
       <p role="status" aria-live="polite" className="rounded-lg bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
         {copied ? "Copied to the clipboard. You won't be able to see this key again." : "Copy it now. You won't be able to see this key again."}
       </p>
@@ -522,7 +546,7 @@ function RotateStrip({ target, note, onClose, onRotate }: { target: ApiKey; note
   return (
     <section
       aria-label={rotated ? "Copy the new secret" : `Rotate ${target.name}`}
-      className="mt-3 rounded-lg border bg-muted/30 px-3 py-3"
+      className="mt-3 rounded-lg border border-border bg-muted/30 px-3 py-3"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !rotated) {
           e.stopPropagation();
@@ -586,6 +610,7 @@ function RevokeStrip({ target, holdMs, onCancel, onRevoke }: { target: ApiKey; h
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useAbortable();
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the motion preference is read after mount so the server and first client render agree
   useEffect(() => setReduced(prefersReducedMotion()), []);
   const run = async () => {
     setBusy(true);
@@ -602,7 +627,7 @@ function RevokeStrip({ target, holdMs, onCancel, onRevoke }: { target: ApiKey; h
   return (
     <div className="mt-3 grid gap-2 rounded-lg border border-red-600/25 bg-red-500/5 px-3 py-3">
       <p className="text-[13px]">
-        <span className="font-medium">Revoke {target.name}?</span> <span className="text-muted-foreground">Anything using it stops working right away. This can't be undone.</span>
+        <span className="font-medium">Revoke {target.name}?</span> <span className="text-muted-foreground">Anything using it stops working right away. This can&apos;t be undone.</span>
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {reduced ? (
@@ -656,10 +681,15 @@ function RenameDialog({ target, taken, onClose, onRename }: { target: ApiKey | n
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
+  // A new target (or closing) starts the form over.
+  const [formFor, setFormFor] = useState<ApiKey | null>(null);
+  if (formFor !== target) {
+    setFormFor(target);
     setName(target?.name ?? "");
     setError(null);
     setBusy(false);
+  }
+  useEffect(() => {
     if (!target) cancel(); // closed while saving: abort and drop the answer
   }, [target, cancel]);
   const invalid = keyNameError(name, taken);

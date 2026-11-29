@@ -271,12 +271,12 @@ export function ActivityCountdown({ endsAt, totalMs, now, onDone, children, acti
   const [tick, setTick] = useState(() => tickNow(now));
   const left = Math.max(0, endsAt.getTime() - (now ? now.getTime() : tick));
   const pinned = now?.getTime();
+  const done = left <= 0;
   useEffect(() => {
-    if (pinned !== undefined || left <= 0) return;
+    if (pinned !== undefined || done) return;
     const t = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [pinned, left <= 0]);
-  const done = left <= 0;
+  }, [pinned, done]);
   useEffect(() => {
     if (done) onDone?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps

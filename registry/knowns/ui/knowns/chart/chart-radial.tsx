@@ -55,6 +55,8 @@ const STYLE = `
 `;
 const HOVER = "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out)";
 const EASE_INOUT = bezierOf(EASE.inOut);
+/** The start time of a tween, read in the layout effect that starts it. */
+const tweenStart = () => performance.now();
 const FILL_MIN = 120;
 const START = -Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -134,6 +136,7 @@ function useBoxSize(box: { current: HTMLDivElement | null }) {
     });
     ro.observe(el);
     const r = el.getBoundingClientRect();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first size is measured from the DOM after mount
     setSize({ w: Math.round(r.width), h: Math.round(r.height) });
     return () => ro.disconnect();
   }, [box]);
@@ -159,7 +162,7 @@ export function RadialChart({ type, data, x, series, label, thickness = 0.32, ce
   const vis = listed.filter((r) => !off.has(r.i));
   const total = vis.reduce((a, r) => a + (partial ? Math.min(r.v ?? 0, r.m ?? 0) : (r.v ?? 0)), 0);
   const hasData = listed.length > 0;
-  const to = useMemo(() => sliceAngles(vis.map((r) => ({ i: r.i, v: (partial ? r.m : r.v) ?? 0 }))), [vis.map((r) => `${r.i}:${partial ? r.m : r.v}`).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const to = sliceAngles(vis.map((r) => ({ i: r.i, v: (partial ? r.m : r.v) ?? 0 })));
 
   const width = size.w;
   const height = fill ? Math.max(FILL_MIN, size.h) : heightProp;
@@ -197,7 +200,7 @@ export function RadialChart({ type, data, x, series, label, thickness = 0.32, ce
       return;
     }
     let raf = 0;
-    const start = performance.now();
+    const start = tweenStart();
     const from = prev.angles;
     const fromFills = prev.fills;
     const step = (t: number) => {
@@ -581,10 +584,11 @@ export function RingsChart({ data, x, series, label, thickness = 0.62, center, c
                   <div data-center="" className="flex flex-col items-center text-center" style={{ maxWidth: hole }}>
                     {center === "total" ? (
                       <>
-                        <span className="text-[22px] font-semibold leading-tight text-foreground tabular-nums">
+                        {/* A small hole (rings drawn at about 160px or less) keeps the figure only, a size down: the two lines would touch the inner ring. */}
+                        <span className={cn("font-semibold text-foreground tabular-nums", hole < 56 ? "text-[15px]" : "text-[22px]", "leading-tight")}>
                           <AnimatedNumber value={Math.round(overall * 100)} format={(v) => `${Math.round(v)}%`} />
                         </span>
-                        <span className="text-[12px] text-muted-foreground">{centerLabel}</span>
+                        <span className={hole < 56 ? "sr-only" : "text-[12px] text-muted-foreground"}>{centerLabel}</span>
                       </>
                     ) : (
                       center

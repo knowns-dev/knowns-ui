@@ -33,6 +33,13 @@ const SIZE = {
 /** The font follows `--kn-display-font` when a page sets it (a serif, say), and inherits otherwise. The marker takes `--kn-marker` when set (a solid highlighter), else the accent at 38%. */
 const BASE = "font-[family-name:var(--kn-display-font,inherit)] text-balance font-semibold [line-height:0.96] tracking-[-0.035em]";
 
+/** The marker device on its own: a soft accent band behind the lower half of the words (a solid highlighter when the page sets `--kn-marker`). Use it to repeat the page's accent in body copy (a key number, a phrase), so the device stays one device. */
+export function Marker({ children, className }: { children: ReactNode; className?: string }) {
+  return <mark className={cn(MARK, className)}>{children}</mark>;
+}
+
+const MARK = "rounded-[0.08em] bg-transparent px-[0.06em] text-inherit [background-image:linear-gradient(transparent_58%,var(--kn-marker,color-mix(in_srgb,var(--primary)_38%,transparent))_58%,var(--kn-marker,color-mix(in_srgb,var(--primary)_38%,transparent))_92%,transparent_92%)] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]";
+
 export function DisplayHeading({ children, accent = "none", highlight, size = "lg", as: Tag = "h1", className }: DisplayHeadingProps) {
   let body: ReactNode = children;
   if (accent === "stop") {
@@ -49,7 +56,7 @@ export function DisplayHeading({ children, accent = "none", highlight, size = "l
         <>
           {a}
           {accent === "marker" ? (
-            <mark className="rounded-[0.08em] bg-transparent px-[0.06em] text-inherit [background-image:linear-gradient(transparent_58%,var(--kn-marker,color-mix(in_srgb,var(--primary)_38%,transparent))_58%,var(--kn-marker,color-mix(in_srgb,var(--primary)_38%,transparent))_92%,transparent_92%)] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">{m}</mark>
+            <Marker>{m}</Marker>
           ) : (
             <span className="text-primary">{m}</span>
           )}

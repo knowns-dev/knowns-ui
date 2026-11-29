@@ -1,9 +1,9 @@
 "use client";
-/** @registry name="animated-number" type="ui" title="Animated number" description="A number whose changed digits roll up or down to the new value: Intl formatting for currency, percent and decimals, tabular widths, instant with reduced motion." */
+/** @registry name="animated-number" type="ui" title="Animated number" description="A number whose changed digits roll like an odometer to the new value, the carry travelling from the right: Intl formatting for currency, percent and decimals, tabular widths, instant with reduced motion." */
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { EASE, MOTION, prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
+import { MOTION, OdometerLeave, odometerFrames, odometerPlan, prefersReducedMotion, type OdometerSlot } from "@/registry/knowns/lib/knowns/motion";
 
 export interface AnimatedNumberProps {
   value: number;
@@ -40,42 +40,44 @@ export function numberSlots(text: string): NumberSlot[] {
   });
 }
 
-/** One digit. A change rolls it: the old one leaves and the new one enters, upward when the value went up, downward when it went down. */
-function Digit({ digit, dir }: { digit: number; dir: 1 | -1 }) {
-  const last = useRef(digit);
-  const col = useRef<HTMLSpanElement>(null);
-  const [roll, setRoll] = useState<{ from: number; to: number; dir: 1 | -1; id: number } | null>(null);
-  const id = useRef(0);
+/** Whether this browser has the Web Animations API (false on the server). */
+const canAnimate = () => typeof document !== "undefined" && typeof document.documentElement.animate === "function";
 
-  // A real change only: the first render and an identical digit play nothing.
-  useLayoutEffect(() => {
-    if (last.current === digit) return;
-    const from = last.current;
-    last.current = digit;
-    setRoll(prefersReducedMotion() ? null : { from, to: digit, dir, id: ++id.current });
-  }, [digit, dir]);
+/**
+ * One place of the number, as an odometer wheel: the digits on the way (path) stand in a column that slides, clipped to
+ * one line. Up shows the new digit coming from below, down from above; it starts `delay` after the change so a carry
+ * travels from the right. The resting digit holds the width; a short blur (2px) marks the turn.
+ */
+function Wheel({ slot, turn }: { slot: OdometerSlot; turn: number }) {
+  const col = useRef<HTMLSpanElement>(null);
+  const n = slot.path.length;
+  const digits = slot.dir === 1 ? slot.path : [...slot.path].reverse();
+
+  // A real change only: the first render and an identical digit play nothing (turn 0, or a path of one).
+  // Set during render, so the roll is on before the first paint of the new turn.
+  const [rolling, setRolling] = useState(() => turn > 0 && n > 1 && !prefersReducedMotion() && canAnimate());
+  const [seenTurn, setSeenTurn] = useState(turn);
+  if (seenTurn !== turn) {
+    setSeenTurn(turn);
+    setRolling(turn > 0 && n > 1 && !prefersReducedMotion() && canAnimate());
+  }
 
   useLayoutEffect(() => {
     const el = col.current;
-    if (!roll || !el) return;
-    if (typeof el.animate !== "function") return setRoll(null);
-    // Rolling up: [old, new] slides from 0 to -50%. Rolling down: [new, old] slides from -50% to 0. Transform only.
-    const frames = roll.dir === 1 ? [{ transform: "translateY(0)" }, { transform: "translateY(-50%)" }] : [{ transform: "translateY(-50%)" }, { transform: "translateY(0)" }];
-    const a = el.animate(frames, { duration: MOTION.slow, easing: EASE.out, fill: "both" });
-    const done = () => setRoll((r) => (r && r.id === roll.id ? null : r));
+    if (!rolling || !el) return;
+    const a = el.animate(odometerFrames(n, slot.dir), { duration: MOTION.travel, delay: slot.delay, easing: "linear", fill: "both" });
+    const done = () => setRolling(false);
     a.onfinish = done;
-    a.oncancel = done;
     a.finished?.catch(() => {});
     return () => a.cancel();
-  }, [roll]);
+  }, [rolling, turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <span className="relative inline-block h-[1.15em] overflow-hidden align-bottom leading-[1.15]">
-      {/* The resting digit holds the width (tabular figures are all one width); while it rolls, a two-high column slides behind it. */}
-      <span className={roll ? "invisible" : undefined}>{digit}</span>
-      {roll && (
+      <span className={rolling ? "invisible" : undefined}>{slot.char}</span>
+      {rolling && (
         <span ref={col} className="absolute inset-x-0 top-0 flex flex-col text-center" aria-hidden="true">
-          {(roll.dir === 1 ? [roll.from, roll.to] : [roll.to, roll.from]).map((d, i) => (
+          {digits.map((d, i) => (
             <span key={i} className="block h-[1.15em]">
               {d}
             </span>
@@ -87,26 +89,32 @@ function Digit({ digit, dir }: { digit: number; dir: 1 | -1 }) {
 }
 
 /**
- * A number whose changed digits roll to the new value, for live metrics: counts, money, rates. Only digits that
- * change move, upward when the value rose and downward when it fell; a new leading digit just appears. Nothing plays
- * on first render, on an identical value or with reduced motion. Screen readers get the final text, never the roll.
+ * A number whose changed digits roll to the new value like an odometer, for live metrics: counts, money, rates. Only
+ * digits that change turn, upward when the value rose and downward when it fell, through the digits between (9 to 0
+ * going up turns forward); the carry travels from the right, 40ms a place, 240ms at most. A new leading digit rolls in
+ * from 0; a lost one rolls out on the carry and its width closes after. Nothing plays on first render, on an identical value or with reduced motion. Screen readers get the final
+ * text, never the roll.
  */
 export function AnimatedNumber({ value, format, locale, prefix, suffix, className }: AnimatedNumberProps) {
   const text = formatValue(value, format, locale);
-  const slots = numberSlots(text);
-  // Which way the number moved, held until the next change so a re-render does not flip it.
-  const lastValue = useRef(value);
-  const dir = useRef<1 | -1>(1);
-  if (value !== lastValue.current) {
-    dir.current = value > lastValue.current ? 1 : -1;
-    lastValue.current = value;
+  // The plan for this text, made once per change: which way, and how each place gets there. Held across re-renders.
+  const [last, setLast] = useState(() => ({ value, text, turn: 0, slots: odometerPlan(text, text, 1) }));
+  let plan = last;
+  if (last.text !== text) {
+    const dir = value >= last.value ? 1 : -1;
+    plan = { value, text, turn: last.turn + 1, slots: odometerPlan(last.text, text, dir) };
+    setLast(plan);
+  } else if (!Object.is(last.value, value)) {
+    plan = { ...last, value };
+    setLast(plan);
   }
+  const { slots, turn } = plan;
   return (
     <span className={cn("inline-flex items-baseline tabular-nums", className)}>
       <span className="sr-only">{`${prefix ?? ""}${text}${suffix ?? ""}`}</span>
       <span aria-hidden="true" className="inline-flex items-baseline whitespace-pre leading-[1.15]">
         {prefix}
-        {slots.map((s) => (s.digit === null ? <span key={s.key} className="leading-[1.15]">{s.char}</span> : <Digit key={s.key} digit={s.digit} dir={dir.current} />))}
+        {slots.map((s) => (s.leave ? <OdometerLeave key={s.key} slot={s} turn={turn} className="leading-[1.15]" /> : s.digit ? <Wheel key={s.key} slot={s} turn={s.path.length > 1 ? turn : 0} /> : <span key={s.key} className="leading-[1.15]">{s.char}</span>))}
         {suffix}
       </span>
     </span>

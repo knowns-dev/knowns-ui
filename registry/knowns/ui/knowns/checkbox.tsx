@@ -143,7 +143,7 @@ export function CheckboxGroup({ legend, description, options, value, defaultValu
   const all = selectAllState(values, options);
 
   return (
-    <fieldset disabled={disabled} aria-describedby={description ? descId : undefined} className={cn("m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0", className)}>
+    <fieldset disabled={disabled} aria-describedby={description ? descId : undefined} className={cn("m-0 flex min-w-0 flex-col gap-2.5 border-0 border-border p-0", className)}>
       <legend className="mb-0.5 p-0 text-[13px] font-medium">{legend}</legend>
       {description && (
         <p id={descId} className="-mt-1.5 text-xs text-muted-foreground">

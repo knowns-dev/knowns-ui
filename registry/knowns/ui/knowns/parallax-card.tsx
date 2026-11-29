@@ -135,7 +135,9 @@ export function ParallaxCard({ tone = "plain", tint = DEFAULT_TINT, grain = fals
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
       el.style.transform = "";
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- clears the node the frame loop writes now, which can change while the effect lives
       if (content.current) content.current.style.transform = "";
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- clears the node the frame loop writes now, which can change while the effect lives
       if (mediaEl.current) mediaEl.current.style.transform = "";
     };
   }, [enabled, depth, scale]);

@@ -180,7 +180,7 @@ export function RecordTimeline({ events, today, timeZone = "UTC", order = "newes
 
       {onAddNote && (
         <form
-          className="flex flex-col gap-2 rounded-2xl border bg-card p-3 shadow-xs"
+          className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-xs"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -221,9 +221,9 @@ export function RecordTimeline({ events, today, timeZone = "UTC", order = "newes
       {filterable && events.length > 0 && <FilterChips fields={fields} value={value} onChange={(v) => setFilter({ kinds: (v.kind ?? []) as EventKind[], authors: v.author ?? [] })} addLabel="Filter" aria-label="Filter the timeline" />}
 
       {events.length === 0 ? (
-        <p className="rounded-xl border border-dashed px-4 py-8 text-center text-[13px] text-muted-foreground">No history yet. Emails, calls, meetings and notes show up here as they happen.</p>
+        <p className="rounded-xl border border-border border-dashed px-4 py-8 text-center text-[13px] text-muted-foreground">No history yet. Emails, calls, meetings and notes show up here as they happen.</p>
       ) : groups.length === 0 ? (
-        <div className="rounded-xl border border-dashed px-4 py-8 text-center">
+        <div className="rounded-xl border border-border border-dashed px-4 py-8 text-center">
           <p className="text-[13px] text-muted-foreground">Nothing matches these filters.</p>
           {filtered && (
             <Button variant="secondary" size="sm" className="mt-3" onClick={() => setFilter({ kinds: [], authors: [] })}>

@@ -192,7 +192,9 @@ export function CommandMenu({
 
   /* Global hotkey. */
   const openRef = useRef(open);
-  openRef.current = open;
+  useLayoutEffect(() => {
+    openRef.current = open;
+  });
   useEffect(() => {
     if (!hotkey) return;
     const mac = isMac();
@@ -228,14 +230,18 @@ export function CommandMenu({
   const [loaded, setLoaded] = useState<{ key: string; items: CommandItem[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const loadKey = `${pageId ?? ""}\u0000${query}`;
+  // Nothing to load: clear the results and the spinner at once.
+  const idle = !open || !loader || (!page && !query.trim());
+  if (idle && (loading || loaded !== null)) {
+    setLoading(false);
+    setLoaded(null);
+  }
   useEffect(() => {
-    if (!open || !loader || (!page && !query.trim())) {
-      setLoading(false);
-      setLoaded(null);
-      return;
-    }
+    if (idle) return;
+    // The spinner starts with the request this effect owns, including when the loader changes.
+    const spin = () => setLoading(true);
+    spin();
     const ctl = new AbortController();
-    setLoading(true);
     const t = window.setTimeout(() => {
       loader(query, ctl.signal)
         .then((r) => !ctl.signal.aborted && setLoaded({ key: loadKey, items: r }))
@@ -251,13 +257,13 @@ export function CommandMenu({
 
   /* Rows: recents (root, empty query) → ranked static items → loaded results. */
   // Loaded results are remembered once picked, so they can show up in Recent too.
-  const picked = useRef(new Map<string, CommandItem>());
+  const [picked, setPicked] = useState(() => new Map<string, CommandItem>());
   const allItems = useMemo(() => {
-    const m = new Map<string, CommandItem>(picked.current);
+    const m = new Map<string, CommandItem>(picked);
     for (const it of items) m.set(it.id, it);
     for (const p of pages) for (const it of p.items ?? []) m.set(it.id, it);
     return m;
-  }, [items, pages, recents]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, pages, picked]);
 
   const rows: Row[] = useMemo(() => {
     const base = page ? (page.items ?? []) : items;
@@ -287,11 +293,13 @@ export function CommandMenu({
     return out;
   }, [page, items, groups, query, recents, maxRecents, allItems, loaded, loadKey, loadGroup, search]);
 
-  // Keep the active row on an enabled item.
-  useEffect(() => {
-    const first = rows.findIndex((r) => !r.item.disabled);
-    setActive(first === -1 ? -1 : first);
-  }, [query, pageId, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the active row on an enabled item: set when the query, the page or the row count changes, and on first render.
+  const activeKey = `${query}\u0000${pageId ?? ""}\u0000${rows.length}`;
+  const [activeFor, setActiveFor] = useState<string | null>(null);
+  if (activeFor !== activeKey) {
+    setActiveFor(activeKey);
+    setActive(rows.findIndex((r) => !r.item.disabled));
+  }
 
   const id = useId();
   const listId = `${id}-list`;
@@ -331,7 +339,7 @@ export function CommandMenu({
     it.onSelect?.();
     onSelect?.(it);
     if (maxRecents > 0) {
-      if (!allItems.has(it.id)) picked.current.set(it.id, it);
+      if (!allItems.has(it.id)) setPicked((m) => new Map(m).set(it.id, it));
       setRecents(pushRecent(recents, it.id, maxRecents));
     }
     if (!it.keepOpen) setOpen(false);
@@ -364,6 +372,15 @@ export function CommandMenu({
     }
   };
 
+  /** For the caller's empty state: search for something else and put focus back in the field (after the commit). */
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus) inputRef.current?.focus();
+  }, [refocus]);
+  const searchFor = (q: string) => {
+    setQuery(q);
+    setRefocus((n) => n + 1);
+  };
   const crumbs = stack.map((s) => pages.find((p) => p.id === s)?.title ?? s);
   const activeRow = rows[active];
   let lastGroup: string | null = null;
@@ -433,7 +450,7 @@ export function CommandMenu({
         <div ref={pillRef} aria-hidden data-kn-cmd-pill="" className="pointer-events-none absolute inset-x-1 top-0 rounded-[8px] bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] opacity-0" />
         {rows.length === 0 && !loading && (
           <div role="presentation" data-kn-cmd-empty="" className="px-3 py-10 text-center text-[13px] text-muted-foreground">
-            {query ? (empty ? empty(query, { setQuery: (q) => { setQuery(q); inputRef.current?.focus(); } }) : <>No results for “{query}”</>) : "Nothing here yet."}
+            {query ? (empty ? empty(query, { setQuery: searchFor }) : <>No results for “{query}”</>) : "Nothing here yet."}
           </div>
         )}
         {rows.length === 0 && loading && (
@@ -538,7 +555,10 @@ export function CommandMenu({
 /** The usual trigger: a search-looking button with the hotkey, e.g. in a header. */
 export function CommandMenuTrigger({ onClick, label = "Search…", hotkey = "mod+k", className }: { onClick: () => void; label?: string; hotkey?: string; className?: string }) {
   const [mac, setMac] = useState(false);
-  useEffect(() => setMac(isMac()), []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the platform is read after mount so the server and first client render match
+    setMac(isMac());
+  }, []);
   return (
     <button
       type="button"

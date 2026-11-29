@@ -39,19 +39,24 @@
           "target": "lib/knowns/icons/actor-icon.tsx"
         },
         {
-          "path": "registry/knowns/lib/knowns/icons/model-icons.data.ts",
-          "type": "registry:lib",
-          "target": "lib/knowns/icons/model-icons.data.ts"
-        },
-        {
           "path": "registry/knowns/lib/knowns/icons/model-icons.tsx",
           "type": "registry:lib",
           "target": "lib/knowns/icons/model-icons.tsx"
         },
         {
+          "path": "registry/knowns/lib/knowns/icons/object-icons.tsx",
+          "type": "registry:lib",
+          "target": "lib/knowns/icons/object-icons.tsx"
+        },
+        {
           "path": "registry/knowns/lib/knowns/icons/tool-icons.tsx",
           "type": "registry:lib",
           "target": "lib/knowns/icons/tool-icons.tsx"
+        },
+        {
+          "path": "registry/knowns/lib/knowns/icons/model-icons.data.ts",
+          "type": "registry:lib",
+          "target": "lib/knowns/icons/model-icons.data.ts"
         },
         {
           "path": "registry/knowns/lib/knowns/icons/tool-icons.data.ts",
@@ -69,7 +74,7 @@
       "name": "motion",
       "type": "registry:lib",
       "title": "Motion",
-      "description": "Shared motion for state changes: duration and easing tokens, and helpers for a status icon that draws, shakes or pulses, a fold, rows that slide in and collapse out, a number that counts and a value that flashes. Reduced motion is instant.",
+      "description": "Shared motion for state changes: duration and easing tokens, and helpers for a status icon that draws, shakes or pulses, a rare confirm, a fold, rows that slide in and collapse out, a number that counts or rolls like an odometer, a value that flashes, and an interruptible spring for things that follow the hand. Reduced motion is instant.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json"
       ],
@@ -168,7 +173,9 @@
           "--kn-ease-inout": "cubic-bezier(0.65, 0, 0.35, 1)",
           "--kn-dur-fast": "120ms",
           "--kn-dur": "180ms",
-          "--kn-dur-slow": "280ms"
+          "--kn-dur-slow": "280ms",
+          "--kn-dur-travel": "420ms",
+          "--kn-dur-celebrate": "760ms"
         },
         "@keyframes kn-breathe": {
           "0%, 100%": {
@@ -387,6 +394,533 @@
       ]
     },
     {
+      "name": "agent-cli-antigravity",
+      "type": "registry:ui",
+      "title": "Antigravity-like CLI",
+      "description": "The antigravity-like look of Agent CLI as its own parts (AntigravityHeader, AntigravityMessage, AntigravityThinking, AntigravityTool, AntigravityDiff, AntigravityTodos, AntigravityPermission, AntigravityPrompt, AntigravityStatus, AntigravityMark) Each part fixes its look, so it reads the same inside AntigravitySession (agent-cli-antigravity-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-icons.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/agent-cli-antigravity.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/agent-cli-antigravity.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-mark.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-mark.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-slash-menu.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-tool.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-tool.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-antigravity-session",
+      "type": "registry:block",
+      "title": "Antigravity-like CLI Session",
+      "description": "A terminal session in the antigravity-like look: the surface and AntigravityHeader, then the Antigravity parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-antigravity.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-antigravity/antigravity-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-antigravity/antigravity-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-claude",
+      "type": "registry:ui",
+      "title": "Claude-like CLI",
+      "description": "The claude-like look of Agent CLI as its own parts (ClaudeHeader, ClaudeMessage, ClaudeThinking, ClaudeToolCall, ClaudeTodoList, ClaudeDiff, ClaudePermission, ClaudePrompt, ClaudeStatus) Each part fixes its look, so it reads the same inside ClaudeSession (agent-cli-claude-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-claude/agent-cli-claude.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-claude/agent-cli-claude.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-claude/claude-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-claude/claude-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-claude/claude-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-claude/claude-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-claude/claude-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-claude/claude-slash-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-claude-session",
+      "type": "registry:block",
+      "title": "Claude-like CLI Session",
+      "description": "A terminal session in the claude-like look: the surface and ClaudeHeader, then the Claude parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-claude.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-claude/claude-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-claude/claude-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-codex",
+      "type": "registry:ui",
+      "title": "Codex-like CLI",
+      "description": "The codex-like look of Agent CLI as its own parts (CodexHeader, CodexMessage, CodexExec, CodexWorking, CodexDiff, CodexPermissions, CodexPrompt, CodexStatus) Each part fixes its look, so it reads the same inside CodexSession (agent-cli-codex-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/agent-cli-codex.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-codex/agent-cli-codex.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/codex-exec.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-codex/codex-exec.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/codex-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-codex/codex-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/codex-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-codex/codex-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/codex-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-codex/codex-slash-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-codex-session",
+      "type": "registry:block",
+      "title": "Codex-like CLI Session",
+      "description": "A terminal session in the codex-like look: the surface and CodexHeader, then the Codex parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-codex.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-codex/codex-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-codex/codex-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-core",
+      "type": "registry:ui",
+      "title": "Agent CLI Core",
+      "description": "What every agent CLI harness shares: the eight looks (skins and tokens), the look context and surface, the script and still-session model, the line diff, and the marks and character art the headers open with.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-core.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-core.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-art.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-art.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-frame.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-frame.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-grammar.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-grammar.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-look.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-look.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-skins.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-skins.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/agent-cli-diff.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-core/agent-cli-diff.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-core/THIRD_PARTY_NOTICES.md",
+          "type": "registry:file",
+          "target": "components/ui/knowns/agent-cli-core/THIRD_PARTY_NOTICES.md"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-grok",
+      "type": "registry:ui",
+      "title": "Grok-like CLI",
+      "description": "The grok-like look of Agent CLI as its own parts (GrokHeader, GrokMessage, GrokThinking, GrokWorking, GrokTool, GrokDiff, GrokPermission, GrokPrompt) Each part fixes its look, so it reads the same inside GrokSession (agent-cli-grok-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/agent-cli-grok.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/agent-cli-grok.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-event.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-event.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-slash-menu.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-status.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-status.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-thought.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-thought.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-time.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-time.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-working.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-grok/grok-working.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-grok-session",
+      "type": "registry:block",
+      "title": "Grok-like CLI Session",
+      "description": "A terminal session in the grok-like look: the surface and GrokHeader, then the Grok parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-grok.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-grok/grok-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-grok/grok-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-hermes",
+      "type": "registry:ui",
+      "title": "Hermes-like CLI",
+      "description": "The hermes-like look of Agent CLI as its own parts (HermesHeader, HermesMessage, HermesThinking, HermesTool, HermesDiff, HermesTodos, HermesApproval, HermesPrompt, HermesStatus) Each part fixes its look, so it reads the same inside HermesSession (agent-cli-hermes-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-hermes/agent-cli-hermes.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-hermes/agent-cli-hermes.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-hermes/hermes-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-hermes/hermes-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-hermes/hermes-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-hermes/hermes-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-hermes/hermes-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-hermes/hermes-slash-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-hermes-session",
+      "type": "registry:block",
+      "title": "Hermes-like CLI Session",
+      "description": "A terminal session in the hermes-like look: the surface and HermesHeader, then the Hermes parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-hermes.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-hermes/hermes-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-hermes/hermes-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-neutral",
+      "type": "registry:ui",
+      "title": "Neutral CLI",
+      "description": "The neutral look of Agent CLI as its own parts (NeutralHeader, NeutralMessage, NeutralThinking, NeutralWorking, NeutralToolCall, NeutralDiff, NeutralTodos, NeutralPermission, NeutralPrompt, NeutralStatus) Each part fixes its look, so it reads the same inside NeutralSession (agent-cli-neutral-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-neutral/agent-cli-neutral.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-neutral/agent-cli-neutral.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-neutral/neutral-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-neutral/neutral-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-neutral/neutral-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-neutral/neutral-parts.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-neutral-session",
+      "type": "registry:block",
+      "title": "Neutral CLI Session",
+      "description": "A terminal session in the neutral look: the surface and NeutralHeader, then the Neutral parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-neutral.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-neutral/neutral-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-neutral/neutral-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-opencode",
+      "type": "registry:ui",
+      "title": "Opencode-like CLI",
+      "description": "The opencode-like look of Agent CLI as its own parts (OpencodeHeader, OpencodeMessage, OpencodeThinking, OpencodeTool, OpencodeDiff, OpencodeTodos, OpencodePermission, OpencodePrompt, OpencodeStatus) Each part fixes its look, so it reads the same inside OpencodeSession (agent-cli-opencode-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-opencode/agent-cli-opencode.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-opencode/agent-cli-opencode.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-opencode/opencode-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-opencode/opencode-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-opencode/opencode-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-opencode/opencode-parts.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-opencode-session",
+      "type": "registry:block",
+      "title": "Opencode-like CLI Session",
+      "description": "A terminal session in the opencode-like look: the surface and OpencodeHeader, then the Opencode parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-opencode.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-opencode/opencode-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-opencode/opencode-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-pi",
+      "type": "registry:ui",
+      "title": "Pi-like CLI",
+      "description": "The pi-like look of Agent CLI as its own parts (PiHeader, PiMessage, PiThinking, PiTool, PiDiff, PiPermission, PiPrompt, PiStatus) Each part fixes its look, so it reads the same inside PiSession (agent-cli-pi-session) or on its own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-pi/agent-cli-pi.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-pi/agent-cli-pi.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-pi/pi-header.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-pi/pi-header.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-pi/pi-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-pi/pi-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-pi/pi-slash-menu.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli-pi/pi-slash-menu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli-pi-session",
+      "type": "registry:block",
+      "title": "Pi-like CLI Session",
+      "description": "A terminal session in the pi-like look: the surface and PiHeader, then the Pi parts you put in it, in any order.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-pi.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli-pi/pi-session.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/agent-cli-pi/pi-session.tsx"
+        }
+      ]
+    },
+    {
+      "name": "agent-cli",
+      "type": "registry:ui",
+      "title": "Agent CLI",
+      "description": "A coding agent's terminal session, replayed from a script of run events or shown still from a plain list: prompts, thinking, tool calls with folded output, custom results and inline diffs, a todo checklist, a numbered permission prompt, a status line with your own segments and an input with a slash-command menu. Eight looks, a named header for each look (NeutralHeader, ClaudeHeader, CodexHeader, GrokHeader, OpencodeHeader, AntigravityHeader, HermesHeader, PiHeader), and the parts (CliFrame, CliPrompt, CliToolCall, CliPermission, CliDiff, CliTodos, CliStatus) to build your own screen.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-icons.json",
+        "https://ui.knowns.dev/r/agent-cli-antigravity.json",
+        "https://ui.knowns.dev/r/agent-cli-antigravity-session.json",
+        "https://ui.knowns.dev/r/agent-cli-claude.json",
+        "https://ui.knowns.dev/r/agent-cli-claude-session.json",
+        "https://ui.knowns.dev/r/agent-cli-codex.json",
+        "https://ui.knowns.dev/r/agent-cli-codex-session.json",
+        "https://ui.knowns.dev/r/agent-cli-core.json",
+        "https://ui.knowns.dev/r/agent-cli-grok.json",
+        "https://ui.knowns.dev/r/agent-cli-grok-session.json",
+        "https://ui.knowns.dev/r/agent-cli-hermes.json",
+        "https://ui.knowns.dev/r/agent-cli-hermes-session.json",
+        "https://ui.knowns.dev/r/agent-cli-neutral.json",
+        "https://ui.knowns.dev/r/agent-cli-neutral-session.json",
+        "https://ui.knowns.dev/r/agent-cli-opencode.json",
+        "https://ui.knowns.dev/r/agent-cli-opencode-session.json",
+        "https://ui.knowns.dev/r/agent-cli-pi.json",
+        "https://ui.knowns.dev/r/agent-cli-pi-session.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/slider.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli/agent-cli.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli/agent-cli.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cli/agent-cli-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cli/agent-cli-parts.tsx"
+        }
+      ]
+    },
+    {
       "name": "agent-cursors",
       "type": "registry:ui",
       "title": "Agent cursors",
@@ -407,6 +941,11 @@
           "path": "registry/knowns/ui/knowns/agent-cursors/cursor-parts.tsx",
           "type": "registry:ui",
           "target": "components/ui/knowns/agent-cursors/cursor-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-cursors/cursor-physics.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-cursors/cursor-physics.ts"
         },
         {
           "path": "registry/knowns/ui/knowns/agent-cursors/cursors-model.ts",
@@ -462,6 +1001,11 @@
           "target": "components/ui/knowns/agent-graph/agent-graph.tsx"
         },
         {
+          "path": "registry/knowns/ui/knowns/agent-graph/bipartite.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-graph/bipartite.ts"
+        },
+        {
           "path": "registry/knowns/ui/knowns/agent-graph/detail-card.tsx",
           "type": "registry:ui",
           "target": "components/ui/knowns/agent-graph/detail-card.tsx"
@@ -475,6 +1019,11 @@
           "path": "registry/knowns/ui/knowns/agent-graph/layout.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/agent-graph/layout.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/agent-graph/object-glyphs.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/agent-graph/object-glyphs.tsx"
         },
         {
           "path": "registry/knowns/ui/knowns/agent-graph/pulse-layer.tsx",
@@ -595,9 +1144,10 @@
       "name": "agent-plan",
       "type": "registry:ui",
       "title": "Agent plan",
-      "description": "The steps an agent intends to take, checked off live: step states, sub-steps, elapsed times, a progress bar, animated plan changes, Approve plan / Edit plan and a one-line collapsed view. Reads the run store or plain props.",
+      "description": "The steps an agent intends to take, checked off live: step states, steps that wait for your approval, tool marks, sub-steps that fold around the current one, elapsed times, a progress bar, animated plan changes, Approve plan / Edit plan and a one-line collapsed view. Reads the run store or plain props.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/spinner.json"
@@ -663,7 +1213,7 @@
       "name": "animated-number",
       "type": "registry:ui",
       "title": "Animated number",
-      "description": "A number whose changed digits roll up or down to the new value: Intl formatting for currency, percent and decimals, tabular widths, instant with reduced motion.",
+      "description": "A number whose changed digits roll like an odometer to the new value, the carry travelling from the right: Intl formatting for currency, percent and decimals, tabular widths, instant with reduced motion.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/motion.json"
@@ -702,7 +1252,8 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/knowns-icons.json",
         "https://ui.knowns.dev/r/button.json",
-        "https://ui.knowns.dev/r/code-block.json"
+        "https://ui.knowns.dev/r/code-block.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -933,6 +1484,23 @@
       ]
     },
     {
+      "name": "ascii-field",
+      "type": "registry:block",
+      "title": "ASCII Field",
+      "description": "A field of monospace characters that gather toward the pointer, turn to denser glyphs and brighten around it, then drift back as it moves on. Without a pointer (touch, keyboard) an idle focus wanders the field. Canvas with a baked glyph atlas, capped at 30 frames a second.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/ascii-field.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/ascii-field.tsx"
+        }
+      ]
+    },
+    {
       "name": "aurora",
       "type": "registry:block",
       "title": "Aurora",
@@ -973,6 +1541,33 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/bg-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/blocks/backgrounds/bg-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/field-canvas.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/blocks/backgrounds/field-canvas.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/field-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/blocks/backgrounds/field-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "contours",
+      "type": "registry:block",
+      "title": "Contours",
+      "description": "Topographic height lines over a slow terrain that rises and sinks in place, every fifth line a little stronger like an index contour on a map. Canvas, marching squares on a coarse grid, capped at 30 frames a second.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/contours.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/contours.tsx"
         }
       ]
     },
@@ -1012,6 +1607,46 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-field-utils.ts",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/backgrounds/dither-field-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "dither-wave",
+      "type": "registry:block",
+      "title": "Dither Wave",
+      "description": "A band of ordered-dither cells whose edge is a soft wave that drifts slowly, fading from solid colour to sparse dots. It rises from the bottom or hangs from the top, and a pointer passing over it leaves a small ripple in the cells. Canvas, paused offscreen and still under reduced motion.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json",
+        "https://ui.knowns.dev/r/dither-field.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-wave.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-wave.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-wave-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-wave-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "dot-ripple",
+      "type": "registry:block",
+      "title": "Dot Ripple",
+      "description": "A dot grid stirred by two slow ripples that cross and interfere, each dot sized and lit by the summed wave. The pointer can add a third ripple. Canvas, capped at 30 frames a second.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dot-ripple.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dot-ripple.tsx"
         }
       ]
     },
@@ -1081,6 +1716,23 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/grid-pattern.tsx",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/backgrounds/grid-pattern.tsx"
+        }
+      ]
+    },
+    {
+      "name": "halftone-drift",
+      "type": "registry:block",
+      "title": "Halftone Drift",
+      "description": "A rotated halftone screen whose dots grow and shrink with a slow drift of light and shade, like a printed photo of passing clouds. Pairs with Dither Field. Canvas, one fill a frame, capped at 30 frames a second.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/halftone-drift.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/halftone-drift.tsx"
         }
       ]
     },
@@ -1576,6 +2228,97 @@
       ]
     },
     {
+      "name": "category-budget",
+      "type": "registry:block",
+      "title": "Category budget",
+      "description": "A month's budget by category: a donut of where the money went, the total against the limit with how far ahead of an even pace it is, and a row for each category with spent, left or over, and a bar with today's pace marker. Tap a row for a sheet that sets the limit with a stepper and quick amounts, the alert threshold and rollover. Built on chart, sheet, segmented-control and switch.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/badge.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/chart.json",
+        "https://ui.knowns.dev/r/expense-core.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/sheet.json",
+        "https://ui.knowns.dev/r/switch.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/expense/category-budget.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/expense/category-budget.tsx"
+        }
+      ]
+    },
+    {
+      "name": "expense-core",
+      "type": "registry:ui",
+      "title": "Expense core",
+      "description": "Shared pieces for the expense blocks (transactions-list, category-budget, subscriptions, receipt-capture, expense-report, spend-insights): categories with their colour and glyph, a category tile, a money figure, a pace meter, a swipe row with a keyboard path, a bar that sticks to the bottom of a narrow screen, and pure helpers for money, days, filters, budget pace, report policy and subscription dates.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/expense/expense-parts.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/blocks/expense/expense-parts.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/expense/expense-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/blocks/expense/expense-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "subscriptions",
+      "type": "registry:block",
+      "title": "Subscriptions",
+      "description": "Recurring charges found in your spending: the monthly total, a strip of the next seven days with what is due, and a row per plan with its next date, a cue (unused for 60 days, new, up 22%, renews soon), the trend and the amount. Tap one for a sheet with what cancelling saves, past charges, a reminder switch and Keep or Cancel. Built on sheet, sparkline, badge and switch.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/badge.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/chart.json",
+        "https://ui.knowns.dev/r/expense-core.json",
+        "https://ui.knowns.dev/r/sheet.json",
+        "https://ui.knowns.dev/r/switch.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/expense/subscriptions.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/expense/subscriptions.tsx"
+        }
+      ]
+    },
+    {
+      "name": "transactions-list",
+      "type": "registry:block",
+      "title": "Transactions list",
+      "description": "Spending grouped by day: a category tile, merchant, card and note, the amount with refunds in green and a cue for a missing receipt. Search, quick category chips and a filter sheet (category, account, amount, no receipt). On a desktop, tick rows and recategorise them together; on a phone, swipe a row for Category and Receipt. Loading and empty states. Built on sheet, input, checkbox, switch and skeleton.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/checkbox.json",
+        "https://ui.knowns.dev/r/empty.json",
+        "https://ui.knowns.dev/r/expense-core.json",
+        "https://ui.knowns.dev/r/input.json",
+        "https://ui.knowns.dev/r/sheet.json",
+        "https://ui.knowns.dev/r/skeleton.json",
+        "https://ui.knowns.dev/r/switch.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/expense/transactions-list.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/expense/transactions-list.tsx"
+        }
+      ]
+    },
+    {
       "name": "bento-section",
       "type": "registry:block",
       "title": "Bento section",
@@ -2011,10 +2754,88 @@
       ]
     },
     {
+      "name": "booking-card",
+      "type": "registry:block",
+      "title": "Booking card",
+      "description": "Book a meeting in one card: a month calendar, the day's free times, a duration, a repeat rule and the time zone, then a confirm step with a summary and a note, and a booked state. Built on calendar and time-slots.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/select.json",
+        "https://ui.knowns.dev/r/textarea.json",
+        "https://ui.knowns.dev/r/time-slots.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/booking-card.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/booking-card.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/schedule-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/schedule-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "day-agenda",
+      "type": "registry:block",
+      "title": "Day agenda",
+      "description": "A month calendar beside the chosen day's events: time, title, status tint, avatars, room or call link, with a filter, an Add button and an empty day. Built on calendar, badge and avatar.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/badge.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/segmented-control.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/day-agenda.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/day-agenda.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/schedule-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/schedule-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "time-range-card",
+      "type": "registry:block",
+      "title": "Time range card",
+      "description": "Pick a start and an end time with duration chips and a Selected duration note; an end before the start is flagged and Apply waits. Built on select and segmented-control.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/select.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/time-range-card.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/time-range-card.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/schedule/schedule-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/schedule/schedule-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "settings-api-keys",
       "type": "registry:block",
       "title": "API keys settings",
-      "description": "API keys with live or test environments, idle detection, inline create that shows the secret once, rotate, expandable details, hold to revoke and a loading state.",
+      "description": "API keys with live or test environments, idle detection, inline create that shows the secret once, rotate, an optional hold to reveal and copy per key with an audit callback, expandable details, hold to revoke and a loading state.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/badge.json",
@@ -2025,6 +2846,7 @@
         "https://ui.knowns.dev/r/input.json",
         "https://ui.knowns.dev/r/menu.json",
         "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/secret-field.json",
         "https://ui.knowns.dev/r/segmented-control.json",
         "https://ui.knowns.dev/r/select.json",
         "https://ui.knowns.dev/r/settings-layout.json",
@@ -2044,6 +2866,7 @@
       "title": "Billing settings",
       "description": "Current plan with status and renewal, usage meters, payment method, invoices, and cancel or resume with confirmation.",
       "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/badge.json",
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/dialog.json",
@@ -2092,7 +2915,9 @@
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/dialog.json",
         "https://ui.knowns.dev/r/progress.json",
-        "https://ui.knowns.dev/r/settings-layout.json"
+        "https://ui.knowns.dev/r/secret-field.json",
+        "https://ui.knowns.dev/r/settings-layout.json",
+        "https://ui.knowns.dev/r/tooltip.json"
       ],
       "files": [
         {
@@ -2211,11 +3036,12 @@
       "name": "sidebar-docs",
       "type": "registry:block",
       "title": "Docs sidebar",
-      "description": "A docs sidebar built on Sidebar: search, filter chips, sections, categories and pages with counts, New and Pro marks, upcoming pages marked Soon, remembered folds and the current page scrolled into view.",
+      "description": "A docs sidebar built on Sidebar: search, filter chips, sections, categories, folds and pages with counts, New and Pro marks, upcoming pages marked Soon, remembered folds and the current page scrolled into view.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/animated-number.json",
         "https://ui.knowns.dev/r/kbd.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
         "https://ui.knowns.dev/r/sidebar.json"
       ],
       "files": [
@@ -2296,6 +3122,31 @@
       ]
     },
     {
+      "name": "open-in-ai",
+      "type": "registry:block",
+      "title": "Open in AI",
+      "description": "A prompt to hand to a coding agent: folded to a few lines, Copy prompt, and Open in Claude, ChatGPT or Cursor, with an optional safe or with-secret choice.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-icons.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/site/open-in-ai.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/site/open-in-ai.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/site/open-in-ai-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/site/open-in-ai-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "site-footer",
       "type": "registry:block",
       "title": "Site footer",
@@ -2304,6 +3155,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/accordion.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/dither-wave.json",
         "https://ui.knowns.dev/r/home-link.json",
         "https://ui.knowns.dev/r/input.json",
         "https://ui.knowns.dev/r/segmented-control.json",
@@ -2326,11 +3178,12 @@
       "name": "site-header",
       "type": "registry:block",
       "title": "Site header",
-      "description": "Sticky site header with a blur and hairline on scroll, links, dropdowns and a mega panel with a featured card, active indicator, search trigger, theme toggle, account or Sign in, and CTA. Includes a mobile drawer: a modal dialog with accordion groups and scroll lock. Marketing and minimal variants.",
+      "description": "Sticky site header with a blur and hairline on scroll, links, dropdowns and mega panels in one shared box that springs between items, product cards with thumbnails, a featured card, active indicator, search trigger, theme toggle, account or Sign in, and CTA. Includes a mobile drawer: a modal dialog with accordion groups and scroll lock. Marketing and minimal variants.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/accordion.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/dither-wave.json",
         "https://ui.knowns.dev/r/home-link.json",
         "https://ui.knowns.dev/r/kbd.json",
         "https://ui.knowns.dev/r/motion.json",
@@ -2662,6 +3515,28 @@
       ]
     },
     {
+      "name": "citation-fly",
+      "type": "registry:ui",
+      "title": "Citation fly",
+      "description": "An answer with numbered citations where a picked [n] flies on an arc to its source card, which lands with a small pop and a flash; going back flies it home and returns focus to the chip. Sources sit beside the answer, or under it on a narrow screen.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/citation-fly/citation-fly.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/citation-fly/citation-fly.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/citation-fly/citation-fly-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/citation-fly/citation-fly-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "code-block",
       "type": "registry:ui",
       "title": "Code Block",
@@ -2730,6 +3605,40 @@
       ]
     },
     {
+      "name": "comment",
+      "type": "registry:ui",
+      "title": "Comment",
+      "description": "Comments for any page: a comment with @mentions, links and an edited mark, hover actions (react, reply, more), a reactions row, a thread that folds older replies and marks what is new, resolve and reopen, and a composer with an @mention picker for people and agents, attachments, Cmd+Enter to send and edit in place.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-floating.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/empty.json",
+        "https://ui.knowns.dev/r/menu.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/skeleton.json",
+        "https://ui.knowns.dev/r/tooltip.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/comment/comment.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/comment/comment.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/comment/comment-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/comment/comment-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/chat-composer/use-autosize.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/chat-composer/use-autosize.ts"
+        }
+      ]
+    },
+    {
       "name": "context-menu",
       "type": "registry:ui",
       "title": "Context menu",
@@ -2772,6 +3681,28 @@
           "path": "registry/knowns/ui/knowns/context-window/context-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/context-window/context-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "countdown",
+      "type": "registry:ui",
+      "title": "Countdown",
+      "description": "A countdown to a moment, in days, hours, minutes and seconds. Only the digit that changes moves: the old one leaves downward and the new one comes in from above, or it flips like a split-flap board. A carry runs from the right, nothing plays on first render, reduced motion swaps instantly, and a screen reader reads the time left to the minute.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/countdown/countdown.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/countdown/countdown.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/countdown/countdown-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/countdown/countdown-utils.ts"
         }
       ]
     },
@@ -3031,6 +3962,98 @@
       ]
     },
     {
+      "name": "flow-approve-a-tool-call",
+      "type": "registry:block",
+      "title": "Approve a tool call flow",
+      "description": "Read the agent's plan and approve it, watch its tool calls run, answer the one call that needs you, and see the run carry on. Steps: Plan, Tool call, Approval, Run continues.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-plan.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
+        "https://ui.knowns.dev/r/tool-call-card.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/flows/approve-a-tool-call.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/flows/approve-a-tool-call.tsx"
+        }
+      ],
+      "categories": [
+        "flow"
+      ]
+    },
+    {
+      "name": "flow-book-a-meeting",
+      "type": "registry:block",
+      "title": "Book a meeting flow",
+      "description": "Pick a day and one of the host's free times, check the details, book, and see it on your day. Steps: Pick a day, Pick a time, Confirm, Agenda.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/booking-card.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/day-agenda.json",
+        "https://ui.knowns.dev/r/time-range-card.json",
+        "https://ui.knowns.dev/r/time-slots.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/flows/book-a-meeting.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/flows/book-a-meeting.tsx"
+        }
+      ],
+      "categories": [
+        "flow"
+      ]
+    },
+    {
+      "name": "flow-cancel-an-idle-subscription",
+      "type": "registry:block",
+      "title": "Cancel an idle subscription flow",
+      "description": "Spot the plan nobody has opened in two months, see what cancelling saves, cancel it, and check its past charges. Steps: Subscriptions, Details, Cancelled.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/expense-core.json",
+        "https://ui.knowns.dev/r/subscriptions.json",
+        "https://ui.knowns.dev/r/transactions-list.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/flows/cancel-an-idle-subscription.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/flows/cancel-an-idle-subscription.tsx"
+        }
+      ],
+      "categories": [
+        "flow"
+      ]
+    },
+    {
+      "name": "flow-sign-up-and-set-up",
+      "type": "registry:block",
+      "title": "Sign up and set up flow",
+      "description": "Create an account with an email code, answer three setup questions, and land on a short checklist. Steps: Sign up, Setup, Checklist.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/auth-card.json",
+        "https://ui.knowns.dev/r/onboarding-checklist.json",
+        "https://ui.knowns.dev/r/setup-wizard.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/flows/sign-up-and-set-up.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/flows/sign-up-and-set-up.tsx"
+        }
+      ],
+      "categories": [
+        "flow"
+      ]
+    },
+    {
       "name": "ghost-text",
       "type": "registry:ui",
       "title": "Ghost text",
@@ -3050,6 +4073,30 @@
           "path": "registry/knowns/ui/knowns/ghost-text/ghost-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/ghost-text/ghost-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "heading-mark",
+      "type": "registry:ui",
+      "title": "Heading Mark",
+      "description": "Logos and icons that stand in for words inside a heading's sentence. Each mark sits at the cap height of the heading's font as the bare mark (or on an opt-in plate for monochrome glyphs), keeps its name for screen readers and in a tooltip, and a group stays on one line as a row, an overlapping stack or a hand of cards, with a real or or and before the last. A cycling slot rolls through marks in place. Hover spreads a group on a spring; nothing moves on first render.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/fan-stack.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/tooltip.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/heading-mark.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/heading-mark.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/heading-mark-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/heading-mark-utils.ts"
         }
       ]
     },
@@ -3362,6 +4409,50 @@
       ]
     },
     {
+      "name": "magnet-chips",
+      "type": "registry:ui",
+      "title": "Magnet chips",
+      "description": "Prompt suggestions that answer the pointer: chips lean toward it, a picked one flies into the input and types itself in while its neighbours are nudged away in order of distance. Any key finishes the typing at once; Enter sends.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/magnet-chips/magnet-chips.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/magnet-chips/magnet-chips.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/magnet-chips/magnet-chips-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/magnet-chips/magnet-chips-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "marked-heading",
+      "type": "registry:ui",
+      "title": "Marked Heading",
+      "description": "A display heading with marks an editor would make on it: a selection box with four handles, a hand-drawn marker stroke, accent ink, a scribbled underline and a circle, written inline as [words]{select}. A HandNote adds a short handwritten-style note with a curved arrow at any corner. Marks draw once when the heading scrolls into view; the text stays plain for screen readers.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/marked-heading.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/marked-heading.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/marked-heading-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/marked-heading-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "marquee",
       "type": "registry:ui",
       "title": "Marquee",
@@ -3410,6 +4501,7 @@
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/input.json",
         "https://ui.knowns.dev/r/menu.json",
+        "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/toggle-group.json",
         "https://ui.knowns.dev/r/tooltip.json"
       ],
@@ -3652,6 +4744,55 @@
       ]
     },
     {
+      "name": "save-state",
+      "type": "registry:ui",
+      "title": "Save state",
+      "description": "Autosave status for an editor header: idle, saving, saved with how long ago, failed with Retry, offline with queued edits, and a conflict with Review, Keep mine and Keep theirs. Controlled, polite live region, quiet routine saves, a drawn check when a save recovers and one shake on a failure.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/spinner.json",
+        "https://ui.knowns.dev/r/status-dot.json",
+        "https://ui.knowns.dev/r/tooltip.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/save-state/save-state.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/save-state/save-state.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/save-state/save-state-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/save-state/save-state-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "secret-field",
+      "type": "registry:ui",
+      "title": "Secret field",
+      "description": "A read-only API key or token, masked to its prefix and last 4 characters. Reveal by press and hold or a toggle, copy without revealing, and the mask comes back on its own after a timeout, a copy, a blur or a hidden tab.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-field.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/secret-field/secret-field.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/secret-field/secret-field.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/secret-field/secret-field-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/secret-field/secret-field-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "segmented-control",
       "type": "registry:ui",
       "title": "Segmented control",
@@ -3660,7 +4801,8 @@
         "class-variance-authority@^0.7.1"
       ],
       "registryDependencies": [
-        "https://ui.knowns.dev/r/knowns-core.json"
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -3759,7 +4901,8 @@
       "title": "Slider",
       "description": "Single value or range slider with steps, marks, a value bubble and full keyboard support.",
       "registryDependencies": [
-        "https://ui.knowns.dev/r/knowns-core.json"
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -3896,7 +5039,8 @@
       "title": "Tabs",
       "description": "Tabs in underline, pill and button styles, horizontal or vertical, with icons, counts, overflow scrolling and a sliding indicator.",
       "registryDependencies": [
-        "https://ui.knowns.dev/r/knowns-core.json"
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -4168,7 +5312,8 @@
       "title": "Timeline Scrubber",
       "description": "A time axis with ticks and labels and one marker you drag or move with the keyboard, anchoring a card above it that stays inside the track. Controlled or not. A grab halo on the marker, a faint ghost where a click lands, and the card fades on a click or key move; transform and opacity only.",
       "registryDependencies": [
-        "https://ui.knowns.dev/r/knowns-core.json"
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -4187,7 +5332,7 @@
       "name": "toast",
       "type": "registry:ui",
       "title": "Toast",
-      "description": "Notifications with ToastProvider and useToast().",
+      "description": "Notifications with ToastProvider and useToast(): a stack that spreads out on hover or focus, and a swipe to dismiss.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/knowns-floating.json",
@@ -4198,6 +5343,11 @@
           "path": "registry/knowns/ui/knowns/toast.tsx",
           "type": "registry:ui",
           "target": "components/ui/knowns/toast.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/toast-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/toast-utils.ts"
         }
       ]
     },
@@ -4291,7 +5441,7 @@
       "name": "uptime-bar",
       "type": "registry:ui",
       "title": "Uptime bar",
-      "description": "One row of day bars for one service: up, degraded, down or no data, with the uptime percent, a tooltip on hover or focus, one tab stop with Left, Right, Home and End to inspect days, Enter to select one, and a screen reader summary worked out from the data. Bars thin out on a narrow container, never a horizontal scroll.",
+      "description": "One row of day bars for one service: up, degraded, down or no data, with the uptime percent, a tooltip on hover or focus, one tab stop with Left, Right, Home and End to inspect days, Enter to select one, and a screen reader summary worked out from the data. Bars thin out on a narrow container, never a horizontal scroll. A day that changes status fades to its new colour.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json"
       ],

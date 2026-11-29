@@ -29,6 +29,8 @@ export interface TimeSlotsProps {
   label?: string;
   /** Shown when there are no slots. */
   empty?: ReactNode;
+  /** Classes for the list itself, e.g. "grid grid-cols-3" to lay the slots out in columns. Merged over the default column. */
+  listClassName?: string;
   className?: string;
 }
 
@@ -40,12 +42,15 @@ const CSS = `
 `;
 
 /** A day's times to book from: a list of slots in a time zone, with an inline Confirm. */
-export function TimeSlots({ slots, value, defaultValue = null, onValueChange, onConfirm, confirmLabel = "Confirm", timeZone, locale, hourCycle, showZone = true, label = "Available times", empty = "No times left on this day", className }: TimeSlotsProps) {
+export function TimeSlots({ slots, value, defaultValue = null, onValueChange, onConfirm, confirmLabel = "Confirm", timeZone, locale, hourCycle, showZone = true, label = "Available times", empty = "No times left on this day", listClassName, className }: TimeSlotsProps) {
   const tz = timeZone ?? localZone();
   const [kept, setKept] = useState<Date | null>(defaultValue);
   const chosen = value !== undefined ? value : kept;
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a mount flag: the Confirm fade must not play on the first render or during hydration
+    setReady(true);
+  }, []);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
 
@@ -79,7 +84,7 @@ export function TimeSlots({ slots, value, defaultValue = null, onValueChange, on
       <style href="kn-ts" precedence="default">
         {CSS}
       </style>
-      <div ref={list} role="listbox" aria-label={label} aria-describedby={showZone ? `${id}-zone` : undefined} onKeyDown={onKeyDown} className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1">
+      <div ref={list} role="listbox" aria-label={label} aria-describedby={showZone ? `${id}-zone` : undefined} onKeyDown={onKeyDown} className={cn("flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1", listClassName)}>
         {slots.map((s, i) => {
           const selected = i === selectedIndex;
           return (

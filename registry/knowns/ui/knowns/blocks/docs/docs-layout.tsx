@@ -87,7 +87,7 @@ export interface DocsHelpAction {
 /** "Need help?" at the end of a page: a line and a few ways to reach you. */
 export function DocsHelpCard({ title = "Need help?", children, actions, className }: { title?: ReactNode; children?: ReactNode; actions: DocsHelpAction[]; className?: string }) {
   return (
-    <section aria-label={typeof title === "string" ? title : "Help"} className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border bg-muted/30 px-5 py-4", className)}>
+    <section aria-label={typeof title === "string" ? title : "Help"} className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-border bg-muted/30 px-5 py-4", className)}>
       <div className="min-w-0">
         <h2 data-toc="false" className="text-[14px] font-semibold tracking-tight">
           {title}
@@ -101,7 +101,7 @@ export function DocsHelpCard({ title = "Need help?", children, actions, classNam
             href={a.href}
             target={/^https?:/.test(a.href) ? "_blank" : undefined}
             rel={/^https?:/.test(a.href) ? "noopener noreferrer" : undefined}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border bg-card px-3 text-[13px] font-medium transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring [&_svg]:size-3.5"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-border bg-card px-3 text-[13px] font-medium transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring [&_svg]:size-3.5"
           >
             {a.icon}
             {a.label}

@@ -48,15 +48,19 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 function Countdown({ end, label, onDone }: { end: number | Date | string; label?: string; onDone: () => void }) {
   const [now, setNow] = useState<number | null>(null);
+  // Until the clock ticks, the time this countdown first rendered.
+  const [firstNow] = useState(() => Date.now());
+  // The ticking clock starts after mount, and a non-null now marks it as mounted.
   useEffect(() => {
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, []);
-  const parts = countdownParts(end, now ?? Date.now());
+  const parts = countdownParts(end, now ?? firstNow);
   useEffect(() => {
     if (now !== null && parts.done) onDone();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onDone may be inline; this fires on the tick that finishes the countdown
   }, [parts.done, now]);
   if (parts.done) return null;
   return (

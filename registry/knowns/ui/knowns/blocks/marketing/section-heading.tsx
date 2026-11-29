@@ -5,18 +5,36 @@
  * The heading every marketing section shares: an optional eyebrow, a title and a lead, left or centred.
  * Also the small action link/button and the media frame used across the blocks.
  *
- * Type follows the scale: h2 32/36, body 16, small 14. Two weights only (400, 600).
+ * Type follows the scale: h2 32/36 (display 40/48/56), body 16, small 14. Two weights only (400, 600).
  */
 import { useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { buttonClass } from "../../button";
 import type { MarketingAction } from "./marketing-utils";
 
+const EYEBROW = {
+  accent: "text-[14px] font-semibold text-[color:var(--kn-accent,var(--primary))]",
+  mono: "font-mono text-[11px] leading-4 font-normal tracking-[0.08em] uppercase text-muted-foreground",
+} as const;
+
+const TITLE = {
+  default: "text-[32px] leading-10 sm:text-[36px] sm:leading-[44px]",
+  display: "text-[40px] leading-[44px] tracking-[-0.03em] sm:text-[48px] sm:leading-[52px] lg:text-[56px] lg:leading-[60px]",
+} as const;
+
+/**
+ * `size="display"`: the page-level head, 40px on a phone up to 56px from lg. `eyebrowStyle="mono"`: a small uppercase
+ * mono label in muted ink instead of the accent line. `layout="split"` (with align start): from lg the lead moves to
+ * the right of the title, its last line on the title's baseline.
+ */
 export function SectionHeading({
   eyebrow,
   title,
   lead,
   align = "center",
+  size = "default",
+  eyebrowStyle = "accent",
+  layout = "stack",
   as: Tag = "h2",
   className,
 }: {
@@ -24,15 +42,31 @@ export function SectionHeading({
   title?: ReactNode;
   lead?: ReactNode;
   align?: "start" | "center";
+  size?: "default" | "display";
+  eyebrowStyle?: "accent" | "mono";
+  layout?: "stack" | "split";
   as?: "h1" | "h2" | "h3";
   className?: string;
 }) {
   if (!eyebrow && !title && !lead) return null;
+  const eyebrowNode = eyebrow && <p className={EYEBROW[eyebrowStyle]}>{eyebrow}</p>;
+  const titleNode = title && <Tag className={cn("text-balance font-semibold", TITLE[size])}>{title}</Tag>;
+  const leadNode = lead && <p className="text-pretty text-[16px] leading-7 text-muted-foreground">{lead}</p>;
+  if (layout === "split" && align === "start")
+    return (
+      <div className={cn("grid w-full gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-end lg:gap-x-16", className)}>
+        <div className="flex min-w-0 flex-col items-start gap-4">
+          {eyebrowNode}
+          {titleNode}
+        </div>
+        {lead && <div className="min-w-0 lg:pb-1">{leadNode}</div>}
+      </div>
+    );
   return (
-    <div className={cn("flex max-w-2xl flex-col gap-4", align === "center" ? "mx-auto items-center text-center" : "items-start text-left", className)}>
-      {eyebrow && <p className="text-[14px] font-semibold text-[color:var(--kn-accent,var(--primary))]">{eyebrow}</p>}
-      {title && <Tag className="text-balance text-[32px] leading-10 font-semibold sm:text-[36px] sm:leading-[44px]">{title}</Tag>}
-      {lead && <p className="text-pretty text-[16px] leading-7 text-muted-foreground">{lead}</p>}
+    <div className={cn("flex flex-col gap-4", size === "display" ? "max-w-3xl" : "max-w-2xl", align === "center" ? "mx-auto items-center text-center" : "items-start text-left", className)}>
+      {eyebrowNode}
+      {titleNode}
+      {leadNode}
     </div>
   );
 }
@@ -115,10 +149,10 @@ export function MediaFrame({ src, srcDark, alt = "", aspect = "16/10", video, ch
           <div className="absolute inset-0 overflow-hidden">{children}</div>
         ) : video ? (
           playing ? (
-            // eslint-disable-next-line jsx-a11y/media-has-caption
             <video src={video.src} poster={video.poster} autoPlay controls playsInline className="absolute inset-0 size-full object-cover" />
           ) : (
             <button type="button" onClick={() => setPlaying(true)} aria-label={video.label ?? "Play video"} className={cn("group/play absolute inset-0 size-full cursor-pointer", focusRing)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
               <img src={video.poster} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
               <span className="absolute inset-0 grid place-items-center">
                 <span className="grid size-14 place-items-center rounded-full bg-background text-foreground shadow-sm transition-transform duration-(--kn-dur) ease-(--kn-ease-out) group-hover/play:scale-105 motion-reduce:transition-none">
@@ -131,7 +165,9 @@ export function MediaFrame({ src, srcDark, alt = "", aspect = "16/10", video, ch
           )
         ) : src ? (
           <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
             <img src={src} alt={alt} loading="lazy" decoding="async" className={cn("absolute inset-0 size-full object-cover", srcDark && "dark:hidden")} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
             {srcDark && <img src={srcDark} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 hidden size-full object-cover dark:block" />}
           </>
         ) : null}

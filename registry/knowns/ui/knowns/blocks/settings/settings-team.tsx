@@ -162,7 +162,7 @@ export function TeamSettings({
             <ul className="divide-y" aria-label="Pending invites">
               {invites.map((i) => (
                 <li key={i.email} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-                  <span aria-hidden="true" className="grid size-8 place-items-center rounded-full border border-dashed text-muted-foreground">
+                  <span aria-hidden="true" className="grid size-8 place-items-center rounded-full border border-border border-dashed text-muted-foreground">
                     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="2" y="3.5" width="12" height="9" rx="1.5" />
                       <path d="m2.5 4.5 5.5 4 5.5-4" />

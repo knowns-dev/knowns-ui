@@ -144,12 +144,22 @@ const STYLE = `
 const FILL_MIN = 120;
 const HOVER = "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out)";
 const EASE_INOUT = bezierOf(EASE.inOut);
+/** The start time of a tween, read in the layout effect that starts it. */
+const tweenStart = () => performance.now();
 
 type Bar = BarBox & { key: string; i: number; fill: string; d: string; stub?: boolean; v?: number };
 type Pt = { x: number; y: number };
 type Shape = { pts: Pt[]; base: Pt[] | null };
 
 /** Line, bar, area, donut and pie charts in plain SVG. Arrow keys move the tooltip; the legend toggles series (slices for donut and pie). */
+/** The same array back while its items stay the same, so memos that depend on it do not rerun. */
+function useSameList(list: string[]): string[] {
+  const sig = JSON.stringify(list);
+  const [kept, setKept] = useState({ sig, list });
+  if (kept.sig !== sig) setKept({ sig, list });
+  return kept.sig === sig ? kept.list : list;
+}
+
 export function Chart(props: ChartProps) {
   const { type, thickness, center, centerLabel, gap, goalKey, rounded, maxKey, ...rest } = props;
   if (type === "rings" || type === "donut" || type === "pie") {
@@ -196,19 +206,19 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
   }, []);
 
   const shown = series.filter((s) => !off.has(s.key));
-  const keys = shown.map((s) => s.key);
+  const keys = useSameList(shown.map((s) => s.key));
   const isBar = type === "bar";
   const stack = !!stacked && (isBar || type === "area");
   const pct = stack && stacked === "percent";
   const smooth = curve ? curve === "smooth" : smoothProp;
   // Percent: every geometry below works on shares (0 to 100); the raw values stay in `rawData` for the tooltip and the table.
-  const data = useMemo(() => (pct ? toShares(rawData, keys) : rawData), [pct, rawData, keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (pct ? toShares(rawData, keys) : rawData), [pct, rawData, keys]);
   const format = pct ? (v: number) => `${Number(v.toFixed(1))}%` : formatProp;
   // Series on the right-hand axis (lines only) have their own scale; the left one covers the rest.
-  const rightKeys = !isBar && !stack ? shown.filter((s) => s.axis === "right").map((s) => s.key) : [];
-  const leftKeys = keys.filter((k) => !rightKeys.includes(k));
-  const dom = useMemo(() => domain ?? (pct ? ([0, 100] as [number, number]) : valueDomain(data, leftKeys, { stacked: stack, zero: type !== "line" })), [data, leftKeys.join("|"), stack, pct, type, domain]); // eslint-disable-line react-hooks/exhaustive-deps
-  const domR = useMemo(() => (rightKeys.length ? (domainRight ?? valueDomain(data, rightKeys, { stacked: false, zero: false })) : null), [data, rightKeys.join("|"), domainRight]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rightKeys = useSameList(!isBar && !stack ? shown.filter((s) => s.axis === "right").map((s) => s.key) : []);
+  const leftKeys = useMemo(() => keys.filter((k) => !rightKeys.includes(k)), [keys, rightKeys]);
+  const dom = useMemo(() => domain ?? (pct ? ([0, 100] as [number, number]) : valueDomain(data, leftKeys, { stacked: stack, zero: type !== "line" })), [data, leftKeys, stack, pct, type, domain]);
+  const domR = useMemo(() => (rightKeys.length ? (domainRight ?? valueDomain(data, rightKeys, { stacked: false, zero: false })) : null), [data, rightKeys, domainRight]);
   const hasData = data.length > 0 && series.some((s) => data.some((d) => valueAt(d, s.key) !== null));
 
   const ticks = dom ? niceTicks(dom[0], dom[1], Math.max(2, Math.round(height / 56))) : [0, 1];
@@ -238,7 +248,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
   const px = (i: number) => (isBar ? left + band * (i + 0.5) : left + (n > 1 || slots ? (iw * i) / span : iw / 2));
   const marks = (annotations ?? []).map((a) => ({ ...a, i: data.findIndex((d) => String(d[x] ?? "") === a.x) })).filter((a) => a.i >= 0);
   const dim = (key: string) => (focusSeries && focus !== null && focus !== key ? 0.2 : 1);
-  const stackedRows = useMemo(() => (stack ? stackRows(data, keys) : []), [stack, data, keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stackedRows = useMemo(() => (stack ? stackRows(data, keys) : []), [stack, data, keys]);
 
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -300,10 +310,9 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
   const groupW = stack ? bw : shown.length * bw + (shown.length - 1) * gap;
 
   // What the marks show, as data: a change of it (not of width or hover) is what animates.
-  const firstSig = useRef<string | null>(null);
   const sig = JSON.stringify([type, stack, pct, keys, data.map((d) => [d[x] ?? null, ...keys.map((k) => valueAt(d, k))])]);
-  if (firstSig.current === null) firstSig.current = sig;
-  const labelsPlay = sig !== firstSig.current;
+  const [firstSig] = useState(sig);
+  const labelsPlay = sig !== firstSig;
 
   const bars: Bar[] = [];
   if (isBar)
@@ -399,7 +408,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
       }
     }
     if ((fromShapes.size && targets.size) || prev.lo !== lo || prev.hi !== hi) {
-      const start = performance.now();
+      const start = tweenStart();
       const from = { from: fromShapes, lo: prev.lo, hi: prev.hi, ticks: prev.ticks };
       const step = (t: number) => {
         const p = Math.min(1, (t - start) / MOTION.slow);
@@ -436,9 +445,9 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
       : ticks.map((t) => ({ t, o: 1 }));
 
   // The hover band and crosshair stay mounted at the last point, so leaving fades them instead of cutting them.
-  const lastAct = useRef<number | null>(null);
-  if (act !== null) lastAct.current = act;
-  const bandAt = act ?? (lastAct.current !== null && lastAct.current < n ? lastAct.current : null);
+  const [lastAct, setLastAct] = useState<number | null>(null);
+  if (act !== null && act !== lastAct) setLastAct(act);
+  const bandAt = act ?? (lastAct !== null && lastAct < n ? lastAct : null);
 
   const actRow = act === null ? undefined : data[act];
   const rawRow = act === null ? undefined : rawData[act];

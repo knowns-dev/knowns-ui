@@ -1,9 +1,9 @@
 "use client";
-/** @registry name="sidebar-docs" type="block" title="Docs sidebar" description="A docs sidebar built on Sidebar: search, filter chips, sections, categories and pages with counts, New and Pro marks, upcoming pages marked Soon, remembered folds and the current page scrolled into view." */
+/** @registry name="sidebar-docs" type="block" title="Docs sidebar" description="A docs sidebar built on Sidebar: search, filter chips, sections, categories, folds and pages with counts, New and Pro marks, upcoming pages marked Soon, remembered folds and the current page scrolled into view." */
 
 /**
  * DocsSidebar: a docs library sidebar. A search button, filter chips (with an overflow "More" menu),
- * sections of categories of pages with counts and guide lines, a New dot and Pro stars per page, and a
+ * small-caps sections of categories of pages with quiet counts, a New dot and Pro stars per page, and a
  * footer slot. The current page's section and category open on their own and scroll into view; what
  * the reader opens or closes is remembered.
  */
@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { AnimatedNumber } from "../../animated-number";
 import { Kbd } from "../../kbd";
+import { SegmentedControl } from "../../segmented-control";
 import { loadJSON, saveJSON } from "./sidebar-utils";
 
 export interface DocsPage {
@@ -33,6 +34,15 @@ export interface DocsCategory {
   label: string;
   /** The category's own page (its name links there). */
   href?: string;
+  pages: DocsPage[];
+  /** Folds of pages under the category's own pages (e.g. one per product). Closed unless they hold the current page. */
+  groups?: DocsGroup[];
+}
+
+/** A fold inside a category: a label and its pages. */
+export interface DocsGroup {
+  id: string;
+  label: string;
   pages: DocsPage[];
 }
 
@@ -73,6 +83,8 @@ export interface DocsSidebarProps {
   onFilterChange?: (id: string) => void;
   /** Shows the search button. */
   onSearch?: () => void;
+  /** Above everything else, e.g. the site's own links in a phone menu. */
+  top?: ReactNode;
   /** Before the search button on its row, e.g. a SidebarTrigger (look="field") that hides the sidebar. */
   searchLeading?: ReactNode;
   /** Shows ⌘ instead of Ctrl on the search button. */
@@ -86,21 +98,33 @@ export interface DocsSidebarProps {
   linkAs?: LinkComponent | "a";
   label?: string;
   emptyText?: ReactNode;
+  /**
+   * "folds" (default): every section, category and group folds. "flat": one section at a time behind a row of
+   * section tabs, categories as small caps headings with their count, pages as a flat list, and groups as a
+   * row whose pages hang off it on a tree line.
+   */
+  layout?: "folds" | "flat";
   className?: string;
 }
 
-const pagesOf = (s: DocsSection) => [...(s.pages ?? []), ...(s.categories ?? []).flatMap((c) => c.pages)];
+/** A category's pages, its groups' included. */
+export const categoryPages = (c: DocsCategory) => [...c.pages, ...(c.groups ?? []).flatMap((g) => g.pages)];
+const pagesOf = (s: DocsSection) => [...(s.pages ?? []), ...(s.categories ?? []).flatMap(categoryPages)];
 /** Pages that count: everything but the upcoming ones. */
 export const liveCount = (pages: DocsPage[]) => pages.filter((p) => !p.soon).length;
 /** Live pages first, then the upcoming ones, each in the given order. */
 export const soonLast = (pages: DocsPage[]) => [...pages.filter((p) => !p.soon), ...pages.filter((p) => p.soon)];
 
-/** Open keys: "<section>" and "<section>/<category>". */
+/** Open keys: "<section>", "<section>/<category>" and "<section>/<category>/<group>". */
 export function docsOpenKeys(sections: DocsSection[], current: string): string[] {
   for (const s of sections) {
     if (s.id === current) return [s.id];
     if (s.pages?.some((p) => p.id === current)) return [s.id];
-    for (const c of s.categories ?? []) if (c.id === current || c.pages.some((p) => p.id === current)) return [s.id, `${s.id}/${c.id}`];
+    for (const c of s.categories ?? []) {
+      if (c.id === current || c.pages.some((p) => p.id === current)) return [s.id, `${s.id}/${c.id}`];
+      const g = c.groups?.find((x) => x.pages.some((p) => p.id === current));
+      if (g) return [s.id, `${s.id}/${c.id}`, `${s.id}/${c.id}/${g.id}`];
+    }
   }
   return [];
 }
@@ -111,7 +135,9 @@ export function filterSections(sections: DocsSection[], match: (p: DocsPage) => 
     .map((s) => ({
       ...s,
       pages: s.pages?.filter(match),
-      categories: s.categories?.map((c) => ({ ...c, pages: c.pages.filter(match) })).filter((c) => c.pages.length > 0),
+      categories: s.categories
+        ?.map((c) => ({ ...c, pages: c.pages.filter(match), groups: c.groups?.map((g) => ({ ...g, pages: g.pages.filter(match) })).filter((g) => g.pages.length > 0) }))
+        .filter((c) => categoryPages(c).length > 0),
     }))
     .filter((s) => pagesOf(s).length > 0);
 }
@@ -141,7 +167,7 @@ function Chevron({ open, className }: { open: boolean; className?: string }) {
     <svg
       viewBox="0 0 16 16"
       aria-hidden="true"
-      className={cn("size-3.5 shrink-0 text-muted-foreground/70 transition-transform ease-(--kn-ease-out) duration-(--kn-dur) motion-reduce:transition-none", open && "rotate-90", className)}
+      className={cn("size-3.5 shrink-0 text-muted-foreground/55 transition-transform ease-(--kn-ease-out) duration-(--kn-dur) motion-reduce:transition-none", open && "rotate-90", className)}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.6"
@@ -156,7 +182,7 @@ function Chevron({ open, className }: { open: boolean; className?: string }) {
 /** The neutral "Soon" tag on an upcoming page; its link name reads "<title>, coming soon". */
 function SoonBadge() {
   return (
-    <span className="ml-auto shrink-0 rounded-md border px-1.5 text-[11px] font-medium leading-[16px] text-muted-foreground">
+    <span className="ml-auto shrink-0 rounded-md border border-border px-1.5 text-[11px] font-medium leading-[16px] text-muted-foreground">
       <span aria-hidden="true">Soon</span>
       <span className="sr-only">, coming soon</span>
     </span>
@@ -168,7 +194,7 @@ function Count({ n }: { n: number }) {
   if (n === 0) return null;
   // The digits roll when a filter changes the count; the first render and an unchanged count play nothing.
   return (
-    <span className="inline-flex h-[18px] items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium tabular-nums text-muted-foreground">
+    <span className="inline-flex h-[18px] shrink-0 items-center px-0.5 text-[11px] font-medium tabular-nums text-muted-foreground/70">
       <AnimatedNumber value={n} />
     </span>
   );
@@ -206,21 +232,19 @@ const idFor = (key: string) => `kn-docs-nav-${key.toLowerCase().replace(/\W+/g, 
 
 function Pages({ pages, current, mark, LinkAs }: { pages: DocsPage[]; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a" }) {
   return (
-    <ul className="ml-[15px] flex flex-col gap-px border-l py-0.5 pl-2 [border-color:color-mix(in_srgb,var(--foreground)_10%,transparent)]">
+    <ul className="ml-6 flex flex-col gap-px py-0.5">
       {soonLast(pages).map((p) => (
         <li key={p.id}>
           <LinkAs
             href={p.href}
             aria-current={current === p.id ? "page" : undefined}
             className={cn(
-              "group relative flex h-[30px] items-center gap-1.5 rounded-lg px-2 text-[13px] outline-none pointer-coarse:h-10",
-              "text-muted-foreground hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+              "flex h-[30px] items-center gap-1.5 rounded-lg px-2 text-[13px] outline-none pointer-coarse:h-10",
+              "text-muted-foreground hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
               "aria-[current=page]:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] aria-[current=page]:font-medium aria-[current=page]:text-foreground",
               "forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:outline-1",
             )}
           >
-            {/* The current page marks the guide line beside it. */}
-            <span aria-hidden="true" className="absolute top-1/2 -left-[9px] h-4 w-[2px] -translate-y-1/2 rounded-full bg-foreground opacity-0 group-aria-[current=page]:opacity-100" />
             <span className="min-w-0 truncate">{p.label}</span>
             {p.soon ? <SoonBadge /> : mark(p)}
           </LinkAs>
@@ -247,15 +271,15 @@ function MoreFilter({ filters, value, onPick }: { filters: DocsFilter[]; value: 
     };
   }, [open]);
   return (
-    <div ref={root} className="relative flex-1">
+    <div ref={root} className="relative shrink-0">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-6 w-full items-center justify-center gap-0.5 rounded-[7px] px-1.5 text-[11.5px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          picked ? "bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-muted-foreground hover:text-foreground",
+          "flex h-7 items-center justify-center gap-0.5 rounded-[10px] bg-muted px-2.5 text-xs font-medium outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-9",
+          picked ? "text-foreground shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted-foreground hover:text-foreground",
         )}
       >
         {picked ? picked.label : "More"}
@@ -264,7 +288,7 @@ function MoreFilter({ filters, value, onPick }: { filters: DocsFilter[]; value: 
         </svg>
       </button>
       {open && (
-        <div role="menu" aria-label="More filters" className="absolute right-0 top-full z-20 mt-1.5 flex w-40 flex-col rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg">
+        <div role="menu" aria-label="More filters" className="absolute right-0 top-full z-20 mt-1.5 flex w-40 flex-col rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
           {filters.map((f) => (
             <button
               key={f.id}
@@ -292,6 +316,59 @@ function MoreFilter({ filters, value, onPick }: { filters: DocsFilter[]; value: 
   );
 }
 
+function Pill({ n }: { n: number }) {
+  if (n === 0) return null;
+  return (
+    <span className="inline-flex h-[17px] shrink-0 items-center rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] px-1.5 text-[10.5px] font-medium tabular-nums text-muted-foreground">
+      <AnimatedNumber value={n} />
+    </span>
+  );
+}
+
+const FLAT_ROW =
+  "flex h-7 min-w-0 items-center gap-1.5 rounded-[8px] px-3 text-[13px] text-muted-foreground outline-none hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-[current=page]:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] aria-[current=page]:font-medium aria-[current=page]:text-foreground forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:outline-1 pointer-coarse:h-9";
+
+function FlatPage({ p, current, mark, LinkAs, className }: { p: DocsPage; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a"; className?: string }) {
+  return (
+    <LinkAs href={p.href} aria-current={current === p.id ? "page" : undefined} className={cn(FLAT_ROW, className)}>
+      <span className="min-w-0 truncate">{p.label}</span>
+      {p.soon ? <SoonBadge /> : mark(p)}
+    </LinkAs>
+  );
+}
+
+/** A group in the flat layout: its row, then its pages on a tree line while open. */
+function FlatGroup({ group, gkey, open, onToggle, current, mark, LinkAs }: { group: DocsGroup; gkey: string; open: boolean; onToggle: () => void; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a" }) {
+  const id = idFor(gkey);
+  const pages = soonLast(group.pages);
+  return (
+    <li data-group={group.id}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className={cn(FLAT_ROW, "w-full text-left")}>
+        <span className="min-w-0 truncate">{group.label}</span>
+        <Pill n={liveCount(group.pages)} />
+      </button>
+      <Collapse id={id} open={open}>
+        <ul className="ml-[18px] flex flex-col gap-px pt-px">
+          {pages.map((p, i) => (
+            <li key={p.id} className="relative pl-3">
+              {/* The tree line: an elbow into this row, and the trunk on to the next one. */}
+              <span aria-hidden="true" className="absolute top-0 left-0 h-1/2 w-2 rounded-bl-[6px] border-b border-l [border-color:color-mix(in_srgb,var(--foreground)_14%,transparent)]" />
+              {i < pages.length - 1 && <span aria-hidden="true" className="absolute top-1/2 bottom-0 left-0 border-l [border-color:color-mix(in_srgb,var(--foreground)_14%,transparent)]" />}
+              <FlatPage
+                p={p}
+                current={current}
+                mark={mark}
+                LinkAs={LinkAs}
+                className="px-2 aria-[current=page]:bg-transparent aria-[current=page]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_28%,transparent)]"
+              />
+            </li>
+          ))}
+        </ul>
+      </Collapse>
+    </li>
+  );
+}
+
 /** A docs library sidebar. Sticky inside its column; give the column a height (e.g. h-[calc(100dvh-4rem)]). */
 export function DocsSidebar({
   sections,
@@ -309,11 +386,19 @@ export function DocsSidebar({
   linkAs: LinkAs = "a",
   label = "Library",
   emptyText = "Nothing in this filter.",
+  layout = "folds",
+  top,
   className,
 }: DocsSidebarProps) {
+  const flat = layout === "flat";
+  // Flat layout: the section on show. The current page's section, until the reader picks another tab.
+  const currentSection = docsOpenKeys(sections, current)[0] ?? sections[0]?.id ?? "";
+  const [pickedSection, setPickedSection] = useState<{ id: string; for: string } | null>(null);
+  const shownSection = pickedSection && pickedSection.for === current ? pickedSection.id : currentSection;
   const [ownFilter, setOwnFilter] = useState(filters[0]?.id ?? "");
   const filterId = filterProp ?? ownFilter;
   const navRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const pick = (id: string) => {
     if (filterProp === undefined) setOwnFilter(id);
     onFilterChange?.(id);
@@ -323,17 +408,20 @@ export function DocsSidebar({
   const [open, setOpen] = useState<Set<string>>(() => new Set(loadJSON<string[] | null>(storageKey, null) ?? docsOpenKeys(sections, current)));
   // The current page opens its section and category.
   const auto = docsOpenKeys(sections, current).join("|");
-  useEffect(() => {
-    if (!auto) return;
-    setOpen((o) => (auto.split("|").every((k) => o.has(k)) ? o : new Set([...o, ...auto.split("|")])));
-  }, [auto]);
+  const [autoFor, setAutoFor] = useState("");
+  if (autoFor !== auto) {
+    setAutoFor(auto);
+    if (auto) setOpen((o) => (auto.split("|").every((k) => o.has(k)) ? o : new Set([...o, ...auto.split("|")])));
+  }
   useEffect(() => saveJSON(storageKey, [...open]), [open, storageKey]);
 
   // Keep the current page in view once its category has finished opening.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      const nav = navRef.current;
-      const row = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+      // The list scrolls on its own, or (flat layout on a phone) the whole sidebar does.
+      const list = navRef.current;
+      const nav = list && list.scrollHeight > list.clientHeight ? list : rootRef.current;
+      const row = list?.querySelector<HTMLElement>('a[aria-current="page"]');
       if (!nav || !row) return;
       const a = row.getBoundingClientRect();
       const b = nav.getBoundingClientRect();
@@ -358,9 +446,10 @@ export function DocsSidebar({
   const more = filters.slice(chips);
 
   return (
-    <div className={cn("flex h-full min-h-0 flex-1 flex-col overflow-hidden", className)}>
-      {(onSearch || searchLeading || filters.length > 0) && (
+    <div ref={rootRef} className={cn("flex h-full min-h-0 flex-1 flex-col overflow-hidden", flat && "max-md:overflow-y-auto max-md:overscroll-contain", className)}>
+      {(onSearch || searchLeading || filters.length > 0 || flat || top) && (
         <div className="flex shrink-0 flex-col gap-2 pb-3 pr-3.5">
+          {top}
           {(onSearch || searchLeading) && (
             <div className="flex items-center gap-1.5">
               {searchLeading}
@@ -383,45 +472,108 @@ export function DocsSidebar({
               )}
             </div>
           )}
+          {flat && sections.length > 1 && (
+            <SegmentedControl
+              role="tablist"
+              aria-label="Sections"
+              size="sm"
+              className="w-full"
+              value={shownSection}
+              onValueChange={(id) => {
+                setPickedSection({ id, for: current });
+                navRef.current?.scrollTo({ top: 0 });
+              }}
+              options={sections.map((s) => ({
+                value: s.id,
+                id: `${idFor(s.id)}-tab`,
+                controls: `${idFor(s.id)}-panel`,
+                icon: s.icon,
+                label: s.icon ? <span className="sr-only">{s.label}</span> : s.label,
+              }))}
+            />
+          )}
           {filters.length > 1 && (
-            <div className="flex h-7 items-center gap-0.5 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] p-0.5">
-              <div role="radiogroup" aria-label="Show" className="flex gap-0.5" style={{ flex: chipList.length }}>
-                {chipList.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={filterId === f.id}
-                    onClick={() => pick(f.id)}
-                    className={cn(
-                      "h-6 flex-1 rounded-[7px] px-1.5 text-[11.5px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                      filterId === f.id ? "bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-1">
+              <SegmentedControl
+                aria-label="Show"
+                size="sm"
+                className="min-w-0 flex-1"
+                value={chipList.some((f) => f.id === filterId) ? filterId : ""}
+                onValueChange={pick}
+                options={chipList.map((f) => ({ value: f.id, label: f.label }))}
+              />
               {more.length > 0 && <MoreFilter filters={more} value={filterId} onPick={pick} />}
             </div>
           )}
         </div>
       )}
 
-      <nav ref={navRef} aria-label={label} className="kn-scroll-auto min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 pb-3">
-        <div className="flex flex-col gap-1.5">
+      <nav ref={navRef} aria-label={label} className={cn("kn-scroll-auto min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 pb-3", flat && "max-md:flex-none max-md:overflow-visible")}>
+        {flat ? (
+          <div className="flex flex-col gap-4 pt-0.5">
+            {visible
+              .filter((s) => s.id === shownSection)
+              .map((s) => (
+                <div key={s.id} role="tabpanel" id={`${idFor(s.id)}-panel`} aria-labelledby={`${idFor(s.id)}-tab`} className="flex flex-col gap-4">
+                  {s.pages && s.pages.length > 0 && (
+                    <ul className="flex flex-col gap-px">
+                      {soonLast(s.pages).map((p) => (
+                        <li key={p.id}>
+                          <FlatPage p={p} current={current} mark={mark} LinkAs={LinkAs} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {s.categories?.map((c) => {
+                    const key = `${s.id}/${c.id}`;
+                    const head = (
+                      <>
+                        <span className="truncate">{c.label}</span>
+                        <Pill n={liveCount(categoryPages(c))} />
+                      </>
+                    );
+                    const headClass = "flex h-6 items-center gap-2 px-3 text-[11px] font-medium uppercase tracking-[0.07em] text-muted-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+                    return (
+                      <section key={c.id} aria-label={c.label}>
+                        {c.href ? (
+                          <LinkAs href={c.href} aria-current={current === c.id ? "page" : undefined} className={cn(headClass, "rounded-md hover:text-foreground aria-[current=page]:text-foreground")}>
+                            {head}
+                          </LinkAs>
+                        ) : (
+                          <h3 className={headClass}>{head}</h3>
+                        )}
+                        <ul className="mt-1 flex flex-col gap-px">
+                          {soonLast(c.pages).map((p) => (
+                            <li key={p.id}>
+                              <FlatPage p={p} current={current} mark={mark} LinkAs={LinkAs} />
+                            </li>
+                          ))}
+                          {c.groups?.map((g) => {
+                            const gkey = `${key}/${g.id}`;
+                            return <FlatGroup key={g.id} group={g} gkey={gkey} open={isOpen(gkey)} onToggle={() => toggle(gkey)} current={current} mark={mark} LinkAs={LinkAs} />;
+                          })}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </div>
+              ))}
+            {!visible.some((s) => s.id === shownSection) && <p className="px-3 py-6 text-center text-[12.5px] text-muted-foreground">{emptyText}</p>}
+          </div>
+        ) : (
+        <div className="flex flex-col gap-3">
           {visible.map((s) => {
             const id = idFor(s.id);
             const sOpen = isOpen(s.id);
             const on = current === s.id;
             const head = (
               <>
-                {s.icon && <span className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-3.5">{s.icon}</span>}
+                {s.icon && <span className="grid size-4 place-items-center text-muted-foreground/80 [&>svg]:size-3.5">{s.icon}</span>}
                 <span className="min-w-0 flex-1 truncate">{s.label}</span>
                 {(s.count ?? Boolean(s.categories)) && <Count n={liveCount(pagesOf(s))} />}
               </>
             );
-            const headClass = "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[9px] px-1.5 text-[13px] font-semibold text-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10";
+            const headClass = "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[9px] px-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10";
             return (
               <div key={s.id}>
                 <div className={cn("flex items-center gap-0.5 rounded-lg", on && ON)}>
@@ -445,13 +597,13 @@ export function DocsSidebar({
                       const inner = (
                         <>
                           <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                          <Count n={liveCount(c.pages)} />
+                          <Count n={liveCount(categoryPages(c))} />
                         </>
                       );
-                      const cClass = "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1 text-[12.5px] font-medium text-foreground/90 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10";
+                      const cClass = "flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1 text-[13px] font-medium text-foreground/85 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10";
                       return (
                         <div key={c.id}>
-                          <div className={cn("flex h-7 items-center gap-0.5 rounded-[8px] pointer-coarse:h-10", cOn && ON)}>
+                          <div className={cn("flex h-[30px] items-center gap-0.5 rounded-lg pointer-coarse:h-10", cOn && ON)}>
                             <FoldButton open={cOpen} label={c.label} controls={cid} onToggle={() => toggle(key)} className="ml-0.5" />
                             {c.href ? (
                               <LinkAs href={c.href} aria-current={cOn ? "page" : undefined} className={cClass}>
@@ -462,7 +614,36 @@ export function DocsSidebar({
                             )}
                           </div>
                           <Collapse id={cid} open={cOpen}>
-                            <Pages pages={c.pages} current={current} mark={mark} LinkAs={LinkAs} />
+                            {c.pages.length > 0 && <Pages pages={c.pages} current={current} mark={mark} LinkAs={LinkAs} />}
+                            {c.groups && c.groups.length > 0 && (
+                              <div className="ml-[22px] flex flex-col gap-px py-0.5">
+                                {c.groups.map((g) => {
+                                  const gkey = `${key}/${g.id}`;
+                                  const gid = idFor(gkey);
+                                  const gOpen = isOpen(gkey);
+                                  return (
+                                    <div key={g.id} data-group={g.id}>
+                                      <div className="flex h-7 items-center gap-0.5 pointer-coarse:h-10">
+                                        <FoldButton open={gOpen} label={g.label} controls={gid} onToggle={() => toggle(gkey)} />
+                                        <button
+                                          type="button"
+                                          tabIndex={-1}
+                                          aria-hidden="true"
+                                          onClick={() => toggle(gkey)}
+                                          className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1 text-left text-[12.5px] text-foreground/80 outline-none hover:text-foreground pointer-coarse:h-10"
+                                        >
+                                          <span className="min-w-0 flex-1 truncate">{g.label}</span>
+                                          <Count n={liveCount(g.pages)} />
+                                        </button>
+                                      </div>
+                                      <Collapse id={gid} open={gOpen}>
+                                        <Pages pages={g.pages} current={current} mark={mark} LinkAs={LinkAs} />
+                                      </Collapse>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </Collapse>
                         </div>
                       );
@@ -474,6 +655,7 @@ export function DocsSidebar({
           })}
           {visible.length === 0 && <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground">{emptyText}</p>}
         </div>
+        )}
       </nav>
 
       {footer && <div className="mt-1 mr-3.5 shrink-0">{footer}</div>}

@@ -37,7 +37,7 @@ export interface CTASectionProps {
 }
 
 const TONE = {
-  plain: "bg-card text-foreground border",
+  plain: "bg-card text-foreground border border-border",
   accent: "bg-[color:var(--kn-accent,var(--primary))] text-[color:var(--kn-accent-foreground,var(--primary-foreground))]",
   inverted: "bg-foreground text-background",
 };

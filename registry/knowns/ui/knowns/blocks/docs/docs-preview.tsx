@@ -5,7 +5,7 @@
  * Replay, Fullscreen). The live preview renders inline; picking a phone or tablet width
  * or the other theme loads it in an iframe from `frame`, so media queries and the theme really apply.
  */
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
 import { CodeBlock } from "../../code-block/code-block";
 import { SegmentedControl } from "../../segmented-control";
@@ -104,6 +104,7 @@ function useViewport() {
   // Read after mount, so server and first client render agree.
   useEffect(() => {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read after mount so the server and first client render agree
       setViewport(parseViewport(localStorage.getItem(VIEWPORT_KEY)));
     } catch {
       /* storage unavailable: keep the default */
@@ -256,7 +257,9 @@ function Frame({ src, width, zoom, minHeight, measured, fill }: { src: string; w
   // In full screen the framed page is told its window height, so a canvas-like demo in it can fill it (--kn-frame-h there).
   const filled = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / (width ? fitScale(width, avail - 32, zoom) : zoom)) : null;
   const tell = useCallback(() => ref.current?.contentWindow?.postMessage({ type: "kn-frame-fill", height: filled }, location.origin), [filled]);
-  tellRef.current = tell;
+  useLayoutEffect(() => {
+    tellRef.current = tell;
+  });
   useEffect(tell, [tell]);
   const w = width ?? (avail ? avail / zoom : 0);
   const scale = width ? fitScale(width, avail - 32, zoom) : zoom;
@@ -271,7 +274,7 @@ function Frame({ src, width, zoom, minHeight, measured, fill }: { src: string; w
           loading="lazy"
           onLoad={tell}
           style={{ width: w, height: h, transform: `scale(${scale})` }}
-          className={cn("absolute top-0 left-0 origin-top-left border-0 bg-background", width && "rounded-xl")}
+          className={cn("absolute top-0 left-0 origin-top-left border-0 border-border bg-background", width && "rounded-xl")}
         />
       </div>
     </div>
@@ -352,22 +355,27 @@ export function DocsPreview({
     return () => ro.disconnect();
   }, [framed, minHeight]);
 
-  const close = useCallback(() => {
+  // Leaves full screen and hands focus back to the button that opened it.
+  function close() {
     setFull(false);
     opener.current?.focus();
-  }, []);
+  }
   useEffect(() => {
     if (!full) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setFull(false);
+      opener.current?.focus();
+    };
     document.addEventListener("keydown", onKey);
     card.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
     };
-  }, [full, close]);
+  }, [full]);
 
   const H = `h${titleLevel}` as "h2" | "h3" | "h4";
   const text = code?.trim();
@@ -382,14 +390,16 @@ export function DocsPreview({
   const codeOn = tab === "code" && codeSeen;
   const copyOn = tab === "code" && Boolean(text);
   // Full-height (fullscreen) previews fill the viewport, so only the inline box follows the panel's height.
-  const fit = useActiveHeight(codeOn ? "code" : "preview", tabs && !full);
+  const { preview: fitPreview, code: fitCode, rows: fitRows, animate: fitAnimate } = useActiveHeight(codeOn ? "code" : "preview", tabs && !full);
 
   // The demo controls row under the preview takes room in full screen: measured, so --kn-demo-h leaves it out.
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelH, setPanelH] = useState(0);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- outside full screen the controls row takes no room, so the measure resets
+    if (!full || typeof ResizeObserver === "undefined") return setPanelH(0);
     const el = panelRef.current;
-    if (!full || !el || typeof ResizeObserver === "undefined") return setPanelH(0);
+    if (!el) return setPanelH(0);
     const ro = new ResizeObserver(() => setPanelH(el.offsetHeight));
     ro.observe(el);
     return () => ro.disconnect();
@@ -517,11 +527,11 @@ export function DocsPreview({
         {/* The preview stays mounted on the Code tab (live demos keep their state); the code mounts on first use. */}
         <div
           data-kn-m=""
-          className={cn("grid", full && "min-h-0 flex-1", fit.rows && "overflow-hidden", fit.rows && fit.animate && ROWS)}
-          style={fit.rows ? { gridTemplateRows: fit.rows } : undefined}
+          className={cn("grid", full && "min-h-0 flex-1", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
+          style={fitRows ? { gridTemplateRows: fitRows } : undefined}
         >
           <div
-            ref={fit.preview}
+            ref={fitPreview}
             data-docs-preview-body=""
             data-toc="false"
             data-kn-m=""
@@ -540,7 +550,7 @@ export function DocsPreview({
           </div>
           {tabs && (tab === "code" || codeSeen) && (
             <div
-              ref={fit.code}
+              ref={fitCode}
               id={`${id}-code-panel`}
               role="tabpanel"
               aria-labelledby={`${id}-code`}

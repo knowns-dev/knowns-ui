@@ -16,6 +16,8 @@ export interface FloatingOptions {
   margin?: number;
   /** Give the panel the trigger's width. */
   matchWidth?: boolean;
+  /** Where the trigger is, when it is not the element `triggerRef` is attached to (a parent row, a point). Read before each placement. */
+  anchor?: () => HTMLElement | null;
 }
 
 export interface Rect {
@@ -162,39 +164,43 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
   offset = 8,
   margin = 8,
   matchWidth = false,
+  anchor,
 }: FloatingOptions) {
   const triggerRef = useRef<T | null>(null) as RefObject<T | null>;
   const floatingRef = useRef<F | null>(null) as RefObject<F | null>;
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const [pos, setPos] = useState<Placed | null>(null);
   const [closing, setClosing] = useState(false);
-  const wasOpen = useRef(false);
+  const [wasOpen, setWasOpen] = useState(open);
 
-  // Closing keeps the panel mounted and in place for the exit, then lets go. Reduced motion: no exit.
+  // An outside anchor is read after each commit, before anything below places the panel.
   useLayoutEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      setClosing(false);
-      setPortalHost(portalHostFor(triggerRef.current));
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (still) {
-      setPos(null);
-      return;
-    }
-    setClosing(true);
+    // A missing anchor keeps the last one, so a closing panel stays where it was.
+    const a = anchor?.();
+    if (a) triggerRef.current = a as T;
+  });
+
+  // Closing keeps the panel mounted and in place for the exit, then lets go. Reduced motion: no exit. Adjusted
+  // during render, so the panel is already exiting on the render that closes it and never unmounts in between.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setClosing(false);
+    else if (reducedMotion()) setPos(null);
+    else setClosing(true);
+  }
+  useLayoutEffect(() => {
+    if (open) setPortalHost(portalHostFor(triggerRef.current));
+  }, [open]);
+  useEffect(() => {
+    if (!closing) return;
     const t = setTimeout(() => {
       setClosing(false);
       setPos(null);
     }, FLOAT_EXIT_MS);
     return () => clearTimeout(t);
-  }, [open]);
+  }, [closing]);
 
-  // Closed since the last commit that was open: already exiting on this very render, so the panel never unmounts between.
-  const exiting = closing || (!open && wasOpen.current);
+  const exiting = closing && !open;
 
   const update = useCallback(() => {
     const t = triggerRef.current;
@@ -266,6 +272,8 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
   };
 }
 
+const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 /**
  * Keeps a panel mounted for its exit. `mounted` is true while open and for `FLOAT_EXIT_MS` after; `closing`
  * is true during that exit (set `data-state="closed"`). Reduced motion unmounts at once.
@@ -273,23 +281,22 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
 export function useExit(open: boolean, ms = FLOAT_EXIT_MS) {
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
-  useLayoutEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setMounted(true);
       setClosing(false);
-      return;
-    }
-    const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (still) {
-      setMounted(false);
-      return;
-    }
-    setClosing(true);
+    } else if (reducedMotion()) setMounted(false);
+    else setClosing(true);
+  }
+  useEffect(() => {
+    if (!closing) return;
     const t = setTimeout(() => {
       setMounted(false);
       setClosing(false);
     }, ms);
     return () => clearTimeout(t);
-  }, [open, ms]);
+  }, [closing, ms]);
   return { mounted: mounted || open, closing: closing && !open };
 }

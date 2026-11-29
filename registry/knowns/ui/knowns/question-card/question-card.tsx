@@ -158,7 +158,7 @@ export function QuestionCard({ question: q, value, defaultValue, onValueChange, 
           />
         </div>
       ) : (
-        <fieldset className="mt-4 grid gap-2 border-0 p-0" disabled={disabled}>
+        <fieldset className="mt-4 grid gap-2 border-0 border-border p-0" disabled={disabled}>
           <legend className="sr-only">
             {q.prompt} ({KIND_LABEL[q.kind]})
           </legend>

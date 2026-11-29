@@ -2,8 +2,9 @@
 /** @registry name="segmented-control" type="ui" title="Segmented control" description="Mutually exclusive options with a sliding thumb." */
 
 import { cva } from "class-variance-authority";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { useIndicator } from "@/registry/knowns/lib/knowns/motion";
 
 export interface SegmentedOption {
   value: string;
@@ -18,7 +19,11 @@ export interface SegmentedOption {
 export type SegmentedTone = "neutral" | "accent";
 
 /** The sliding thumb as a cva map. `accent` fills it with `--kn-accent` (default `--primary`) and the chosen label with `--kn-accent-foreground`. */
-export const segmentedThumbVariants = cva("absolute inset-y-0.5 left-0.5 rounded-[8px] transition-[translate] duration-(--kn-dur-fast) ease-(--kn-ease-inout) motion-reduce:transition-none", {
+/**
+ * The thumb rides the glide spring to the chosen option (lib useIndicator): it retargets mid-flight when you pick again,
+ * and stretches up to 15% along its travel while it moves fast. Before the first measure it sits by CSS.
+ */
+export const segmentedThumbVariants = cva("absolute inset-y-0.5 left-0.5 rounded-[8px] will-change-transform", {
   variants: {
     tone: {
       neutral: "bg-card shadow-[0_0_0_1px_var(--border),0_1px_3px_rgb(0_0_0/0.08)] dark:bg-[color-mix(in_srgb,var(--foreground)_12%,var(--card))]",
@@ -63,7 +68,43 @@ export function SegmentedControl({
   const name = useId();
   const ref = useRef<HTMLDivElement>(null);
   const tabs = role === "tablist";
-  const index = Math.max(0, options.findIndex((o) => o.value === current));
+  const found = options.findIndex((o) => o.value === current);
+  // A value that matches no option (a custom range, say): no thumb, and the first option takes the tab stop.
+  const index = Math.max(0, found);
+  // The thumb: placed by CSS on the server and the first paint, then measured and moved by the spring.
+  const { ref: thumbRef, place } = useIndicator<HTMLSpanElement>();
+  const placed = useRef(false);
+  const selected = options[index]?.value;
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root || selected === undefined) return;
+    const measure = (instant: boolean) => {
+      const b = root.querySelector<HTMLElement>(`[data-value="${CSS.escape(selected)}"]`);
+      if (b) place({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }, instant);
+    };
+    measure(!placed.current);
+    // After the first measure the spring owns the box: drop the CSS placement. Written to the element, not through
+    // state, so the switch lands in this same frame; React renders the same placement strings every time and never
+    // writes them back.
+    const thumb = thumbRef.current;
+    if (!placed.current && thumb) Object.assign(thumb.style, { top: "0px", left: "0px", bottom: "auto", translate: "none" });
+    placed.current = true;
+    if (typeof ResizeObserver === "undefined") return;
+    // Only a real resize puts it in place at once; the observer's first call (same size) must not cut a glide short.
+    let size = `${root.offsetWidth}x${root.offsetHeight}`;
+    const ro = new ResizeObserver(() => {
+      const now = `${root.offsetWidth}x${root.offsetHeight}`;
+      if (now === size) return;
+      size = now;
+      measure(true);
+    });
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [selected, options, place, thumbRef]);
+  // The server and first-paint placement. Only the variables change between renders, so React never rewrites the
+  // width or translate the spring has taken over.
+  const thumbStyle = { "--seg-i": index, "--seg-n": options.length, width: "calc((100% - 4px) / var(--seg-n))", translate: "calc(var(--seg-i) * 100%) 0" } as CSSProperties;
+
   const set = (v: string) => {
     if (disabled) return;
     if (value === undefined) setOwn(v);
@@ -97,10 +138,12 @@ export function SegmentedControl({
     >
       <span
         aria-hidden="true"
-        style={{ width: `calc((100% - 4px) / ${options.length})`, translate: `calc(${index} * 100%) 0` }}
+        ref={thumbRef}
+        data-thumb=""
+        style={{ ...thumbStyle, opacity: found < 0 ? 0 : undefined }}
         className={segmentedThumbVariants({ tone })}
       />
-      {options.map((o) => {
+      {options.map((o, i) => {
         const on = o.value === current;
         return (
           <button
@@ -114,7 +157,7 @@ export function SegmentedControl({
             data-value={o.value}
             name={tabs ? undefined : name}
             disabled={disabled}
-            tabIndex={on ? 0 : -1}
+            tabIndex={on || (found < 0 && i === 0) ? 0 : -1}
             onClick={() => set(o.value)}
             className={cn(
               "relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] font-medium whitespace-nowrap transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [&_svg]:size-3.5",

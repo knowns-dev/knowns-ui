@@ -202,7 +202,7 @@ export function DocsToc({ items, title = "On this page", links, children, offset
       {showList && !noPill && (
         <div ref={pill} data-toc-pill="" className={cn("fixed bottom-5 z-40", pillSide === "left" ? "left-5" : "right-5", from === "2xl" ? "2xl:hidden" : "xl:hidden")}>
           {open && (
-            <nav aria-label={typeof title === "string" ? title : "On this page"} className={cn("absolute bottom-full mb-2", pillSide === "left" ? "left-0" : "right-0", " max-h-[60dvh] w-64 overflow-y-auto rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg")}>
+            <nav aria-label={typeof title === "string" ? title : "On this page"} className={cn("absolute bottom-full mb-2", pillSide === "left" ? "left-0" : "right-0", " max-h-[60dvh] w-64 overflow-y-auto rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg")}>
               <p className="mb-2 text-[12px] font-medium text-foreground">{title}</p>
               <List nodes={tree} active={active} onPick={(id) => pick(id, () => setOpen(false))} />
             </nav>
@@ -212,7 +212,7 @@ export function DocsToc({ items, title = "On this page", links, children, offset
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="flex max-w-[60vw] items-center gap-2 rounded-full border bg-background/90 px-3.5 py-2 text-[13px] shadow-md backdrop-blur outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex max-w-[60vw] items-center gap-2 rounded-full border border-border bg-background/90 px-3.5 py-2 text-[13px] shadow-md backdrop-blur outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className="size-3.5 shrink-0">
               <path d="M3 4h10M3 8h7M3 12h5" />
@@ -228,7 +228,7 @@ export function DocsToc({ items, title = "On this page", links, children, offset
 /** A small card for the rail: a title, a line, and an action. */
 export function DocsAsideCard({ eyebrow, title, children, action, className }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-xl border bg-card p-4", className)}>
+    <section className={cn("rounded-xl border border-border bg-card p-4", className)}>
       {eyebrow && <p className="mb-1.5 text-[11.5px] font-medium tracking-wide text-muted-foreground uppercase">{eyebrow}</p>}
       <h2 data-toc="false" className="text-[14px] font-semibold tracking-tight">
         {title}

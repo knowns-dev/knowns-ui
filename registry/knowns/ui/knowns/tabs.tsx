@@ -9,12 +9,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
+import { useIndicator } from "@/registry/knowns/lib/knowns/motion";
 
 export type TabsVariant = "underline" | "pill" | "button";
 export type TabsSize = "sm" | "md";
@@ -258,7 +258,6 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
     ro.observe(l);
     tabs().forEach((b) => ro.observe(b));
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, children]);
 
   /* Keep the selected tab in view when it changes (scroll the list only, never the page). */
@@ -269,7 +268,6 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
     const pad = 24;
     if (sel.offsetLeft - pad < l.scrollLeft) l.scrollLeft = Math.max(0, sel.offsetLeft - pad);
     else if (sel.offsetLeft + sel.offsetWidth + pad > l.scrollLeft + l.clientWidth) l.scrollLeft = sel.offsetLeft + sel.offsetWidth + pad - l.clientWidth;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t.value, vertical]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -293,7 +291,12 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
   };
 
   const mask = vertical ? undefined : fadeMask(edges);
-  const indStyle: CSSProperties | undefined = ind ? { transform: `translate(${ind.x}px, ${ind.y}px)`, width: ind.w, height: ind.h } : undefined;
+  // The indicator rides the glide spring (lib useIndicator): it retargets mid-flight on a quick second pick and
+  // stretches up to 15% along its travel while it moves fast. The first measure puts it in place at once.
+  const { ref: indicatorRef, place } = useIndicator<HTMLSpanElement>();
+  useLayoutEffect(() => {
+    if (ind) place(ind, ind.instant);
+  }, [ind, place]);
 
   const Outer = t.links ? "nav" : "div";
   return (
@@ -327,12 +330,13 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
       >
         <span
           aria-hidden="true"
-          style={indStyle}
+          ref={indicatorRef}
+          data-indicator=""
           className={cn(
             "pointer-events-none absolute top-0 left-0 will-change-transform",
             INDICATOR[variant],
             ind ? "opacity-100" : "opacity-0",
-            !ind?.instant && "transition-[transform,opacity] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none",
+            !ind?.instant && "transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none",
           )}
         />
         {children}

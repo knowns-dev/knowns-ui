@@ -119,7 +119,7 @@ export function AreaTrendCard({
   const text = `${picked ? `${picked.s.label}: ` : ""}${asText(headline)}${unit ? ` ${unit}` : ""}`;
 
   return (
-    <section aria-labelledby={`${uid}-title`} className={cn("w-full rounded-2xl border bg-card p-5 text-card-foreground shadow-xs", className)}>
+    <section aria-labelledby={`${uid}-title`} className={cn("w-full rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xs", className)}>
       <div className="flex items-center gap-2.5">
         {icon && (
           <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-[9px] bg-muted text-foreground/80 [&_svg]:size-4">

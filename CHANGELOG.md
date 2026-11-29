@@ -2,6 +2,396 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.9.7 (2026-11-29) - Backgrounds that move with you
+
+Five new Free backgrounds: Contours, Dot Ripple, Halftone Drift, an ASCII Field that gathers toward the pointer, and a Dither Wave that Site Header and Site Footer can now wear as a variant.
+
+### Added
+
+- **ASCII Field** `ascii-field`
+  A field of monospace characters that gather toward the pointer, turn to denser glyphs and brighten, then drift back. Without a pointer (touch, keyboard) an idle focus wanders the field. Your own glyph ramp, the theme's mono font, a baked glyph atlas so a frame stays cheap. Free.
+- **Contours** `contours`
+  Topographic height lines over a slow terrain that rises and sinks in place, every fifth line a little stronger like an index contour. Set the spacing, line weight and hill size; it follows the theme's foreground colour. Canvas, 30 frames a second at most, still under reduced motion. Free.
+- **Dither Wave** `dither-wave`
+  A new free background: a band of ordered-dither cells whose edge is a slow, drifting wave, fading from solid colour to sparse dots. It rises from the bottom or hangs from the top, and a pointer passing over it leaves a small ripple. It draws only on screen and holds one still frame under reduced motion.
+- **Dot Ripple** `dot-ripple`
+  A dot grid stirred by two slow ripples that cross and interfere, each dot larger and brighter on a crest. A mouse or pen adds a third ripple that fades in and out. Sibling of Dot Spotlight. Canvas, still under reduced motion. Free.
+- **Halftone Drift** `halftone-drift`
+  A rotated halftone screen whose dots grow and shrink with a slow drift of light and shade, like a printed photo of passing clouds. Set the pitch, angle and contrast. Pairs with Dither Field. Free.
+
+### Changed
+
+- **Site Footer wave variant** `site-footer`
+  `variant="wave"` adds a closing headline with up to two actions (`closing`), turns the column headings into mono captions and lets a Dither Wave band rise under the legal row.
+- **Site Header wave variant** `site-header`
+  `variant="wave"` hangs a Dither Wave band under the bar that fades out once the page scrolls, when the background and hairline come in. New `badge` prop for a small chip after the brand, and `underline="slide"`: one bar that slides between the top links on hover and focus. The CTA link now presses to 0.97.
+
+## 0.9.6 (2026-11-29) - Agents you can watch, comments that talk back
+
+Agent Office puts your agents on an isometric floor, and comments gain agents, anchors, suggestions and summaries on a new Rich Editor. Also new: Agent CLI with eight terminal looks, Agent Build, Voice Dots and Voice Bar, two Pro dashboards, and a Next 16 lint pass across every item.
+
+### Added
+
+- **Agent CLI** `agent-cli`
+  Agent CLI replays a coding agent's terminal session from a script of run events. The prompt types into the input, thinking shows its time, tool calls stream their output and fold it, edits reveal as inline diffs, a todo checklist ticks off, and a permission prompt waits for 1, 2 or 3 from the keyboard: allow once, allow that tool for the session, or deny. A status line, an input with a slash-command menu and play, pause, seek and speed controls sit under it. Every frame comes from the replay time alone, so a capture is the same twice, and the session can mirror into an AgentRun for the views beside it. It is made for people who build plugins and tools for coding CLIs: pass a plain list of entries for a still screen with no replay controls, give tools any name and your own result view, add slash commands with descriptions and your own status segments. Eight looks, neutral, claude-like, codex-like, grok-like, opencode-like, antigravity-like, hermes-like and pi-like, in light and dark, each with its own layout, glyphs, words and colours and a header exported under its own name (PiHeader, AntigravityHeader and the rest), and the parts (CliFrame, CliPrompt, CliToolCall, CliPermission, CliDiff, CliTodos, CliStatus) to build a screen of your own in any of them. Each CLI is also its own install (agent-cli-claude, agent-cli-codex and the rest, on a shared agent-cli-core) with its parts under their own names, such as ClaudeToolCall, CodexExec, GrokThought and PiSlashMenu, and its session as a block (ClaudeSession and the rest). Parts a CLI draws its own way are components of their own, such as the slash menus, the codex-like shell colours and the grok-like top bar; the rest are the shared grammar with the look fixed. Every part and session has its own docs page, under Components, Agent CLI, one fold per CLI. Free.
+- **Agent Cursors calm motion with steered pointers** `agent-cursors`
+  A new `motion="calm"` mode, used by the docs demo: each pointer is a steered body that brakes into its target with no overshoot and keeps a little apart from the others. Agents that arrive together fly in as a loose flock and fan out. A pointer parks where its edit starts and stays put while it types, shown as an I-beam (a crosshair while resizing), and its tag sits off the block being edited, never over the words. An agent left with no target (done or idle) leaves off the nearest edge, one at a time. `avoidPointer` makes the pointers steer around your own pointer. Presence takes an optional `detail`, a short mono line naming what the agent touches. `CursorPointer` takes a `kind` (arrow, ibeam, crosshair), and the steering lives in `cursor-physics`, stepped on a clock you pass in so a video timeline can drive it. The default stays `"lively"`. Free.
+- **Agent Plan steps that wait for you** `agent-plan`
+  A step with `gate` reads Approval until it is reached. While it is waiting it says Needs you and opens Approve and Decline under the row, through `onStepApprove` and `onStepDecline`. A declined step is struck through. A step can show a tool icon before its title. A step's sub-steps open and close from its row, only the running one is open on its own, and a list over 6 folds to 5 around the current one with "+N earlier" and "+N more". Titles stay on one line, and `labels` changes every word. Approval Prompt takes `labels` too. Free.
+- **Caps group labels in the sidebar** `sidebar`, `app-shell`
+  Sidebar group gains `labelStyle="caps"`: a small uppercase label with wide tracking, for a sidebar of grouped sections such as Accounts and Goals. App Shell groups take the same `labelStyle`.
+- **Comment** `comment`
+  Comments for any page: a comment with mentions, links and an edited mark, a hover bar to react, reply or do more, and a thread that folds older replies into one row naming who wrote them, puts a "N new" divider before what you have not read, and resolves to one line with Reopen. The composer mentions people and agents with @ (arrows and Enter to pick), sends on Cmd+Enter and edits in place. Empty and loading states included. Free.
+- **Countdown** `countdown`
+  A countdown to a moment, in days, hours, minutes and seconds. Only the digit that changes moves: the old one leaves downward and the new one comes in from above, or it flips like a split-flap board. A carry runs from the right, nothing plays on first render, reduced motion swaps the digits at once, and a screen reader reads the time left to the minute without being interrupted. Free.
+- **Marked Heading** `marked-heading`
+  A display heading with the marks an editor would make on it: a selection box with four handles and a pale accent fill, a hand-drawn marker stroke, accent ink, a scribbled underline and a circle, written inline as `[words]{select}` or as `Mark` nodes in your own heading. `HandNote` adds a short handwritten-style note with a curved arrow at any corner. The marks draw once when the heading scrolls into view, under reduced motion they show their final state, and the heading reads as its plain words to screen readers. Free.
+- **Save State** `save-state`
+  Autosave status for the header of an editor. It shows whether the edits are saving, saved and how long ago, failed with a Retry, waiting offline with how many edits are queued, or changed by someone else with Review, Keep mine and Keep theirs. It is controlled and reads each change once in a polite live region; routine saves stay still, a save that recovers draws its check and a failure shakes once. Free.
+- **Secret Field** `secret-field`
+  Secret Field shows an API key or token the person already has without putting it on the screen: masked to its prefix and last 4 characters, revealed by press and hold or a toggle, copied without revealing, and masked again on its own after 10 seconds, a copy, a blur or a hidden tab. onReveal reports each reveal for an audit log, and an actions slot takes a Rotate button.
+
+### Changed
+
+- **Activity Feed rows can have their own badge icon** `activity-feed`
+  An activity item takes an optional `icon` that replaces its type's badge icon for that row, so one "Status changes" type can show the status each row moved to. The type tabs and counts still go by `type`, and rows without an icon look exactly as before. Free.
+- **Agent Cursors removed agents fly out in calm mode** `agent-cursors`
+  In `motion="calm"`, an agent removed from `actors` (or `run`) keeps its pointer, in its own colour, until it has flown off the nearest edge like an agent that finished, instead of vanishing. Lively mode is unchanged. Free.
+- **Agent Cursors tags show each agent's mark** `agent-cursors`
+  Each cursor's name tag now shows the agent's mark before its name: its `icon`, or the logo picked from its `model`, so you can tell agents apart at a glance. `CursorTag` takes an optional `icon` for your own cursors. Free.
+- **Agent Graph who-touched-what mode and node subtitles** `agent-graph`
+  `mode="bipartite"` draws people and agents linked only to the issues, docs and decisions they touched (`objects`), never to each other, with their own colours and glyphs kept. The tree layout puts them in two bands, horizontal in two columns, radial with the objects on an inner ring, and no link runs through an actor. `renderSubtitle(actor, spans)` and `Actor.subtitle` set the line under a node's name, such as "3 events". Graphs that use neither look exactly as before. Pro.
+- **API keys settings** `settings-api-keys`
+  Key rows now use the Secret Field mask: the prefix, a fixed run of dots and the last 4, read the same way by screen readers. A new optional revealKey gives each row hold to reveal and Copy for providers that can show a key again, and onKeyRevealed hears every reveal and copy for an audit log. Without it, a key is still shown only once.
+- **API keys settings** `settings-api-keys`
+  The one-time view of a new or rotated key now uses Secret Field: the key stays masked until revealed, Copy works without showing it, and the mask comes back on its own.
+- **Callouts, notes and quotes without side stripes** `content-core`, `blog-post`, `changelog-feed`, `agent-cursors`, `context-memory`
+  Content callouts (Note, Tip, Warning) and changelog notes drop the coloured stripe down their left edge: the whole box carries a soft tone tint, with a tone icon by the title (circle-i, bulb, triangle) so the tone holds up without colour. Article quotes drop their left rule for muted ink and a hanging opening quote mark, exported as `HangingQuote` from content-core. Agent Cursors comment cards lose their agent-colour edge, since the avatar already carries the colour, and Context memory marks the next run with a dot. Free.
+- **Category Budget moves with the money** `category-budget`
+  When a new expense lands, the spent amounts roll to their new value, each bar fills to its new share, and a category that goes over budget turns red as it fills instead of switching at once. Nothing moves on first render, and reduced motion shows the new values at once. Free.
+- **Chat Composer edge layer, toolbar fill, actions and auto send** `chat-composer`
+  Four new props: `edge` puts a layer along the card's bottom edge behind the toolbar without adding height (the toolbar buttons get a solid fill so it never shows through), `fill` puts something in the free space of the toolbar between the left and right buttons, `actions` adds toolbar buttons before send, and `send="auto"` shows the send button only once there is something to send and dictation is off. `dictation` also takes `status`, which replaces the placeholder, and `keep`, which leaves the transcript shown when not listening. Nothing changes for composers that do not use them. Free.
+- **Comment** `comment`
+  Comment takes your own bodies and your own rules. renderBody draws a body your way (Markdown, chips, images, code) while the comment keeps its accessible name from the text, or from commentLabel. canEdit and canDelete decide who sees Edit and Delete, so an admin can delete any comment. onEdit and onDelete may return a promise: Save stays busy and a deleted comment shows pending until it resolves, and a rejection shows the error and keeps the draft or the comment. confirmDelete asks inline first, or onConfirmDelete runs your own step. A thread with no comments now says so in one line and keeps the reply box, renderComposer swaps in your own reply box, and an edit keeps a mention's id and stored label when the person was renamed. Apart from the empty thread, nothing changes when none of these are set. Free.
+- **Docs Sidebar folds inside a category** `sidebar-docs`
+  A category can now hold folds of pages under its own pages: `groups` on a DocsCategory, each with a label, a count and its pages, such as one fold per product in a long category. Folds start closed; the one with the current page opens on its own, and each has a chevron button with aria-expanded, the same as a category. Filters and counts include the pages in folds, and the drawer on small screens shows the same tree. Free.
+- **Docs sidebar has a flat layout** `sidebar-docs`
+  `layout="flat"` shows one section at a time behind a row of section tabs. Each category becomes a small caps heading with its count, its pages a flat list, and a group a row whose pages hang off it on a tree line. A new `top` slot sits above everything, e.g. your site's links in a phone menu. The filter chips now use Segmented control. The default folds layout is unchanged. Free.
+- **Heading Mark draws bare marks** `heading-mark`
+  Marks now draw bare by default: a logo or an emoji keeps its own shape, with no tile or ring behind it. In a stack or a hand, overlapping marks get a thin halo in the page colour that follows each mark's outline instead of a square ring. The new `tile` prop ("soft", "glass" or "outline") puts a plate back for monochrome glyphs, and only then are images clipped to a rounded square. Free.
+- **License key settings** `settings-license-key`
+  Every key now sits in a Secret Field: the eye reveals it for 10 seconds, Copy works without showing it, and the mask comes back on copy, when focus leaves or the tab is hidden. Copy and Regenerate are icons in the field row, so the block is shorter; Regenerate shows on active keys only and still asks first. A key fetched through onReveal is loaded per reveal and forgotten when masked. Revoked and expired keys show the mask only, with no reveal or copy. New onKeyRevealed reports each reveal or copy for an audit log.
+- **Secret Field** `secret-field`
+  MaskedSecret draws the mask on its own, for lists that show a key but never reveal it. Secret Field can now fetch its secret on demand: pass parts and load instead of value, and the key is loaded on reveal or copy and forgotten when it is masked again. Given with value, parts sets what the mask shows, and a controlled hide forgets a loaded secret.
+- **Uptime Bar fades a day to its new colour** `uptime-bar`
+  When a day changes status, or the window moves on by a day, its bar fades to the new colour in 120ms instead of snapping. Nothing plays on the first render, and under reduced motion the colour changes at once. Free.
+
+### Fixed
+
+- **Clean under Next 16 lint** `menu`, `tooltip`, `skeleton`, `avatar`, `alert`, `comment`, `segmented-control`, `tabs`, `hover-card`
+  The shared motion helpers, the floating layer, Menu, Tooltip, SkeletonGate, Comment, SegmentedControl and Tabs pass the stock `eslint-config-next` of Next 16 (core-web-vitals and typescript, with the React Compiler rules): values a render needs are state adjusted during render instead of refs, and the latest callbacks are written after commit. Nothing moves or behaves differently. A border without a colour now says `border-border`, so it keeps the theme hairline in an app without the shadcn base layer. HoverCard takes `inline` for a term inside running text, so a trigger of several words wraps with the line. Free.
+- **Every Free item clean under Next 16 lint** `agent-cursors`, `agent-fleet`, `agent-graph`, `agent-handoff`, `agent-lanes`, `agent-loader`, `agent-monitor`, `agent-plan`, `ai-answer`, `animated-number`, `approval-prompt`, `app-shell`, `activity-feed`, `notification-center`, `cube-field`, `dither-field`, `dot-spotlight`, `flickering-grid`, `gradient-floor`, `grid-pattern`, `catalog-grid`, `conversation-list`, `cookie-consent`, `blog-post`, `deal-pipeline`, `docs-install`, `docs-preview`, `class-roster`, `error-pages`, `contact-section`, `hero`, `onboarding-checklist`, `booking-card`, `settings-api-keys`, `settings-billing`, `settings-license-key`, `settings-notifications`, `settings-profile`, `settings-security`, `setup-wizard`, `sidebar-docs`, `sidebar`, `announcement-bar`, `announcement-pill`, `site-header`, `template-waitlist-landing`, `call-overlay`, `carousel`, `chart`, `chat-composer`, `citation-fly`, `combobox`, `command-menu`, `context-menu`, `context-window`, `data-table`, `date-picker`, `date-range-picker`, `filter-chips`, `heading-mark`, `heatmap`, `context-memory`, `model-orbit`, `input`, `json-inspector`, `live-activity`, `magnet-chips`, `now-playing`, `otp-input`, `parallax-card`, `password-strength`, `popover`, `resizable`, `sheet`, `shine-border`, `slider`, `sortable`, `decode-text`, `number-ticker`, `token-stream`, `theme-toggle`, `thinking-state`, `time-slots`, `tool-call-card`, `trace-waterfall`, `uptime-bar`, `user-menu`
+  Every Free item now passes the stock `eslint-config-next` of Next 16 (core-web-vitals and typescript, with the React Compiler rules) in a fresh app. Render stays pure: values a render shows are state, latest callbacks are written after commit, and clocks read the time in effects. Where a pattern is correct and the rule misreads it (a read after mount, a DOM measure, a plain `img`), the line carries a targeted disable with its reason. Motion and behaviour stay the same. Free.
+- **Footer Minimal keeps its text inside a toned section** `footer-minimal`
+  Placed inside a section that sets its own text colour (a dark band on a light page), the footer painted its own background but inherited the section's text colour, so in light mode only the logo showed. It now sets its text colour along with its background, and reads the same anywhere. Free.
+- **Hold Button label stays readable while held** `hold-button`
+  In the light tone the plain label painted over the fill while the button was held, so two labels showed on top of each other. The fill and its inverted label now sit above the plain one, and the label reads cleanly at every point of the hold, in light and dark. Free.
+- **Lint clean on every Next 16 release** `agent-cursors`, `agent-fleet`, `agent-graph`, `agent-handoff`, `agent-lanes`, `agent-monitor`, `animated-number`, `approval-prompt`, `notification-center`, `cookie-consent`, `docs-preview`, `bento-section`, `feature-trio`, `setup-wizard`, `sidebar`, `announcement-bar`, `announcement-pill`, `carousel`, `chart`, `citation-fly`, `combobox`, `command-menu`, `data-table`, `context-memory`, `json-inspector`, `menu`, `now-playing`, `otp-input`, `popover`, `resizable`, `segmented-control`, `decode-text`, `thinking-state`, `timeline-scrubber`, `tooltip`, `trace-waterfall`, `user-menu`
+  Free items now pass `eslint-config-next` on every Next 16 lint stack an app can have, from 16.0.0 with the first React Compiler plugin (7.0.0) to the latest, not only the newest one. The rules report different lines from one plugin release to the next, so a disable one version needed was an error on another. Those lines now use forms every version accepts: values read after mount come from `useSyncExternalStore`, a prop change adjusts state during render, and the SegmentedControl thumb, the Menu highlight and the TooltipGroup glide write their box straight to the element instead of through state. Motion and behaviour stay the same. Free.
+- **Pagination no longer jumps on a phone** `pagination`
+  On a phone the row first rendered the Previous and Next labels and the sibling pages, then dropped them once the page loaded, so it jumped. CSS now picks the phone row from the first paint, with the same page numbers as before. Page numbers and Previous and Next no longer shrink when pressed. Free.
+- **Side tooltips no longer stretch to the screen edge** `tooltip`
+  A tooltip placed left or right took all the room up to the edge of the screen, so a long hint ran as one line far past its trigger. It now keeps its 16rem width and wraps, and still flips and stays on screen when space runs out. Free.
+- **Sidebar nested rows line up with their parent** `sidebar`
+  A nested page in the sidebar tree kept an empty icon slot, so its name sat about 26px to the right of its parent's name. Nested rows now drop that slot and line up with the parent's label. Top-level rows without an icon keep it, so they still line up with the rows that have one. Free.
+- **Small rings keep the overall figure inside the hole** `chart`, `goal-rings`
+  Rings drawn at about 160px or less had a hole too small for the overall figure and its caption, so the text touched the inner ring. A small hole now shows the figure one size down and keeps the caption for screen readers only. Free.
+- **Thinking state keeps long tool names inside a narrow card** `thinking-state`
+  In the step list a title wraps onto a second line, and a name or detail with no spaces (a tool id, a path, a query) breaks inside the card. In the folded header a long tool name ends in an ellipsis. Before, a long name ran under the status mark, the detail was cut off at the card edge and the header cut the name mid-letter. A title longer than two lines is cut with an ellipsis. Free.
+
+### Pro
+
+- Activity Graph (Pro): https://ui.knowns.dev/changelog#0.9.6-activity-graph
+- Agent Build (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-build
+- Agent Comment Thread (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-comment-thread
+- Agent Office (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-office
+- Anchored Comments (Pro): https://ui.knowns.dev/changelog#0.9.6-anchored-comments
+- Canvas Comments (Pro): https://ui.knowns.dev/changelog#0.9.6-canvas-comments
+- Feedback Morph (Pro): https://ui.knowns.dev/changelog#0.9.6-feedback-morph
+- Finance Overview template (Pro): https://ui.knowns.dev/changelog#0.9.6-template-finance-overview
+- Growth Activation template (Pro): https://ui.knowns.dev/changelog#0.9.6-template-growth-activation
+- Prose Diff reports the suggestion you are on (Pro): https://ui.knowns.dev/changelog#0.9.6-prose-diff-active
+- Resolve with Summary (Pro): https://ui.knowns.dev/changelog#0.9.6-resolve-summary
+- Rich Editor (Pro): https://ui.knowns.dev/changelog#0.9.6-rich-editor
+- Suggestion Comment (Pro): https://ui.knowns.dev/changelog#0.9.6-suggestion-comment
+- Voice Bar (Pro): https://ui.knowns.dev/changelog#0.9.6-voice-bar
+- Voice Dots (Pro): https://ui.knowns.dev/changelog#0.9.6-voice-dots
+- Agent Comment Thread (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-comment-thread-hooks
+- Agent Tree shows context, plays handoffs and lets you steer each agent (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-tree-steering
+- Decision Stack decisions can offer two to four options (Pro): https://ui.knowns.dev/changelog#0.9.6-decision-stack-options
+- Decision Stack people, busy cards and linked titles (Pro): https://ui.knowns.dev/changelog#0.9.6-decision-stack-people-pending
+- Kanban Board cards take label icons and a leading icon (Pro): https://ui.knowns.dev/changelog#0.9.6-kanban-card-icons
+- Kanban Board columns take an icon (Pro): https://ui.knowns.dev/changelog#0.9.6-kanban-column-icon
+- Post Editor writes in Rich Editor (Pro): https://ui.knowns.dev/changelog#0.9.6-post-editor-rich
+- Pricing plans can show a seat meter (Pro): https://ui.knowns.dev/changelog#0.9.6-pricing-plans-meter
+- Quotes and notes without side stripes (Pro): https://ui.knowns.dev/changelog#0.9.6-no-side-stripes-pro
+- Revision History takes your own diff and body (Pro): https://ui.knowns.dev/changelog#0.9.6-revision-history-hooks
+- Task Detail subtasks reorder by drag and by keyboard (Pro): https://ui.knowns.dev/changelog#0.9.6-task-detail-subtask-reorder
+- Agent Build (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-build-handoff
+- Agent reply status stays on one line (Pro): https://ui.knowns.dev/changelog#0.9.6-agent-reply-status
+- Anchored Comments connector joins highlight and card (Pro): https://ui.knowns.dev/changelog#0.9.6-anchored-comments-connector
+- Anchored Comments connector starts on the underline (Pro): https://ui.knowns.dev/changelog#0.9.6-anchored-comments-underline
+- Every Pro item clean under Next 16 lint (Pro): https://ui.knowns.dev/changelog#0.9.6-next16-lint-pro
+- Pro borders and quiz player under Next 16 lint (Pro): https://ui.knowns.dev/changelog#0.9.6-next16-lint-quiz
+- Pro lint clean on every Next 16 release (Pro): https://ui.knowns.dev/changelog#0.9.6-next16-lint-versions-pro
+
+## 0.9.5 (2026-11-25) - Motion that explains, flows that work
+
+Flows pair each screen with its logic and tests, starting with CRM contact import. A new spring and odometer drive a motion pass across counts, toasts, tabs, sliders and swipes, plus eight motion-led agent parts such as slide to run, cost meter and photo finish.
+
+### Added
+
+- **Action Button** `action-button`
+  One button that morphs through a run: Run, then working with a spinner, then a done check, then back. The width eases to each label, the icon crossfades and the check pops; it stays the same element throughout, focusable while it works, and a failure goes straight back. Run it with `onAction`, or control it with `state`. Free.
+- **Agent Loader** `agent-loader`
+  A small inline loader with one glyph for each phase of an agent run (thinking, searching, reading, writing, running a tool, waiting for you, done, failed), an optional label and an elapsed time.
+- **Agent Loader, xl mark with a morph** `agent-loader`
+  `size="xl"` draws a 112px mark with the label and time stacked under it, and a phase change twists the old glyph out and the new one in (280ms) so the mark reads as one thing changing shape. `layout` and `morph` are props of their own and work at every size.
+- **Agents can keep a colour of your choice** `agent-graph`, `trace-waterfall`, `agent-lanes`, `tool-call-card`, `approval-prompt`
+  `Actor` takes `color`, a hex colour such as your brand colour. The agent's bars, links and marks use it instead of the next colour in the palette, and the other agents keep the colours they had. Leave it out and nothing changes. Free.
+- **API keys settings rotate secrets and show a loading state** `settings-api-keys`
+  API keys settings take an optional `onRotate`: each key's menu gets Rotate secret, which confirms under the row and then shows the new secret once, like a new key. A `loading` prop shows skeleton rows. Every callback now gets an AbortSignal as its last argument, so closing a panel or leaving the page cancels the request; handlers without it keep working.
+- **Bento Section** `bento-section`
+  A heading and a wall of tiles of mixed sizes, each holding any component. A tile takes 1 to 4 columns and 1 to 3 rows, the grid answers to the width of its own box (one, two or four columns), and the tiles rise in once on scroll or show at once under reduced motion. Feature Trio now shares its scroll reveal with it. A tile takes an optional one-line `hint` that says how to use it.
+- **Catalog card hint** `catalog-grid`
+  A card takes an optional one-line `hint` under its description that says how to use the real component, such as "Pick a slot, then confirm". Plain text, shown only on cards that give one.
+- **Catalog cards wait as skeletons, not sketches** `catalog-grid`
+  A card can carry a `placeholder`, shown instead of its thumbnail while it waits to go live or its preview loads, and `CatalogPlaceholder` draws one in three shapes: a centred sample, a block panel or a page. The live preview fades in over it in 120ms with no layout shift. Devices that never go live (reduced motion, Save-Data, touch on a non-interactive grid), `live={false}` and `liveOn="hover"` keep the thumbnail, so no card stays a skeleton for good. On first paint CSS already picks the poster the device will want. Free.
+- **Catalog Grid template variant** `catalog-grid`
+  `variant="template"` makes big cards for whole products: a bright shot of the page that scrolls through on hover (it stays at the top with reduced motion), a name, a one-line purpose, a Free or Pro badge and a screen count. Pass each item a `shot` with a light and a dark image.
+- **Citation Fly** `citation-fly`
+  An answer whose citations travel: a picked [n] flies on an arc to its source card, which lands with a small pop and a flash; Back or Escape flies it home and returns focus to the chip. Sources sit beside the answer or under it on a narrow screen. Free.
+- **Deal Pipeline** `deal-pipeline`
+  A sales pipeline in stage columns, each with its deal count, total and weighted value, and deal cards with amount, close date, owner and last touch. Deals move by drag or by keyboard (Space lifts, arrows move, Space drops, Escape cancels), every step is announced, and onMove can refuse a move. A card glides from its old slot to the new one, the cards around it make room, and the totals count to their new values; reduced motion snaps.
+- **Dither Field gets calm shapes, a colour ramp and video** `dither-field`
+  Three new lights: `aurora` (curtains hanging from the top), `waves` (diagonal swells) and `clouds` (even drifting cover). `color` now also takes a ramp `[low, mid, high]`: dim dots take the low colour and bright dots the high one, any token, CSS variable or colour, re-resolved when the theme changes. `src` plays a video too: muted, looping and inline, re-dithered per frame at up to 30 fps (`fps`), loaded once the field nears the viewport and paused offscreen, in hidden tabs and with reduced motion. On touch the glow follows a held finger and a swipe still scrolls. Existing props are unchanged. Free.
+- **Expense blocks: transactions, category budget and subscriptions** `transactions-list`, `category-budget`, `subscriptions`
+  Three Free blocks for spending, phone first. Transactions list groups charges by day with search, quick category chips, a filter sheet, bulk recategorise on a desktop and swipe actions on a phone. Category budget puts each category against its limit with a marker at today's pace and a sheet to set the limit, the alert and rollover. Subscriptions shows the next seven days of charges, flags plans that went up or go unused, and asks Keep or Cancel in a sheet. Free.
+- **Faces before the hero's proof count** `hero`, `avatar`
+  `HeroProof` takes `avatars`, a list of image URLs, and `Proof` shows them as a small overlapping stack before the number ("15+ teams building with Knowns UI Pro"). The stack is decoration: hidden from screen readers, unnamed, with no hover lift and no "+N", and it is a fixed 24px tall so the line never moves. `AvatarGroup` gets `decorative` for this. Without `avatars` the line is the same text as before. Free.
+- **Flows, four free journeys** `flow-cancel-an-idle-subscription`, `flow-book-a-meeting`, `flow-approve-a-tool-call`, `flow-sign-up-and-set-up`
+  A flow is a whole user journey built from the blocks, with every state and a phone layout, at /flows. `npx knowns-ui@latest add flow/<slug>` installs the blocks plus one wiring file. Free: cancel an idle subscription, book a meeting, approve a tool call, sign up and set up. The MCP server gains search_flows and get_flow.
+- **Frame and Display Heading** `frame`, `display-heading`
+  Two Free blocks for crafted landing pages. Frame is the page structure: a centred frame with hairline rules down both sides, hairline rows between sections, grid cells that share their lines without doubling them, ticks where the rules cross, and one full-bleed band that breaks the frame. Display Heading is the headline at 72 to 96px with tight tracking and one accent device (a marker, a coloured word or a coloured full stop), with an intro layout that puts the paragraph and buttons beside it.
+- **Heading Mark** `heading-mark`
+  Marks that stand in for words inside a heading: Works with, then your logos instead of the names. Each mark sits at the cap height of the heading's font in a soft tile, keeps its name for screen readers and in a tooltip, and a group stays on one line as a row, an overlapping stack or a hand of cards, with a real or or and before the last. A cycle rolls one slot through several marks. Hovering a mark lifts it to the front on a spring; nothing moves on first render. Free.
+- **Hold Button** `hold-button`
+  A button for an action you cannot take back, such as a refund, a revoke or a deploy: it only fires after a full press and hold. The fill sweeps with the clock, letting go early draws it back, and a finished hold runs `onComplete` and lands on a done state with a check. Mouse, touch, Space or Enter. API keys settings now uses it for hold to revoke. Free.
+- **Live catalog cards you can use** `catalog-grid`
+  Catalog Grid gets an `interactive` mode: a live card hands the pointer to its demo, so you can click, type or drag in it, and shows Pause and Open buttons over the corner of the thumbnail. A preview that takes `paused` (item flag `pausable`) freezes in place; a page demo goes back to its poster until Play. Demos also run on touch and narrow screens, with one column on phones where only the card in view runs, and never with reduced motion or Save-Data. A new `liveNotice` prop puts a line above the tabs, and a function form says whether demos run on this device. Components and Blocks on this site use it, with at most 6 running at once. Free.
+- **Magnet Chips** `magnet-chips`
+  Prompt suggestions that answer the pointer: chips lean toward it, a picked one flies into the input and types itself in while its neighbours are nudged away nearest first. Any key finishes the typing; Enter sends. Free.
+- **Marquee** `marquee`
+  Any row or column of content in an endless loop, sideways or top to bottom, at a steady speed with faded edges. It pauses on hover and focus, offscreen and in a hidden tab, has a visible Pause button and shows a still layout under reduced motion. Logo Marquee now runs on it.
+- **Motion: spring, odometer and two new tiers** `motion`
+  The motion lib gains an interruptible spring and an odometer.
+
+  - **Spring.** `createSpring` and `useSpring` follow the hand. They keep their speed when the target changes, take a release velocity, stop themselves once settled, and land the same way at any frame rate. Two presets come with them: `SPRING.glide` and `SPRING.pop`.
+  - **Odometer.** `Odometer` rolls a number the way a counter does. Only the digits that change turn: up from below for a bigger number, down from above for a smaller one. The change carries one place at a time from the right, and 9 to 0 turns forward.
+  - **New tiers.** `--kn-dur-travel` (420ms) is for a thing that crosses its container. `--kn-dur-celebrate` (760ms) is the whole budget of a rare confirm told in beats.
+  - **Confirm.** `usePlay` gains `"confirm"`, a small glyph that pops from 0.3 past its size and settles.
+
+  Reduced motion makes all of it instant. Free.
+- **Open in AI** `open-in-ai`
+  New Free block `open-in-ai`: a prompt for a coding agent, folded to six lines, with Copy prompt and Open in Claude, ChatGPT or Cursor. Give it a second prompt with a key in it and it offers Safe or Include my key; the links always carry the safe prompt, and a prompt too long for a link is copied first. The Set up with AI panels on the docs and the License page use it.
+- **Record Header** `record-header`
+  The top of a contact or company record: initials or a logo, the name, a role at company line, a stage badge, tags, Email, Call and Note quick actions, and a row of key facts with the owner first.
+- **Record Timeline** `record-timeline`
+  One record's history grouped by day: emails, calls, meetings, notes and stage changes with their own icons, who did it and the time in a zone you pass. Filters narrow by type and person, long bodies fold, and an inline note field adds a note with a saving state and a kept draft on failure.
+- **Schedule blocks: booking card, day agenda and time range card** `booking-card`, `day-agenda`, `time-range-card`
+  Three Free blocks built on calendar and time-slots. Booking card picks a day, a free time, a duration and a repeat rule, then confirms with a summary that says the other person's local time. Day agenda shows the month beside one day's events, with status tints, rooms or call links, attendees, a filter and an empty day. Time range card sets a start and an end with duration chips and flags an end before the start. Free.
+- **Section heading gets a display size, a mono eyebrow and a split layout** `marketing-core`
+  `SectionHeading` takes `size="display"` for a page-level head (40px on a phone, 48px from sm, 56px from lg), `eyebrowStyle="mono"` for a small uppercase label in muted ink instead of the accent line, and `layout="split"` (with `align="start"`) to put the lead to the right of the title from lg. The defaults are unchanged.
+- **Thinking State, a leading mark** `thinking-state`
+  `leading` puts your own mark in front of the header in every status, in place of the dot and the `indicator`. An agent loader that follows the run can sit there, so the one line shows the mark, the live time and later "Thought for 6s" with a single timer.
+- **Time slots take a listClassName** `time-slots`
+  `listClassName` styles the list itself, so a narrow layout can show the times in columns (`grid grid-cols-3`). Free.
+- **Tooltip Group, one tooltip that glides** `tooltip`
+  Wrap a toolbar in `TooltipGroup` and its tooltips become one: the first opens after its delay, then sweeping to the next button glides the same tooltip over and morphs it to the new label, with no delay and no close and reopen. The old label slides out before the new one slides in. `TooltipGroupHighlight` adds one hover pill behind the buttons that glides with the tooltip, stretching across the gap and settling. Reduced motion jumps instead. The Whiteboard tool rail uses both.
+- **Trace waterfall can drop its toolbar** `trace-waterfall`
+  `TraceWaterfall` takes `toolbar={false}` for a small read-only view, such as a dashboard tile or a still: the filter, search and critical-path controls go, while the title, the call count and the total time stay. The default is unchanged. Free.
+- **Trace waterfall can hide its zoom hint** `trace-waterfall`
+  `TraceWaterfall` takes `axisHint={false}` to hide the "Drag the axis to zoom" hint over the labels, for a still or a video where it reads as chrome. Brushing the axis still zooms, and the "Zoomed" label still shows once zoomed. The default is unchanged. Free.
+- **Waitlist landing page** `template-waitlist-landing`
+  A one-screen launch page: an announcement pill, a headline over an aurora, a countdown to launch day, an email field that answers with the person's place on the list, and a row of faces with a count.
+
+### Changed
+
+- **Agent Plan step marker** `agent-plan`
+  The step marker is exported as PlanStepMarker for step lists outside a plan, and it has a waiting look (an amber clock) for a step that needs a person.
+- **Approval Prompt buttons are 44px tall on touch** `approval-prompt`
+  On a coarse pointer (a phone or a tablet), Approve, Deny and Edit grow to 44px tall, so a decision is one clear tap. Mouse and trackpad sizes are unchanged. Every block that shows approvals follows. Free.
+- **Approval Prompt drops its amber outline** `approval-prompt`
+  A waiting request is now a plain card: the default border and card shadow, with no coloured outline or glow around it. The amber clock on the asker's avatar stays as the one sign that it is waiting on you, and the buttons say the rest. Every block that shows approvals (Agent Inbox, Notch Island, Computer Use Viewer, the chat and landing templates) follows. Free.
+- **Avatar group can put the first avatar on top** `avatar`
+  AvatarGroup takes `stack="start"`: the first avatar sits on top and each next one tucks under it, so the first person in the stack reads in full. The default stays `"end"`. Free.
+- **Built-in defaults name no company** `chat-composer`, `run-pulse`, `prompt-to-team`
+  The model list, app list and demo agents these ship with now use plain names (Deep, Balanced, Quick; Mail, Chat, Docs) instead of vendor model and product names, and the demo agents show initials until you pass `model` or `icon`. Pass your own `models`, `apps`, `agents` or `team` to get provider logos.
+- **Command Menu takes your own ranking** `command-menu`
+  Command Menu takes a `search` function for your own ranking (results keep its order), a `meta` slot on the right of a row, and an empty state that can offer other searches.
+- **Counters roll and confirms land in beats** `animated-number`, `context-window`, `message-actions`, `approval-prompt`
+  Numbers and confirms move with more care.
+
+  - **Animated Number** turns like an odometer. A changed digit rolls through the digits in between, the carry goes from the right one place at a time, a new leading digit rolls up from 0, and a leading digit the number loses (15,210 to 9,870) rolls out with its separator, then its space closes.
+  - **Context Window** rolls its headline numbers the same way. When one segment changes, the segments around it follow in turn.
+  - **Message Actions**: a thumbs up pops from small with a thin ring, and Copy pops its check.
+  - **Approval Prompt**: a decided request folds away and its row arrives under it. Approved pops a check; Denied shakes once.
+
+  Props are unchanged. Reduced motion shows the end state at once.
+- **FAQ copy link moves into the open answer** `faq-section`
+  The link to a question was a second icon beside the accordion chevron, always shown on touch, so a row looked like it had two toggles. It is now a quiet "Copy link" at the end of the open answer, on every pointer, and the trigger row has only the chevron. Deep links with `#question-id` work as before.
+- **Hero proof line** `hero`
+  The Hero takes a `proof` line under its actions: a real count and what it counts, such as "68 developers building with Acme". It renders nothing until you pass one, so no space is kept.
+- **Indicators glide, handles answer the hand** `segmented-control`, `tabs`, `slider`, `timeline-scrubber`
+  Controls you pick, drag and throw now move on springs.
+
+  - **Segmented Control** and **Tabs**: the thumb and the indicator ride a spring to the new option. A second pick mid-way turns them from where they are. They stretch a little along the way, never more than 15%, and settle to the exact size.
+  - **Slider**: the thumb grows a touch when the pointer is over it and sinks to 0.9 while held. A key or a click rolls the value in its bubble; a drag shows it plainly.
+  - **Timeline Scrubber**: let go of a drag while it is still moving and the marker glides on. It lands where the release speed carries it, snapped to a step and reported once. Only the last 80ms count, so a hand that stopped throws nothing.
+
+  Props are unchanged. Reduced motion moves at once.
+- **Open a sheet or a step from a prop** `category-budget`, `subscriptions`, `booking-card`
+  Category Budget takes editing, defaultEditing and onEditingChange for the category whose limit sheet is open. Subscriptions takes open, defaultOpen and onOpenChange for the plan whose sheet is open. Booking Card takes step, defaultStep and onStepChange (pick, confirm, done). A link can now land on a limit, a plan or the confirm summary without a tap.
+- **OTP Input verified pill is a plain fill** `otp-input`
+  Once a code checks out, the merged pill is now a soft green fill with no ring or shadow around it, so it no longer reads as a glow outline. The check and the label keep their contrast on it in both themes. A wrong code still shakes and shows its red ring. Free.
+- **OTP input verifies in place** `otp-input`
+  Typed characters drop into their slots, one focus tint slides to the active slot and a caret blinks in the empty one. Pass `onVerify(code, signal)` and the slots merge into one pill while it runs: green with a check and Verified when it passes, a single shake and a split back with the code cleared when it does not. `status` and `onStatusChange` let you control or follow it. Reduced motion makes every change instant. Free.
+- **Pictures for people in the CRM blocks** `record-timeline`, `deal-pipeline`
+  Record Timeline takes an avatarFor function that shows a small picture before each author's name, and Deal Pipeline cards take an ownerSrc picture for the owner. Without them people still show initials.
+- **Settings: billing** `settings-billing`
+  `BillingSettings` takes plans your billing provider does not drive: `badge`, `price`, `planBody`, `planActions` (in the header or, with `planActionsAt="body"`, under the plan line) and `aside` replace parts of the plan card (a one-time order, a granted plan, a bank transfer waiting for payment). Invoices with a `description` show as a table from the small breakpoint up and as a list below it, each row can carry its own `actionLabel`, and rows without an `href` can open elsewhere through `onOpenInvoice` and `canOpenInvoice`. `invoicesEmpty` sets the empty state. Without the new props it renders as before.
+- **Settings: license key** `settings-license-key`
+  `LicenseKeySettings` gains `layout="featured"`: the first key large in its own card with Copy key as the main action, the plan beside the status, and the usage meter in a side panel with a few numbers (`usage.stats`). The list layout is unchanged and stays the default.
+- **Sidebar collapses with motion** `sidebar`
+  Collapsing and expanding now ease the width over 180ms. Opening, the labels fade in and slide into place one after another down each list; closing, they fade out together. The trigger's chevron turns between in and out, `SidebarHeader toggle` puts the trigger in the header where it takes the logo's place in the rail, and in `SidebarNav` one active pill travels to the picked row instead of the fill jumping. Reduced motion makes all of it instant. Free.
+- **Site Header panels morph between items** `site-header`
+  The dropdowns and mega panels now share one box.
+
+  - **Open.** Hovering an item opens the box from just under it: it fades in from 0.9 and rises 10px on a light spring.
+  - **Switch.** Moving to the next item keeps the box open. It springs to the new content's place and size, and the content crossfades with a short slide in the direction you moved.
+  - **Close.** A quick fade down to 0.96.
+  - **Hover intent.** An 80ms pause to open and a 150ms grace to close. A safe triangle keeps a diagonal move into the panel from flipping to the item it crosses.
+  - **Product cards.** A mega panel can now hold cards (`cards`): a thumbnail in light and dark, a title and one line. They sit in a row under the groups, or fill the panel on their own. The drawer lists them as items.
+
+  Keyboard, touch and the drawer work as before. Reduced motion switches at once. Free.
+- **Site Header scrolls to in-page links** `site-header`
+  Links to a section on the same page, from the header, the footer or anywhere else, now scroll there smoothly instead of jumping, put the hash in the address without a jump and move focus to the section. The sticky header's height is kept clear, so a section's title never lands under it, also when the page opens with a hash. With reduced motion the scroll is instant.
+- **The brand goes home** `site-header`, `site-footer`, `footer-minimal`, `footer-columns`, `footer-status`, `app-shell`
+  The brand in Site Header and the footers is a link home named "<brand> home". On the home page itself, or inside a preview frame, it scrolls back to the top instead (instant with reduced motion) and clears the hash. App Shell takes onHome, which turns the breadcrumb's first crumb into the home control, and Site Header takes onHome for an app that switches views in place. The new home-link lib holds the shared logic.
+- **The password eye draws its slash** `input`
+  The reveal button on a password `Input` now draws its slash in when the password shows and back out when it hides, and the pupil shrinks while it is hidden. Reduced motion makes it instant. Free.
+- **Toasts stack and swipe, the code input stretches** `toast`, `otp-input`
+  - **Toast**: several toasts now stack with the newest in front and the older ones peeking behind, a little smaller. Hover or focus spreads the stack into a list. A swipe sideways dismisses one: a long drag, or a shorter quick flick, and it leaves at the speed it was thrown. A drag that stopped before letting go springs back.
+  - **OTP Input**: the focus tint stretches a little toward the next slot as it moves, then settles. Verified pops its check.
+
+  Props and `useToast()` are unchanged. Reduced motion shows the end state at once.
+
+### Fixed
+
+- **A long pill text no longer runs under the card's Close button** `announcement-pill`
+  When the card is open, the pill row now stops short of the Close button, so a long text is cut with an ellipsis instead of being covered.
+- **Agent Loader label is never clipped** `agent-loader`
+  While the label shimmered, a phase change settled it in with a 4px rise inside a box that cut anything outside it, so the bottom of the text was clipped, and a long label was cut with no way to read the rest. The label now wraps instead of clipping, and a change fades in with opacity only.
+- **Agent Loader reads on dark surfaces** `agent-loader`
+  The resting dots of the think glyph and the resting lines of the read glyph are brighter on a dark page or a black surface, so the glyph no longer fades into the background between scans. Light pages look the same.
+- **Agent plan's collapsible header stays inside the card** `agent-plan`
+  The collapsible header was 32px wider than the card, so the step count could sit past the right edge in a narrow column. It now fits the card. Free.
+- **Approval Prompt resolved rows on narrow widths** `approval-prompt`
+  In a narrow container, a resolved request now puts its title on its own line with the Approved or Denied status and the time under it, instead of squeezing the title into a thin column beside them. Wide rows look the same.
+- **Charts stop widening phone pages; status marks keep contrast in dark** `chart`, `priority-bars`, `approval-prompt`, `agent-graph`, `password-strength`, `notification-center`, `trace-waterfall`
+  A chart's hidden data table (for screen readers) now sits in a collapsed wrapper: on a table, `sr-only` left it as wide as its content, so a chart on a narrow page could add sideways scroll. The urgent priority mark and the approval clock badge use dark ink on their orange and amber fills instead of white. The unmet ring in Password strength, the action on a read notification and a dimmed trace row (filter context or off the critical path) all keep at least 3:1 in dark: a dimmed row now fades its bar and turns its text muted rather than fading the text.
+- **Deal Pipeline** `deal-pipeline`
+  Dragging a deal now works when the board sits inside a scaled box (a CSS transform on an ancestor, as in a video scene or a zoomed preview): the floating copy follows the pointer and the glide into the new slot uses the board's own pixels. Nothing changes when there is no scale.
+- **Segmented control shows no thumb when no option matches** `segmented-control`
+  A value that matches none of the options (a custom range next to preset chips) no longer puts the thumb on the first option. The first option keeps the tab stop. Free.
+
+### Pro
+
+- A checklist object for the whiteboard (Pro): https://ui.knowns.dev/changelog#0.9.5-whiteboard-checklist
+- Agent checkpoints (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-checkpoints
+- Agent launcher can keep its attach and dictation buttons in the toolbar (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-launcher-controls
+- Agent launcher can show a thread above the card (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-launcher-thread
+- Agent Policy (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-policy
+- Agent Team Brief (Pro): https://ui.knowns.dev/changelog#0.9.5-template-agent-team-brief
+- AI and lookup callbacks get an AbortSignal (Pro): https://ui.knowns.dev/changelog#0.9.5-abort-signal-ai-callbacks
+- AI Email Draft (Pro): https://ui.knowns.dev/changelog#0.9.5-ai-email-draft
+- Analytics Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-analytics-landing
+- Bot Roster (Pro): https://ui.knowns.dev/changelog#0.9.5-bot-roster
+- Browser Agent Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-browser-agent-landing
+- Capability Ladder (Pro): https://ui.knowns.dev/changelog#0.9.5-capability-ladder
+- Column Mapper (Pro): https://ui.knowns.dev/changelog#0.9.5-column-mapper
+- Companion App Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-companion-app-landing
+- Context Compactor (Pro): https://ui.knowns.dev/changelog#0.9.5-context-compactor
+- Cost Meter (Pro): https://ui.knowns.dev/changelog#0.9.5-cost-meter
+- CRM imports from Contacts (Pro): https://ui.knowns.dev/changelog#0.9.5-template-crm-import-entry
+- CRM opens on any screen (Pro): https://ui.knowns.dev/changelog#0.9.5-crm-template-screens
+- CRM template (Pro): https://ui.knowns.dev/changelog#0.9.5-template-crm
+- Decision Stack (Pro): https://ui.knowns.dev/changelog#0.9.5-decision-stack
+- Desktop app landing page (Pro): https://ui.knowns.dev/changelog#0.9.5-template-desktop-app-landing
+- Dev tool landing page (Pro): https://ui.knowns.dev/changelog#0.9.5-template-dev-landing
+- Device Frame (Pro): https://ui.knowns.dev/changelog#0.9.5-device-frame
+- Enrichment Panel (Pro): https://ui.knowns.dev/changelog#0.9.5-enrichment-panel
+- Expense app template (Pro): https://ui.knowns.dev/changelog#0.9.5-template-expense-app
+- Expense blocks with an agent: receipt capture, expense report and spend insights (Pro): https://ui.knowns.dev/changelog#0.9.5-expense-ai-blocks
+- Flows, nine Pro journeys (Pro): https://ui.knowns.dev/changelog#0.9.5-flows-pro
+- Gantt Timeline (Pro): https://ui.knowns.dev/changelog#0.9.5-gantt-timeline
+- Gen UI frame (Pro): https://ui.knowns.dev/changelog#0.9.5-gen-ui-frame
+- Handoff Baton (Pro): https://ui.knowns.dev/changelog#0.9.5-handoff-baton
+- Heat Trail (Pro): https://ui.knowns.dev/changelog#0.9.5-heat-trail
+- Import contacts flow is live (Pro): https://ui.knowns.dev/changelog#0.9.5-flow-import-contacts
+- Import Job (Pro): https://ui.knowns.dev/changelog#0.9.5-import-job
+- Import Review (Pro): https://ui.knowns.dev/changelog#0.9.5-import-review
+- Import Upload (Pro): https://ui.knowns.dev/changelog#0.9.5-import-upload
+- Import Wizard (Pro): https://ui.knowns.dev/changelog#0.9.5-template-import-wizard
+- Inspect (Pro): https://ui.knowns.dev/changelog#0.9.5-inspect-illustrations
+- Lead Score (Pro): https://ui.knowns.dev/changelog#0.9.5-lead-score
+- Meeting Notes Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-meeting-notes-landing
+- Model API landing page (Pro): https://ui.knowns.dev/changelog#0.9.5-template-api-landing
+- Notch App Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-notch-app-landing
+- Notch Island (Pro): https://ui.knowns.dev/changelog#0.9.5-notch-island
+- Notes App Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-notes-app-landing
+- Owner Rules (Pro): https://ui.knowns.dev/changelog#0.9.5-owner-rules
+- Particle Hero (Pro): https://ui.knowns.dev/changelog#0.9.5-particle-hero
+- Photo Finish (Pro): https://ui.knowns.dev/changelog#0.9.5-photo-finish
+- Pricing plans get a split layout and an audience switch (Pro): https://ui.knowns.dev/changelog#0.9.5-pricing-split-layout
+- Project Work Items (Pro): https://ui.knowns.dev/changelog#0.9.5-template-project-work-items
+- Request logs (Pro): https://ui.knowns.dev/changelog#0.9.5-request-logs
+- Run Review Queue (Pro): https://ui.knowns.dev/changelog#0.9.5-run-review-queue
+- Schedule assistant finds a time and asks before it invites (Pro): https://ui.knowns.dev/changelog#0.9.5-schedule-assistant
+- Showcase Stage (Pro): https://ui.knowns.dev/changelog#0.9.5-showcase-stage
+- Slide to Run (Pro): https://ui.knowns.dev/changelog#0.9.5-slide-to-run
+- Studio Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-studio-landing
+- Swipe Deck (Pro): https://ui.knowns.dev/changelog#0.9.5-swipe-deck
+- The AI cursor works the board with a person's tools (Pro): https://ui.knowns.dev/changelog#0.9.5-ai-tools-choreography
+- Voice agent landing page (Pro): https://ui.knowns.dev/changelog#0.9.5-template-voice-landing
+- Voice Orb bright tone (Pro): https://ui.knowns.dev/changelog#0.9.5-voice-orb-tone
+- Writing Landing (Pro): https://ui.knowns.dev/changelog#0.9.5-template-writing-landing
+- Agent Avatar silhouette without the halo (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-avatar-silhouette-glow
+- Built-in defaults name no company (Pro): https://ui.knowns.dev/changelog#0.9.5-neutral-defaults-pro
+- Chat App brand goes home (Pro): https://ui.knowns.dev/changelog#0.9.5-chat-app-home
+- Swipe Deck throws at the speed you let go (Pro): https://ui.knowns.dev/changelog#0.9.5-motion-pass-swipe-deck
+- The AI collaborator keeps its name pill off the text and the board calm (Pro): https://ui.knowns.dev/changelog#0.9.5-ai-calm-board
+- The whiteboard is built from layered items and a list of object kinds (Pro): https://ui.knowns.dev/changelog#0.9.5-whiteboard-kinds
+- Usage Meter rolls its total (Pro): https://ui.knowns.dev/changelog#0.9.5-motion-pass-usage-meter
+- Usage meter rows open in place (Pro): https://ui.knowns.dev/changelog#0.9.5-usage-meter-rows
+- A shut laptop shows no strip under its lid (Pro): https://ui.knowns.dev/changelog#0.9.5-device-frame-shut-lid
+- Agent globe no longer throws while it unmounts (Pro): https://ui.knowns.dev/changelog#0.9.5-agent-globe-detached-colour
+- Diff header wraps on a phone (Pro): https://ui.knowns.dev/changelog#0.9.5-inline-diff-header-wrap
+- Inspect stage inside a scaled box (Pro): https://ui.knowns.dev/changelog#0.9.5-showcase-stage-scaled
+- Particle voice orb no longer throws while it unmounts (Pro): https://ui.knowns.dev/changelog#0.9.5-voice-orb-detached-colour
+- Stream overlay stays readable when small; hidden tables add no scroll (Pro): https://ui.knowns.dev/changelog#0.9.5-visual-fixes-pro
+- Swipe deck swipes in iOS Safari (Pro): https://ui.knowns.dev/changelog#0.9.5-swipe-deck-safari
+
 ## 0.9.4 (2026-11-20) - AI whiteboard and an AI CMS
 
 A whiteboard a person and an AI build together, with questions asked on the board, an AI CMS template and blocks, a JSON inspector, chart morphs and new marketing pieces.

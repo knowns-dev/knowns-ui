@@ -100,11 +100,12 @@ export function SidebarProvider({ children, defaultCollapsed = false, collapsed:
   useIsoLayoutEffect(() => {
     if (collapsedProp === undefined && storageKey) setOwn(loadJSON(`${storageKey}:collapsed`, defaultCollapsed));
     if (storageKey) unboot(storageKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   const collapsed = collapsedProp ?? own;
   const changeRef = useRef(onCollapsedChange);
-  changeRef.current = onCollapsedChange;
+  useIsoLayoutEffect(() => {
+    changeRef.current = onCollapsedChange;
+  });
   const setCollapsed = useCallback(
     (v: boolean) => {
       if (collapsedProp === undefined) setOwn(v);
@@ -123,12 +124,13 @@ export function SidebarProvider({ children, defaultCollapsed = false, collapsed:
     return () => mq.removeEventListener("change", on);
   }, [mobileBelow]);
   const [mobileOpen, setMobileOpen] = useState(false);
-  useEffect(() => {
-    if (!isMobile) setMobileOpen(false);
-  }, [isMobile]);
+  // Leaving the phone layout closes the sheet.
+  if (!isMobile && mobileOpen) setMobileOpen(false);
 
   const collapsedRef = useRef(collapsed);
-  collapsedRef.current = collapsed;
+  useIsoLayoutEffect(() => {
+    collapsedRef.current = collapsed;
+  });
   const toggle = useCallback(() => {
     if (isMobile) setMobileOpen((o) => !o);
     else setCollapsed(!collapsedRef.current);
@@ -452,7 +454,7 @@ export function SidebarTrigger({ className, label = "Toggle sidebar", labels, lo
             look === "field"
               ? "size-9 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] text-foreground/70 hover:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] hover:text-foreground"
               : look === "float"
-                ? "size-9 rounded-[10px] border bg-card text-foreground/70 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.12)] hover:bg-muted hover:text-foreground"
+                ? "size-9 rounded-[10px] border border-border bg-card text-foreground/70 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.12)] hover:bg-muted hover:text-foreground"
                 : "size-8 rounded-[9px] text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
         >
@@ -502,10 +504,13 @@ export function SidebarGroup({
   count,
   collapsible,
   defaultOpen = true,
+  labelStyle = "default",
   children,
   className,
 }: {
   label?: ReactNode;
+  /** "caps": a small uppercase label with wide tracking, for a sidebar of grouped sections (Accounts, Goals). Default "default". */
+  labelStyle?: "default" | "caps";
   /** A small control on the right of the label, e.g. an add button. */
   action?: ReactNode;
   count?: number;
@@ -519,6 +524,7 @@ export function SidebarGroup({
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   const shown = rail || !collapsible || open;
+  const type = labelStyle === "caps" ? "text-[11px] tracking-[0.08em] uppercase" : "text-[11.5px]";
   return (
     <div role="group" aria-labelledby={label ? `${id}-l` : undefined} className={cn("group/grp flex flex-col gap-px", className)}>
       {label && (
@@ -531,7 +537,7 @@ export function SidebarGroup({
               aria-expanded={open}
               aria-controls={id}
               onClick={() => setOpen((o) => !o)}
-              className="flex min-w-0 flex-1 items-center gap-1 rounded-md text-left text-[11.5px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-md text-left font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50", type)}
               tabIndex={rail ? -1 : undefined}
             >
               <Fade className="truncate">{label}</Fade>
@@ -540,7 +546,7 @@ export function SidebarGroup({
               </Fade>
             </button>
           ) : (
-            <Fade className="flex-1 truncate text-[11.5px] font-medium text-muted-foreground">
+            <Fade className={cn("flex-1 truncate font-medium text-muted-foreground", type)}>
               <span id={`${id}-l`}>{label}</span>
             </Fade>
           )}
@@ -615,11 +621,13 @@ function ItemRow({
   linkAs: LinkAs = "a",
   className,
   rowProps,
-}: SidebarItemProps & { rowProps?: { tabIndex?: number; onKeyDown?: (e: ReactKeyboardEvent) => void; onFocus?: () => void; "data-kn-sidebar-row"?: string } }) {
+  nested,
+}: SidebarItemProps & { nested?: boolean; rowProps?: { tabIndex?: number; onKeyDown?: (e: ReactKeyboardEvent) => void; onFocus?: () => void; "data-kn-sidebar-row"?: string } }) {
   const { rail } = useContext(SurfaceCtx);
   const inner = (
     <>
-      {icon ? <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4">{icon}</span> : <span aria-hidden="true" className="size-4 shrink-0" />}
+      {/* A nested row has no icon and no spacer, so its label lines up with its parent's label. */}
+      {icon ? <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4">{icon}</span> : !nested && <span aria-hidden="true" className="size-4 shrink-0" />}
       <Fade className="flex-1 truncate">{label}</Fade>
       {badge && <Fade className="shrink-0">{badge}</Fade>}
       {count != null && (
@@ -674,14 +682,14 @@ export function SidebarNav({ items, active, onSelect, linkAs, storageKey, label 
   const [open, setOpen] = useState<Set<string>>(() => initialOpen(items, null, active));
   useIsoLayoutEffect(() => {
     if (storageKey) setOpen(initialOpen(items, loadJSON<string[] | null>(storageKey, null), active));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   // A new active row opens its branches.
   const auto = ancestorsOf(items, active).join("|");
-  useEffect(() => {
-    if (!auto) return;
-    setOpen((o) => (auto.split("|").every((k) => o.has(k)) ? o : new Set([...o, ...auto.split("|")])));
-  }, [auto]);
+  const [autoFor, setAutoFor] = useState("");
+  if (autoFor !== auto) {
+    setAutoFor(auto);
+    if (auto) setOpen((o) => (auto.split("|").every((k) => o.has(k)) ? o : new Set([...o, ...auto.split("|")])));
+  }
   const write = (next: Set<string>) => {
     setOpen(next);
     saveJSON(storageKey, [...next]);
@@ -724,50 +732,51 @@ export function SidebarNav({ items, active, onSelect, linkAs, storageKey, label 
   const travel = useRef<Animation | null>(null);
   const shown = useRef(false);
   const [pillOn, setPillOn] = useState(false);
-  const place = useCallback(
-    (animate: boolean) => {
-      const nav = root.current;
-      const el = pill.current;
-      if (!nav || !el) return;
-      const row = active ? nav.querySelector<HTMLElement>(`[data-kn-sidebar-row="${CSS.escape(active)}"]`) : null;
-      if (!row || row.closest("[inert]")) {
-        placed.current = null;
-        el.style.opacity = "0";
-        return;
-      }
-      let x = 0;
-      let y = 0;
-      for (let n: HTMLElement | null = row; n && n !== nav; n = n.offsetParent as HTMLElement | null) {
-        x += n.offsetLeft;
-        y += n.offsetTop;
-      }
-      const box: PillBox = { x, y, w: row.offsetWidth, h: row.offsetHeight };
-      const frames = animate ? pillFrames(placed.current, box) : null;
-      placed.current = box;
-      el.style.width = `${box.w}px`;
-      el.style.height = `${box.h}px`;
-      el.style.transform = pillTransform(box);
-      // The first placement replaces the row's own fill in the same frame: no fade, nothing plays on first render.
-      if (!shown.current) {
-        el.style.transition = "none";
-        requestAnimationFrame(() => (el.style.transition = ""));
-        shown.current = true;
-      }
-      el.style.opacity = "1";
-      if (travel.current) {
-        travel.current.finished?.catch(() => {});
-        travel.current.cancel();
-        travel.current = null;
-      }
-      const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (frames && !still && typeof el.animate === "function") travel.current = el.animate(frames, { duration: DUR.base, easing: EASE.inOut });
-      setPillOn(true);
-    },
-    [active],
-  );
+  // Read through placeRef by the effects below, so it always sees the current active row.
+  const place = (animate: boolean) => {
+    const nav = root.current;
+    const el = pill.current;
+    if (!nav || !el) return;
+    const row = active ? nav.querySelector<HTMLElement>(`[data-kn-sidebar-row="${CSS.escape(active)}"]`) : null;
+    if (!row || row.closest("[inert]")) {
+      placed.current = null;
+      el.style.opacity = "0";
+      return;
+    }
+    let x = 0;
+    let y = 0;
+    for (let n: HTMLElement | null = row; n && n !== nav; n = n.offsetParent as HTMLElement | null) {
+      x += n.offsetLeft;
+      y += n.offsetTop;
+    }
+    const box: PillBox = { x, y, w: row.offsetWidth, h: row.offsetHeight };
+    const frames = animate ? pillFrames(placed.current, box) : null;
+    placed.current = box;
+    el.style.width = `${box.w}px`;
+    el.style.height = `${box.h}px`;
+    el.style.transform = pillTransform(box);
+    // The first placement replaces the row's own fill in the same frame: no fade, nothing plays on first render.
+    if (!shown.current) {
+      el.style.transition = "none";
+      requestAnimationFrame(() => (el.style.transition = ""));
+      shown.current = true;
+    }
+    el.style.opacity = "1";
+    if (travel.current) {
+      travel.current.finished?.catch(() => {});
+      travel.current.cancel();
+      travel.current = null;
+    }
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (frames && !still && typeof el.animate === "function") travel.current = el.animate(frames, { duration: DUR.base, easing: EASE.inOut });
+    setPillOn(true);
+  };
   const placeRef = useRef(place);
-  placeRef.current = place;
-  useIsoLayoutEffect(() => place(true), [place, open]);
+  useIsoLayoutEffect(() => {
+    placeRef.current = place;
+  });
+  // Travels when the active row changes or a branch folds.
+  useIsoLayoutEffect(() => placeRef.current(true), [active, open]);
   useIsoLayoutEffect(() => placeRef.current(false), [rail]);
   // One observer for the nav's life: a fold or the rail's resize moves the row, and the pill follows without travelling.
   // Its first call (on observe) is skipped, so it never cancels a travel that has just started.
@@ -796,6 +805,7 @@ export function SidebarNav({ items, active, onSelect, linkAs, storageKey, label 
             <ItemRow
               label={n.label}
               icon={depth === 0 ? n.icon : undefined}
+              nested={depth > 0}
               href={n.href}
               active={isOn}
               badge={n.badge}
@@ -975,6 +985,7 @@ const SearchGlyph = () => (
 export function SidebarSearch({ onOpen, label = "Search", shortcut = "K", className }: { onOpen: () => void; label?: string; shortcut?: string | false; className?: string }) {
   const { rail } = useContext(SurfaceCtx);
   const [mac, setMac] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the platform is read after mount so the server and first client render agree
   useEffect(() => setMac(isMac()), []);
   return (
     <Tooltip content={label} side="right" disabled={!rail} className="flex w-full">

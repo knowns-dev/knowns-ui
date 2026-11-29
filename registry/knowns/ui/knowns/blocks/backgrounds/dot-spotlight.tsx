@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="dot-spotlight" type="block" title="Dot Spotlight" description="A quiet dot grid with a soft light that follows the pointer and lifts the dots under it. CSS only." */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 import { BackgroundFrame } from "./background-frame";
 import { densityScale, intensityScale, speedScale, tokenColor, withAlpha, type BackgroundProps } from "./bg-utils";
@@ -39,7 +39,9 @@ export function DotSpotlight({
 
   // Pointer → eased CSS variables. Runs a frame loop only while the light is catching up.
   const live$ = useRef(live);
-  live$.current = live;
+  useLayoutEffect(() => {
+    live$.current = live;
+  });
   useEffect(() => {
     const el = root.current;
     if (!el) return;

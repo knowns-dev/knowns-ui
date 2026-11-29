@@ -1,9 +1,9 @@
 "use client";
 /** @registry name="context-window" type="ui" title="Context window" description="How full a model context is and what fills it: segmented token bar or cell field, thresholds in words, per-part files you can remove, compact action, ring variant and per-turn sparkline." */
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { SwapText, TickNumber, useChangeCount } from "@/registry/knowns/lib/knowns/motion";
+import { Odometer, SwapText, TickNumber, rippleDelays, useChangeCount } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
 import { Tooltip } from "../tooltip";
 import { ContextCells } from "./context-cells";
@@ -130,8 +130,6 @@ export function ContextWindow(props: ContextWindowProps) {
     "aria-valuetext": valueText,
   } as const;
 
-  if (variant === "ring") return <Ring {...props} limit={limit} totals={totals} state={state} colors={colors} meter={meter} fmt={fmt} />;
-
   // The bar spans the limit; past it, it spans what's there and marks the limit.
   const span = Math.max(limit ?? 0, totals.used + totals.reserved, 1);
   const ordered = [...segments.filter((s) => !isReserve(s)), ...segments.filter(isReserve)];
@@ -140,6 +138,20 @@ export function ContextWindow(props: ContextWindowProps) {
     const start = acc.length ? acc[acc.length - 1]!.end : 0;
     return [...acc, { s, start, end: Math.min(100, start + (segTokens(s) / span) * 100) }];
   }, []);
+  // A resize ripples out from the first segment that changed (a compaction shrinks history, the ones after it slide
+  // in after), 40ms a step, 240ms in all at most. Nothing changed: no delay.
+  const lastSpans = useRef(new Map<string, { start: number; end: number }>());
+  // eslint-disable-next-line react-hooks/refs -- the spans of the last commit; spans is rebuilt every render, so it cannot be state compared in render
+  const origin = spans.findIndex(({ s, start, end }) => {
+    const was = lastSpans.current.get(s.id);
+    return was !== undefined && (Math.abs(was.start - start) > 0.01 || Math.abs(was.end - end) > 0.01);
+  });
+  const delays = rippleDelays(origin, spans.length);
+  useEffect(() => {
+    lastSpans.current = new Map(spans.map(({ s, start, end }) => [s.id, { start, end }]));
+  });
+
+  if (variant === "ring") return <Ring {...props} limit={limit} totals={totals} state={state} colors={colors} meter={meter} fmt={fmt} />;
   const compactButton =
     action ??
     (onCompact && (
@@ -149,7 +161,7 @@ export function ContextWindow(props: ContextWindowProps) {
     ));
 
   return (
-    <section aria-labelledby={titleId} className={cn("@container flex flex-col gap-3 rounded-2xl border bg-card p-4 text-foreground", className)}>
+    <section aria-labelledby={titleId} className={cn("@container flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-foreground", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div id={titleId} className="flex min-h-7 items-center text-[13px] font-medium text-muted-foreground">
@@ -162,9 +174,9 @@ export function ContextWindow(props: ContextWindowProps) {
           <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 tabular-nums">
             {limit ? (
               <>
-                <span className={cn("text-[28px] font-semibold leading-none tracking-tight", state !== "ok" && STATE_TONE[state])}><TickNumber value={totals.pct} format={formatPct} /></span>
+                <span className={cn("text-[28px] font-semibold leading-none tracking-tight", state !== "ok" && STATE_TONE[state])}><Odometer value={totals.pct} format={formatPct} /></span>
                 <span className="text-[13.5px] text-muted-foreground">
-                  · <span className="font-medium text-foreground"><TickNumber value={totals.used} format={fmt} /></span> / {fmt(limit)} tokens
+                  · <span className="font-medium text-foreground"><Odometer value={totals.used} format={fmt} /></span> / {fmt(limit)} tokens
                 </span>
               </>
             ) : (
@@ -209,7 +221,7 @@ export function ContextWindow(props: ContextWindowProps) {
           }}
           onMouseLeave={() => setHot(null)}
         >
-          {spans.map(({ s, start, end }) => {
+          {spans.map(({ s, start, end }, i) => {
             const c = colors.get(s.id)!;
             return (
               <div
@@ -221,18 +233,18 @@ export function ContextWindow(props: ContextWindowProps) {
               >
                 <div
                   className="absolute inset-0 transition-[clip-path] duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
-                  style={{ background: isReserve(s) ? HATCH(c) : c, clipPath: `inset(0 ${100 - end}% 0 ${start}%)` }}
+                  style={{ background: isReserve(s) ? HATCH(c) : c, clipPath: `inset(0 ${100 - end}% 0 ${start}%)`, transitionDelay: `${delays[i] ?? 0}ms` }}
                 />
               </div>
             );
           })}
           {/* A 1px seam at the start of each segment after the first: it slides with the segment and never stretches. */}
-          {spans.slice(1).map(({ s, start, end }) => (
+          {spans.slice(1).map(({ s, start, end }, i) => (
             <div
               key={s.id}
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
-              style={{ transform: `translateX(${start}%)`, opacity: end > start ? 1 : 0 }}
+              style={{ transform: `translateX(${start}%)`, opacity: end > start ? 1 : 0, transitionDelay: `${delays[i + 1] ?? 0}ms` }}
             >
               <div className="h-full w-px bg-card" />
             </div>

@@ -144,7 +144,6 @@ export function Sheet({
       returnTo.current?.focus?.({ preventScroll: true });
     }
     // onOpen is read when it opens; a new function each render must not re-run this.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // The page behind a modal sheet does not scroll.

@@ -81,8 +81,25 @@ export const keyEnv = (k: Pick<ApiKey, "env">): KeyEnv | null => k.env ?? null;
 
 /** "kn_live_••••a1b2". With `env` set and not already the end of the prefix, it is added: prefix "kn" and env "live" give "kn_live_••••a1b2". */
 export function maskKey(k: Pick<ApiKey, "prefix" | "last4"> & { env?: KeyEnv }): string {
+  const { head, tail } = keyMaskParts(k);
+  return `${head}••••${tail}`;
+}
+
+/** The parts SecretField and MaskedSecret keep in view for a listed key: head "kn_live_" and tail "a1b2". */
+export function keyMaskParts(k: Pick<ApiKey, "prefix" | "last4"> & { env?: KeyEnv }): { head: string; tail: string } {
   const withEnv = k.env && !k.prefix.endsWith(`_${k.env}`) ? `${k.prefix}_${k.env}` : k.prefix;
-  return `${withEnv}_••••${k.last4}`;
+  return { head: `${withEnv}_`, tail: k.last4 };
+}
+
+/**
+ * The parts a license key's `display` keeps in view, for SecretField and MaskedSecret: what comes before the first run
+ * of mask characters and what comes after the last, so "****-****-4C0D" keeps "-4C0D" and "KN-****-7F3A" keeps both
+ * ends. A display without mask characters is read as the visible end.
+ */
+export function displayParts(display: string): { head: string; tail: string } {
+  const m = /^(.*?)[*•·]{3,}(?:[-\s]?[*•·]{3,})*(.*)$/.exec(display);
+  if (!m) return { head: "", tail: display };
+  return { head: m[1] ?? "", tail: m[2] ?? "" };
 }
 
 /** Whole days since the key was last used when that is at least `after` days; null when it is not idle, never used, expired or `after` is off. */

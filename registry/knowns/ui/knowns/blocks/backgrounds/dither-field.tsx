@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="dither-field" type="block" title="Dither Field" description="A soft light rendered as crisp ordered-dither dots: a glow that eases after the pointer or a held finger, a rising horizon, flowing noise, aurora curtains, diagonal waves or drifting clouds, in one colour or a low, mid and high ramp. Any picture or muted looping video redraws as colour dither cells (src). Canvas, redrawn only while the light changes." */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 import { BackgroundFrame } from "./background-frame";
 import { addNoise, auroraAt, auroraColumns, clearKey, cloudAt, colorKey, ditherPitch, frameDue, isRamp, isVideoSrc, makeWaveTerms, packRgba, rampImage, rampLut, videoFps, waveAt, waveColumns, type DitherColor, type DitherMedia, type Lattice, type Rgba } from "./dither-field-utils";
@@ -126,43 +126,46 @@ function DitherMedia({ density, mask = "none", focus, paused, src, media, fps, c
   const frame = useRef(0);
   const smallRef = useRef<HTMLCanvasElement | null>(null);
 
-  redraw.current = () => {
-    const el = root.current;
-    const cv = canvas.current;
-    const ctx = cv?.getContext("2d");
-    const img = source.current;
-    if (!el || !cv || !ctx || !img) return;
-    const t0 = performance.now();
-    const thr = bayerMatrix(matrix);
-    const small = (smallRef.current ??= document.createElement("canvas"));
-    const { dpr, W, H } = fitCanvas(cv, el);
-    // A whole number of device pixels per cell keeps the grid aligned.
-    const cs = Math.max(2, Math.round(pitch * dpr));
-    const cols = Math.ceil(W / cs);
-    const rows = Math.ceil(H / cs);
-    if (small.width !== cols) small.width = cols;
-    if (small.height !== rows) small.height = rows;
-    const sctx = small.getContext("2d", { willReadFrequently: true });
-    if (!sctx) return;
-    const [x, y, w, h] = imageRect(img.w, img.h, cols, rows, fit, [px, py]);
-    sctx.clearRect(0, 0, cols, rows);
-    sctx.imageSmoothingEnabled = true;
-    sctx.imageSmoothingQuality = "high";
-    // The blur is in CSS px; the small canvas has one pixel per cell.
-    sctx.filter = blur > 0 ? `blur(${(blur * dpr) / cs}px)` : "none";
-    sctx.drawImage(img.img, x, y, w, h);
-    sctx.filter = "none";
-    const data = sctx.getImageData(0, 0, cols, rows);
-    ditherImage(data.data, cols, rows, thr, matrix, levels, tone);
-    if (stops.current) rampImage(data.data, stops.current);
-    sctx.putImageData(data, 0, 0);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, 0, 0, cols * cs, rows * cs);
-    const prof = (globalThis as { __knBgProfile?: Profile }).__knBgProfile;
-    prof?.["dither-field"]?.push(performance.now() - t0);
-  };
+  // Latest draw function, refreshed after each render for the effects below.
+  useLayoutEffect(() => {
+    redraw.current = () => {
+      const el = root.current;
+      const cv = canvas.current;
+      const ctx = cv?.getContext("2d");
+      const img = source.current;
+      if (!el || !cv || !ctx || !img) return;
+      const t0 = performance.now();
+      const thr = bayerMatrix(matrix);
+      const small = (smallRef.current ??= document.createElement("canvas"));
+      const { dpr, W, H } = fitCanvas(cv, el);
+      // A whole number of device pixels per cell keeps the grid aligned.
+      const cs = Math.max(2, Math.round(pitch * dpr));
+      const cols = Math.ceil(W / cs);
+      const rows = Math.ceil(H / cs);
+      if (small.width !== cols) small.width = cols;
+      if (small.height !== rows) small.height = rows;
+      const sctx = small.getContext("2d", { willReadFrequently: true });
+      if (!sctx) return;
+      const [x, y, w, h] = imageRect(img.w, img.h, cols, rows, fit, [px, py]);
+      sctx.clearRect(0, 0, cols, rows);
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = "high";
+      // The blur is in CSS px; the small canvas has one pixel per cell.
+      sctx.filter = blur > 0 ? `blur(${(blur * dpr) / cs}px)` : "none";
+      sctx.drawImage(img.img, x, y, w, h);
+      sctx.filter = "none";
+      const data = sctx.getImageData(0, 0, cols, rows);
+      ditherImage(data.data, cols, rows, thr, matrix, levels, tone);
+      if (stops.current) rampImage(data.data, stops.current);
+      sctx.putImageData(data, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(small, 0, 0, cols * cs, rows * cs);
+      const prof = (globalThis as { __knBgProfile?: Profile }).__knBgProfile;
+      prof?.["dither-field"]?.push(performance.now() - t0);
+    };
+  });
 
   useEffect(() => {
     const el = root.current;
@@ -262,7 +265,7 @@ function DitherMedia({ density, mask = "none", focus, paused, src, media, fps, c
     };
     recolor();
     return watchTheme(recolor);
-    // rampId stands for `color`, so an inline array does not re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rampId stands for `color`, so an inline array does not re-run this
   }, [rampId]);
 
   // Video: plays only while live (on screen, tab visible, not paused, no reduced motion), dithered at most `cap` times a second.
@@ -646,7 +649,7 @@ function DitherShapes({
       unwatchContent();
       unwatch();
     };
-    // css stands for `color` (a stable key for an inline ramp array).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- css stands for `color` and clearId for `clear`, stable keys for inline values
   }, [css, k, pitch, matrix, shape, calm, drift, cxf, cyf, clearId]);
 
   // Motion: runs while drifting, or while the light eases toward the pointer; idles otherwise.

@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="carousel" type="ui" title="Carousel" description="Slides in a row that snap into place: native scroll for touch and trackpad, arrow buttons, arrow keys, dots, one to four slides per view, instant with reduced motion." */
 
-import { Children, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 import { activeIndex, stepIndex } from "./carousel-utils";
@@ -44,7 +44,9 @@ export function Carousel({ children, label, perView: perViewBase = 1, perViewWid
   const [index, setIndex] = useState(0);
   const indexRef = useRef(0);
   const cb = useRef(onIndexChange);
-  cb.current = onIndexChange;
+  useLayoutEffect(() => {
+    cb.current = onIndexChange;
+  });
   const id = useId();
   // The number in view now: perView, or perViewWide once the screen is wide. Read from the CSS variable the track really uses.
   const [perView, setPerView] = useState(perViewBase);
@@ -71,7 +73,9 @@ export function Carousel({ children, label, perView: perViewBase = 1, perViewWid
   }, [step, count, perViewBase]);
 
   useEffect(() => {
-    sync();
+    // Read once now, then on every resize.
+    const first = () => sync();
+    first();
     const el = scroller.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(sync);

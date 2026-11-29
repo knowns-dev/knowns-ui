@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="resizable" type="ui" title="Resizable panels" description="Split panels with draggable, keyboard-operable handles, min and max sizes, collapsible panels and sizes saved between visits." */
 
-import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { initialSizes, keyDirection, keyStep, parseSaved, pxToPercent, resize, type PanelLimits } from "./resizable-utils";
 
@@ -29,8 +29,9 @@ export interface ResizablePanelProps {
 }
 
 /** One panel. Place it inside a ResizablePanelGroup, with a ResizableHandle between neighbours. */
-export function ResizablePanel(_props: ResizablePanelProps) {
-  // Rendered by the group, which owns the sizes.
+export function ResizablePanel(props: ResizablePanelProps): null {
+  // Rendered by the group, which owns the sizes and reads these props.
+  void props;
   return null;
 }
 ResizablePanel.displayName = "ResizablePanel";
@@ -64,6 +65,25 @@ export interface ResizablePanelGroupProps {
 }
 
 const HANDLE_PX = 1;
+const noSubscribe = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
+/** Reads back the defaults key: "<count>|<sizes joined by commas>", an empty entry for a panel with no default. */
+function parseDefaults(key: string): (number | undefined)[] {
+  const bar = key.indexOf("|");
+  if (Number(key.slice(0, bar)) === 0) return [];
+  return key
+    .slice(bar + 1)
+    .split(",")
+    .map((v) => (v === "" ? undefined : Number(v)));
+}
+function readSaved(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // private mode
+  }
+}
 
 /**
  * Split panels. Drag a handle, or focus it and use the arrow keys (Shift for 10%), Home and End to reach a
@@ -77,24 +97,26 @@ export function ResizablePanelGroup({ direction = "horizontal", children, storag
   const items = Children.toArray(children).filter(isValidElement) as ReactElement<ResizablePanelProps & ResizableHandleProps>[];
   const panels = items.filter((c) => c.type === ResizablePanel);
   const limits: PanelLimits[] = panels.map((p) => ({ min: p.props.minSize, max: p.props.maxSize, collapsible: p.props.collapsible }));
-  const defaults = useMemo(() => initialSizes(panels.map((p) => p.props.defaultSize)), [panels.map((p) => p.props.defaultSize).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const defaultSizes = panels.map((p) => p.props.defaultSize);
+  // The array is rebuilt every render; its count and joined values say when it really changed.
+  const defaultsKey = `${defaultSizes.length}|${defaultSizes.join(",")}`;
+  const defaults = useMemo(() => initialSizes(parseDefaults(defaultsKey)), [defaultsKey]);
   const [sizes, setSizes] = useState(defaults);
   const [dragging, setDragging] = useState(false);
   const before = useRef<Record<number, number>>({}); // the size a collapsed panel returns to
   const key = storageKey ? `kn-resizable:${storageKey}` : undefined;
   const horizontal = direction === "horizontal";
 
-  // Saved sizes apply after mount, so the server render and the first client render match.
-  useEffect(() => {
-    if (!key) return;
-    try {
-      const saved = parseSaved(localStorage.getItem(key), panels.length);
-      if (saved) setSizes(saved);
-    } catch {
-      /* private mode */
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  // Saved sizes apply on the client, once per key: the server render and the hydration render show the defaults, and
+  // React renders again with the saved sizes right after hydration.
+  const client = useSyncExternalStore(noSubscribe, isClient, isServer);
+  const want = client ? key : undefined;
+  const [appliedKey, setAppliedKey] = useState<string | undefined>(undefined);
+  if (want !== appliedKey) {
+    setAppliedKey(want);
+    const saved = want ? parseSaved(readSaved(want), panels.length) : null;
+    if (saved) setSizes(saved);
+  }
 
   const commit = useCallback(
     (next: number[]) => {
@@ -169,15 +191,20 @@ export function ResizablePanelGroup({ direction = "horizontal", children, storag
     setDragging(false);
   };
 
-  let p = -1;
+  // The panel index at each child: a handle sits after the panel with the same index.
+  const at: number[] = [];
+  for (let k = 0, n = -1; k < items.length; k++) {
+    if (items[k]!.type === ResizablePanel) n += 1;
+    at.push(n);
+  }
   const style: CSSProperties = { display: "flex", flexDirection: horizontal ? "row" : "column" };
   return (
     <GroupCtx.Provider value={{ direction, dragging }}>
       <div ref={root} role="group" aria-label={label} data-direction={direction} data-dragging={dragging || undefined} style={style} className={cn("h-full w-full min-h-0 min-w-0", className)}>
+        {/* eslint-disable-next-line react-hooks/refs -- the handle callbacks read refs only when an event fires */}
         {items.map((c, k) => {
           if (c.type === ResizablePanel) {
-            p += 1;
-            const i = p;
+            const i = at[k]!;
             const size = sizes[i] ?? 0;
             return (
               <div
@@ -194,7 +221,7 @@ export function ResizablePanelGroup({ direction = "horizontal", children, storag
             );
           }
           if (c.type === ResizableHandle) {
-            const i = p; // between panel i and i + 1
+            const i = at[k]!; // between panel i and i + 1
             const a = limits[i] ?? {};
             const now = sizes[i] ?? 0;
             return cloneElement(c as ReactElement<Record<string, unknown>>, {
@@ -266,7 +293,7 @@ function HandleView({ withGrip, label, className, __handle: h }: ResizableHandle
         <span
           aria-hidden="true"
           className={cn(
-            "absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[5px] border bg-card text-muted-foreground shadow-xs",
+            "absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[5px] border border-border bg-card text-muted-foreground shadow-xs",
             horizontal ? "h-5 w-3" : "h-3 w-5 rotate-90",
           )}
         >

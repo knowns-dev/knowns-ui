@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="avatar" type="ui" title="Avatar" description="Image, logo or initials with status dot, badge and verified mark; AvatarGroup with +N and invite; AvatarLabel with name and supporting text." */
 
-import { Children, cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Tooltip } from "./tooltip";
 
@@ -164,7 +164,7 @@ export function Avatar({
     >
       <span
         className={cn(
-          "relative grid size-full place-items-center overflow-hidden rounded-[inherit] border bg-muted/40 font-semibold",
+          "relative grid size-full place-items-center overflow-hidden rounded-[inherit] border border-border bg-muted/40 font-semibold",
           // Initials in the raw hue fall under 4.5:1 (emerald 2.5:1 on light); mixing in the foreground keeps the hue and passes in both themes.
           hue ? "text-[color-mix(in_srgb,var(--hue)_58%,var(--foreground))]" : "text-muted-foreground",
           ring && ringShadow,
@@ -191,6 +191,8 @@ export function Avatar({
           )}
         </span>
         {showImg && (
+          // The kit is framework-neutral, so a plain img: in Next, pass an optimized URL or wrap Avatar with next/image.
+          // eslint-disable-next-line @next/next/no-img-element -- see above
           <img
             src={src}
             alt=""
@@ -261,11 +263,13 @@ export interface AvatarGroupProps {
    * no hover lift and no "+N" (pass only the avatars to show). `onAdd` is ignored.
    */
   decorative?: boolean;
+  /** Which end of the stack sits on top. "end" (default): each avatar overlaps the one before it. "start": the first avatar sits on top and each one tucks under the one before, so the first person reads in full. */
+  stack?: "start" | "end";
   className?: string;
 }
 
 /** Overlapping stack of avatars with an overflow count and an optional add button. */
-export function AvatarGroup({ children, max, size = "md", shape = "circle", label, onAdd, addLabel = "Add people", decorative, className }: AvatarGroupProps) {
+export function AvatarGroup({ children, max, size = "md", shape = "circle", label, onAdd, addLabel = "Add people", decorative, stack = "end", className }: AvatarGroupProps) {
   const items = Children.toArray(children).filter((c): c is ReactElement<AvatarProps> => isValidElement(c));
   const { shown, hidden } = decorative ? { shown: items.length, hidden: 0 } : splitGroup(items.length, max);
   const rest = items.slice(shown).map((c) => c.props.label);
@@ -287,7 +291,9 @@ export function AvatarGroup({ children, max, size = "md", shape = "circle", labe
             // The lift says "you can point at this one"; a decorative stack has nothing to point at.
             !decorative && "transition-[translate] duration-(--kn-dur) ease-(--kn-ease-out) hover:z-10 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
             i > 0 && OVERLAP[size],
+            stack === "start" && "z-(--kn-stack) hover:z-30",
           )}
+          style={stack === "start" ? ({ "--kn-stack": shown - i } as CSSProperties) : undefined}
         >
           {cloneElement(child, decorative ? { size, shape, ring: true, decorative: true } : { size, shape, ring: true })}
         </span>

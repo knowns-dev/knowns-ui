@@ -106,10 +106,12 @@ export function SetupWizard({
   useEffect(() => {
     if (!syncUrl) return;
     const i = stepFromParam(new URLSearchParams(window.location.search).get(syncUrl), ids);
-    if (i !== null && i !== index) {
-      if (current === undefined) setOwn(i);
-      onCurrentChange?.(i);
-    }
+    // Moves to the step the URL names, the same way a step change does.
+    const goTo = (step: number) => {
+      if (current === undefined) setOwn(step);
+      onCurrentChange?.(step);
+    };
+    if (i !== null && i !== index) goTo(i);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

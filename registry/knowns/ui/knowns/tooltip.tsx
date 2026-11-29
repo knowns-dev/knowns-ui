@@ -83,12 +83,14 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
   const suppressed = disabled || (child ? isExpanded(child.props["aria-expanded"]) : false);
   const open = want && !suppressed;
   const { triggerRef, floatingRef, style, placement, portalHost, closing } = useFloating<HTMLSpanElement, HTMLDivElement>({ open, side, align, offset: 6 });
-  const warm = useRef(false);
+  // Shown again right after another tooltip closed: no delay and no fade.
+  const [warm, setWarm] = useState(false);
 
   const show = (now = false) => {
     clearTimeout(timer.current);
-    warm.current = Date.now() - lastClosed < WARM_MS;
-    timer.current = setTimeout(() => setWant(true), now || warm.current ? 0 : delay);
+    const w = Date.now() - lastClosed < WARM_MS;
+    setWarm(w);
+    timer.current = setTimeout(() => setWant(true), now || w ? 0 : delay);
   };
   const hide = (now = false) => {
     clearTimeout(timer.current);
@@ -137,8 +139,9 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
             role="tooltip"
             data-side={placement}
             data-state={closing ? "closed" : "open"}
-            data-warm={warm.current || undefined}
-            style={style}
+            data-warm={warm || undefined}
+            // A side placement hands back the room to the screen edge as maxWidth; keep the tooltip's own 16rem cap too, so a long note wraps.
+            style={style.maxWidth == null ? style : { ...style, maxWidth: `min(16rem, ${typeof style.maxWidth === "number" ? `${style.maxWidth}px` : style.maxWidth})` }}
             className={cn(
               "pointer-events-none z-[70] w-max max-w-64 rounded-[8px] bg-foreground px-2 py-1 text-xs leading-[1.35] font-medium text-background",
               "shadow-[0_6px_20px_-8px_rgb(0_0_0/0.35)]",
@@ -222,8 +225,11 @@ export function TooltipGroup({ children, delay, closeDelay = 140 }: TooltipGroup
   const activeRef = useRef<GroupEntry | null>(null);
   const pending = useRef<string | null>(null);
   const panelId = useId();
-  openRef.current = open;
-  activeRef.current = active;
+  // The latest values for the handlers below, written after each commit.
+  useLayoutEffect(() => {
+    openRef.current = open;
+    activeRef.current = active;
+  });
 
   const show = useCallback((entry: GroupEntry, now: boolean, d: number) => {
     clearTimeout(timer.current);
@@ -340,10 +346,19 @@ export function TooltipGroupHighlight({ className }: { className?: string }) {
 
 /** The one tooltip of a group: positioned with a translate so it can glide, sized from its content so it can morph. */
 function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open: boolean; panelId: string }) {
-  const { triggerRef, floatingRef, style, placement, portalHost, closing, ready } = useFloating<HTMLElement, HTMLDivElement>({ open, side: active?.side ?? "top", align: active?.align ?? "center", offset: 6 });
-  if (active) (triggerRef as { current: HTMLElement | null }).current = active.el;
+  const { floatingRef, style, placement, portalHost, closing, ready } = useFloating<HTMLElement, HTMLDivElement>({
+    open,
+    side: active?.side ?? "top",
+    align: active?.align ?? "center",
+    offset: 6,
+    // The trigger is the active entry's element (the last one stays while the tooltip leaves).
+    anchor: () => active?.el ?? null,
+  });
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  // Shown in place at least one painted frame ago: only then does a move glide. Kept off React state and written to
+  // the panel as data-glide, so the flag lands exactly when the effects below decide, with no render of its own.
   const settled = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
   // The label that was here a moment ago slides out toward where the tooltip came from; the new one slides in from the far side.
   const prev = useRef<GroupEntry | null>(null);
   const [leaving, setLeaving] = useState<{ entry: GroupEntry; dir: "fwd" | "back" } | null>(null);
@@ -385,6 +400,8 @@ function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open
     // shift reads axis, which is set in the same commit as leaving.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaving]);
+  // Measured after every commit (the label may change size); setBox bails out when the size is the same.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- no deps on purpose: any render can change the label's size
   useLayoutEffect(() => {
     const f = floatingRef.current;
     if (!f) return;
@@ -392,15 +409,22 @@ function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open
     const h = f.offsetHeight;
     setBox((b) => (b && b.w === w && b.h === h ? b : { w, h }));
   });
-  // Glide only once the tooltip has been shown in place: the first placement never travels from the corner.
-  const glide = settled.current && open;
-  useEffect(() => {
-    if (open && ready) settled.current = true;
+  // Glide only once the tooltip has been shown in place: the first placement never travels from the corner. Before
+  // every paint: closing drops the glide at once, a reopen while it is still leaving keeps it, fully closed resets it.
+  useLayoutEffect(() => {
     if (!open && !closing) {
-      settled.current = false;
       prev.current = null;
+      settled.current = false;
     }
+    if (settled.current && open) panel.current?.setAttribute("data-glide", "true");
+    else panel.current?.removeAttribute("data-glide");
   });
+  // After the first placement has painted, later moves glide.
+  useEffect(() => {
+    if (!open || !ready || settled.current) return;
+    settled.current = true;
+    panel.current?.setAttribute("data-glide", "true");
+  }, [open, ready]);
   if (!portalHost || !active) return null;
   const x = typeof style.left === "number" ? style.left : 0;
   const y = typeof style.top === "number" ? style.top : 0;
@@ -422,7 +446,7 @@ function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open
         role="tooltip"
         data-side={placement}
         data-state={closing ? "closed" : "open"}
-        data-glide={glide || undefined}
+        ref={panel}
         style={{ position: "absolute", left: 0, top: 0, translate: `${x}px ${y}px`, width: box?.w, height: box?.h, visibility: style.visibility }}
         className={cn(
           "overflow-hidden rounded-[8px] bg-foreground text-xs leading-[1.35] font-medium text-background",

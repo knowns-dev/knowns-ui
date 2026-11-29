@@ -139,11 +139,10 @@ export function AiAnswer({
     if (!text.startsWith(prevText.current.slice(0, Math.max(0, prevText.current.length - 12)))) setShown(0);
     prevText.current = text;
   }, [text]);
+  // Without the reveal every word shows at once.
+  if (!animate && shown !== total) setShown(total);
   useEffect(() => {
-    if (!animate) {
-      setShown(total);
-      return;
-    }
+    if (!animate) return;
     let raf = 0;
     let last = performance.now();
     let acc = 0;
@@ -175,10 +174,13 @@ export function AiAnswer({
   const [reason, setReason] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
 
-  useEffect(() => {
+  // A new question clears the rating.
+  const [ratedQuestion, setRatedQuestion] = useState(question);
+  if (ratedQuestion !== question) {
+    setRatedQuestion(question);
     setRating(null);
     setReason(null);
-  }, [question]);
+  }
 
   const maxPills = 3;
   const pills = allSources ? sources : sources.slice(0, maxPills);
@@ -561,7 +563,7 @@ function Citation({ n, source, hot, onHot, animate }: { n: number; source?: Answ
           role="tooltip"
           style={{ left: at.x, top: at.y }}
           className={cn(
-            "fixed z-[60] w-64 -translate-x-1/2 rounded-xl border bg-popover p-3 text-left text-[12.5px] leading-snug text-popover-foreground",
+            "fixed z-[60] w-64 -translate-x-1/2 rounded-xl border border-border bg-popover p-3 text-left text-[12.5px] leading-snug text-popover-foreground",
             "shadow-[0_12px_32px_-12px_rgb(0_0_0/0.3)] animate-[kn-rise_var(--kn-dur-fast)_var(--kn-ease-out)_both]",
             !at.below && "-translate-y-full",
           )}

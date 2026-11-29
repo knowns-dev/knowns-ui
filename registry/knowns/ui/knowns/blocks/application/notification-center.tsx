@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="notification-center" type="block" title="Notification center" description="A bell with an unread count and a panel of notifications: tabs, day groups, read state, agent actions and an endless list; a sheet on phones." */
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Avatar } from "@/registry/knowns/ui/knowns/avatar";
 import { Button } from "@/registry/knowns/ui/knowns/button";
@@ -130,21 +130,23 @@ export function NotificationPanel({
   const unreadHere = unreadCount(items, tab);
   const listId = useId();
 
-  // Tell screen readers what arrived (a polite live region), but not on the first render.
-  const seen = useRef<Set<string> | null>(null);
+  // Tell screen readers what arrived (a polite live region), but not on the first render. Keyed by the ids, so a
+  // rebuilt array with the same items settles in one pass.
+  const ids = items.map((i) => i.id).join("\u0000");
+  const [seenIds, setSeenIds] = useState(ids);
   const [announce, setAnnounce] = useState("");
-  useEffect(() => {
-    if (seen.current) {
-      const fresh = arrivals(seen.current, items);
-      if (fresh.length) setAnnounce(fresh.length === 1 ? "1 new notification" : `${fresh.length} new notifications`);
-    }
-    seen.current = new Set(items.map((i) => i.id));
-  }, [items]);
+  if (seenIds !== ids) {
+    setSeenIds(ids);
+    const fresh = arrivals(new Set(seenIds ? seenIds.split("\u0000") : []), items);
+    if (fresh.length) setAnnounce(fresh.length === 1 ? "1 new notification" : `${fresh.length} new notifications`);
+  }
 
   // Endless list: load more when the sentinel scrolls into view.
   const sentinel = useRef<HTMLDivElement>(null);
   const loadRef = useRef(onLoadMore);
-  loadRef.current = onLoadMore;
+  useLayoutEffect(() => {
+    loadRef.current = onLoadMore;
+  });
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !hasMore || loadingMore || typeof IntersectionObserver === "undefined") return;

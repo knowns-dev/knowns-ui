@@ -61,7 +61,7 @@ export function DocsStep({ title, children }: { title: ReactNode; children?: Rea
     <li className="relative grid grid-cols-[28px_minmax(0,1fr)] gap-x-4 pb-6 [counter-increment:kn-step] last:pb-0">
       {/* The rail: a number disc, then a line down to the next step. */}
       <span aria-hidden="true" className="relative row-span-2 flex justify-center">
-        <span className="z-[1] grid size-7 place-items-center rounded-full border bg-card font-mono text-[12px] font-medium tabular-nums before:content-[counter(kn-step)]" />
+        <span className="z-[1] grid size-7 place-items-center rounded-full border border-border bg-card font-mono text-[12px] font-medium tabular-nums before:content-[counter(kn-step)]" />
         <span className="absolute top-8 bottom-[-20px] w-px bg-border [li:last-child_&]:hidden" />
       </span>
       <div className="min-h-7 pt-1 text-[14px] font-medium">{title}</div>
@@ -302,6 +302,7 @@ export function DocsInstall({ targets, manual, packageManager, onPackageManagerC
   useEffect(() => {
     if (tab !== "manual" || plan || typeof manual !== "function") return;
     let live = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a failed load as a new one starts; the result itself arrives asynchronously
     setError(false);
     manual().then(
       (p) => live && setPlan(p),
@@ -311,9 +312,12 @@ export function DocsInstall({ targets, manual, packageManager, onPackageManagerC
       live = false;
     };
   }, [tab, plan, manual]);
-  useEffect(() => {
+  // A new manual plan object replaces the shown one (a loader function is left to the effect above).
+  const [planFor, setPlanFor] = useState(() => manual);
+  if (planFor !== manual) {
+    setPlanFor(() => manual);
     if (typeof manual === "object") setPlan(manual);
-  }, [manual]);
+  }
 
   if (locked) return <div className={className}>{locked}</div>;
   const cmds = commands ?? (Object.fromEntries(PACKAGE_MANAGERS.map((p) => [p, shadcnAdd(p, targets)])) as Record<PackageManager, string>);

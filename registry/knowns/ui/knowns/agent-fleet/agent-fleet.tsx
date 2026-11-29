@@ -157,7 +157,7 @@ type Sizes = (typeof DENSITY)[FleetDensity];
 
 /* Quiet surface: faint hairline, a thin inner top light, a deeper card in dark mode. */
 const CARD = cn(
-  "relative rounded-xl border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-card",
+  "relative rounded-xl border border-border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-card",
   "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_5%,transparent),0_1px_2px_rgb(0_0_0/0.04)]",
   "dark:[background:color-mix(in_srgb,var(--card)_70%,#000)] dark:shadow-[inset_0_1px_0_color-mix(in_srgb,var(--foreground)_7%,transparent),0_8px_20px_-12px_rgb(0_0_0/0.5)]",
 );
@@ -232,6 +232,7 @@ function useNow(on: boolean, fixed?: number) {
   const [t, setT] = useState(() => Date.now());
   useEffect(() => {
     if (!on || fixed !== undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resyncs the clock the moment it starts; Date.now cannot run during render
     setT(Date.now());
     const id = setInterval(() => setT(Date.now()), 1000);
     return () => clearInterval(id);
@@ -315,7 +316,7 @@ function Logo({ agent, z, size }: { agent: FleetAgent; z: Sizes; size?: string }
     <span
       aria-hidden
       className={cn(
-        "grid flex-none place-items-center border [border-color:color-mix(in_srgb,var(--foreground)_7%,transparent)] bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] text-muted-foreground [&_svg]:size-full",
+        "grid flex-none place-items-center border border-border [border-color:color-mix(in_srgb,var(--foreground)_7%,transparent)] bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] text-muted-foreground [&_svg]:size-full",
         size ?? z.logo,
       )}
     >
@@ -340,7 +341,7 @@ function ToolTile({ tool }: { tool?: string }) {
     <span
       aria-hidden
       title={tool}
-      className="grid size-6 flex-none place-items-center rounded-md border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-card text-muted-foreground [&>*]:size-4 [&_svg]:size-full dark:[background:color-mix(in_srgb,var(--card)_80%,#000)]"
+      className="grid size-6 flex-none place-items-center rounded-md border border-border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-card text-muted-foreground [&>*]:size-4 [&_svg]:size-full dark:[background:color-mix(in_srgb,var(--card)_80%,#000)]"
     >
       {(tool && toolMark(tool)) ?? <TaskGlyph />}
     </span>
@@ -353,7 +354,7 @@ function ToolChip({ tools, max = 3, z }: { tools: string[]; max?: number; z: Siz
   return (
     <span
       aria-label={`Tools: ${tools.join(", ")}`}
-      className={cn("inline-flex flex-none items-center gap-1 rounded-md border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-[color-mix(in_srgb,var(--foreground)_3%,transparent)] px-1", z.chip)}
+      className={cn("inline-flex flex-none items-center gap-1 rounded-md border border-border [border-color:color-mix(in_srgb,var(--foreground)_8%,transparent)] bg-[color-mix(in_srgb,var(--foreground)_3%,transparent)] px-1", z.chip)}
     >
       {tools.slice(0, max).map((t) => {
         const mark = toolMark(t);
@@ -434,8 +435,7 @@ function TasksPopover({
   resolve?: (a: FleetAgent, action: FleetAction) => void;
   onClose: (refocus: boolean) => void;
 }) {
-  const { triggerRef, floatingRef, style, portalHost, ready } = useFloating<HTMLElement, HTMLDivElement>({ open: true, side: "bottom", align: "start", offset: 8 });
-  triggerRef.current = anchor;
+  const { floatingRef, style, portalHost, ready } = useFloating<HTMLElement, HTMLDivElement>({ open: true, side: "bottom", align: "start", offset: 8, anchor: () => anchor });
   const list = useRef<HTMLUListElement>(null);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const known = useRef<Set<string> | null>(null);
@@ -454,7 +454,9 @@ function TasksPopover({
   }, [ready]);
 
   const close = useRef(onClose);
-  close.current = onClose;
+  useLayoutEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
@@ -494,10 +496,12 @@ function TasksPopover({
     const time = s.startedAt !== undefined ? formatDuration((s.endedAt ?? now) - s.startedAt) : "";
     const expanded = openRow === s.id && !!s.summary;
     return (
-      <li
-        key={s.id}
+      <li key={s.id}>
+      {/* The row is a disclosure when it has a summary (aria-expanded needs a button role); otherwise a labelled group. */}
+      <div
         data-task-row
         tabIndex={-1}
+        role={s.summary ? "button" : "group"}
         aria-label={`${s.title}, ${s.state === "running" ? "running" : s.state === "failed" ? "failed" : "done"}${time ? `, ${time}` : ""}`}
         aria-expanded={s.summary ? expanded : undefined}
         onClick={() => setOpenRow(expanded ? null : s.id)}
@@ -532,6 +536,7 @@ function TasksPopover({
           )}
         </span>
         {expanded && <span className="pt-1 pl-9 text-[13px] leading-snug text-muted-foreground">{s.summary}</span>}
+      </div>
       </li>
     );
   };
@@ -561,6 +566,7 @@ function TasksPopover({
         onKeyDown={onListKey}
         className="flex flex-col gap-0.5 rounded-xl bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-1.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.06)] dark:bg-[color-mix(in_srgb,#000_28%,transparent)]"
       >
+        {/* eslint-disable-next-line react-hooks/refs -- rows compare against the steps of the last commit (a ref written in an effect); state would end the rise a render early */}
         {steps.map(row)}
         {waiting && (
           <li data-task-row tabIndex={-1} className="flex min-h-11 flex-wrap items-center gap-3 rounded-lg px-2.5 py-1.5 outline-none focus-visible:shadow-[inset_0_0_0_1.5px_var(--fleet-wire)]">
@@ -582,7 +588,7 @@ function TasksPopover({
             )}
           </li>
         )}
-        {!steps.length && !waiting && <li className="px-2.5 py-3 text-[13.5px] text-muted-foreground">{agent.name} hasn't started a task.</li>}
+        {!steps.length && !waiting && <li className="px-2.5 py-3 text-[13.5px] text-muted-foreground">{agent.name} hasn&apos;t started a task.</li>}
       </ul>
     </div>,
     portalHost,
@@ -677,7 +683,7 @@ export function AgentFleet({
   const panelRoot = trail.length > 1 ? trail[trail.length - 1] : shown;
   const drilled = !!shown && !!panelRoot && panelRoot !== shown;
   const limit = expandAll ? EXPAND_MAX : INLINE;
-  const expanded = useMemo(() => (panelRoot ? inlineExpanded(panelRoot, limit) : new Set<string>()), [panelRoot, limit]);
+  const expanded = panelRoot ? inlineExpanded(panelRoot, limit) : new Set<string>();
   const revealKey = `${shownId}|${path.join("/")}|${expandAll ? 1 : 0}`;
   const deepest = panelRoot ? Math.max(0, ...walk(panelRoot).map((a) => (depths.get(a.id) ?? 0) - (depths.get(panelRoot.id) ?? 0))) : 0;
 
@@ -794,6 +800,8 @@ export function AgentFleet({
   const wrap = useRef<HTMLDivElement>(null);
   const [geo, setGeo] = useState<{ key: string; for: string; wires: Wire[]; dots: Dot[]; left: number }>({ key: "", for: "", wires: [], dots: [], left: 0 });
   const [, bump] = useState(0);
+  // No connectors without an open tree panel: clear them in render, so the panel never paints with stale lines.
+  if ((!shown || !panelRoot || list) && geo.key) setGeo({ key: "", for: "", wires: [], dots: [], left: 0 });
   useLayoutEffect(() => {
     const w = wrap.current;
     if (!w) return;
@@ -801,12 +809,10 @@ export function AgentFleet({
     ro.observe(w);
     return () => ro.disconnect();
   }, [fleet.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- measures the connectors after every commit; the key check ends the loop
   useLayoutEffect(() => {
     const w = wrap.current;
-    if (!w || !shown || !panelRoot || list) {
-      if (geo.key) setGeo({ key: "", for: "", wires: [], dots: [], left: 0 });
-      return;
-    }
+    if (!w || !shown || !panelRoot || list) return;
     // Everything in the wrapper's layout px (what the SVG draws in), so CSS zoom or a scaled parent can't shift the lines.
     const wrapW = w.offsetWidth;
     // The tree column may be mid-slide (a transform): measure where its cards will settle.

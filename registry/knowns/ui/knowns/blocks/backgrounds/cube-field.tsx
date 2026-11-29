@@ -386,6 +386,7 @@ export function CubeField({
       unwatchContent();
       unwatch();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clearKey stands for `clear`, a stable key for an inline rect
   }, [mode, pitch, height, glow, k, glowCss, clearKey, wave]);
 
   // Motion: the springs step while the wave runs or anything is still moving; otherwise the loop idles.

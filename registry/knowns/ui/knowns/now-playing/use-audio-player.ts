@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface AudioPlayer {
   /** Seconds played. */
@@ -30,12 +30,18 @@ export function useAudioPlayer(src: string | undefined, { onEnded, autoPlay = fa
   const [playing, setPlaying] = useState(false);
   const [volume, setVol] = useState(100);
   const ended = useRef(onEnded);
-  ended.current = onEnded;
+  useLayoutEffect(() => {
+    ended.current = onEnded;
+  });
   const was = useRef(autoPlay);
+  // The same element as `audio`, held in a ref so effects and handlers can set its src, time and volume.
+  const el$ = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const el = new Audio();
     el.preload = "metadata";
+    el$.current = el;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the element exists only on the client, so it is created after mount
     setAudio(el);
     const sync = () => {
       setPosition(el.currentTime);
@@ -55,16 +61,23 @@ export function useAudioPlayer(src: string | undefined, { onEnded, autoPlay = fa
       el.removeEventListener("ended", done);
       el.pause();
       el.removeAttribute("src");
+      el$.current = null;
       setAudio(null);
     };
   }, []);
 
+  // A new file starts at 0: reset in the render that brings it; the effect below loads it into the element.
+  const [loaded, setLoaded] = useState(src);
+  if (loaded !== src) {
+    setLoaded(src);
+    if (audio && src) setPosition(0);
+  }
   useEffect(() => {
-    if (!audio || !src) return;
-    was.current = was.current || !audio.paused;
-    audio.src = src;
-    setPosition(0);
-    if (was.current) void audio.play().catch(() => {});
+    const el = el$.current;
+    if (!audio || !el || !src) return;
+    was.current = was.current || !el.paused;
+    el.src = src;
+    if (was.current) void el.play().catch(() => {});
   }, [audio, src]);
 
   const play = useCallback(() => {
@@ -78,15 +91,17 @@ export function useAudioPlayer(src: string | undefined, { onEnded, autoPlay = fa
   const toggle = useCallback(() => (audio && !audio.paused ? pause() : play()), [audio, play, pause]);
   const seek = useCallback(
     (s: number) => {
-      if (!audio) return;
-      audio.currentTime = Math.max(0, s);
-      setPosition(audio.currentTime);
+      const el = el$.current;
+      if (!audio || !el) return;
+      el.currentTime = Math.max(0, s);
+      setPosition(el.currentTime);
     },
     [audio],
   );
   const setVolume = useCallback(
     (v: number) => {
-      if (audio) audio.volume = Math.min(1, Math.max(0, v / 100));
+      const el = el$.current;
+      if (audio && el) el.volume = Math.min(1, Math.max(0, v / 100));
     },
     [audio],
   );

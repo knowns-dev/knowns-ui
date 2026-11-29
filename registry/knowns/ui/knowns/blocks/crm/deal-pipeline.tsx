@@ -83,7 +83,7 @@ const Grip = () => (
 export function DealCardView({ deal, currency = "USD", today, className }: { deal: Deal; currency?: string; today?: string; className?: string }) {
   const state = closeState(deal.close, today);
   return (
-    <div className={cn("rounded-xl border bg-card px-3 py-2.5 text-card-foreground shadow-xs", className)}>
+    <div className={cn("rounded-xl border border-border bg-card px-3 py-2.5 text-card-foreground shadow-xs", className)}>
       <div className="flex items-start gap-1.5">
         <span data-grip className="-my-1 -ml-1.5 flex touch-none items-center self-stretch px-1 text-muted-foreground/60" aria-hidden>
           <Grip />
@@ -184,6 +184,7 @@ export function DealPipeline({
   // FLIP: after every change of order, each card that moved glides from where it was to where it is, with a translate
   // only (transform is the one property that never re-lays out). The floating copy while dragging is not a card here: it
   // is fixed to the pointer and has no transition. Reduced motion and the first paint snap.
+  const ghosting = Boolean(gesture?.ghost);
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -210,7 +211,7 @@ export function DealPipeline({
       if (from) el.animate([{ transform: `translate(${from.x / k}px, ${from.y / k}px)` }, { transform: "translate(0, 0)" }], { duration: MOTION.slow, easing: EASE.inOut });
     }
     layouts.current = next;
-  }, [shown, gesture?.ghost ? 1 : 0]);
+  }, [shown, ghosting]);
 
   const where = (list: Deal[], id: string) => {
     const at = positionOf(list, id);
@@ -354,7 +355,7 @@ export function DealPipeline({
   const sizeText = (n: number) => `${n} ${n === 1 ? "deal" : "deals"}`;
 
   return (
-    <div ref={rootRef} className={cn("relative", surface === "panel" && "rounded-2xl border bg-card p-4 shadow-xs", "text-foreground", className)} aria-label={ariaLabel} role="group">
+    <div ref={rootRef} className={cn("relative", surface === "panel" && "rounded-2xl border border-border bg-card p-4 shadow-xs", "text-foreground", className)} aria-label={ariaLabel} role="group">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           {title && <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>}
@@ -422,7 +423,7 @@ export function DealPipeline({
                   );
                 })}
                 {list.length === 0 && (
-                  <li className="grid flex-1 place-items-center rounded-xl border border-dashed px-3 py-4 text-center text-[12px] text-muted-foreground">{stage.locked ? "Filled by the system" : "No deals"}</li>
+                  <li className="grid flex-1 place-items-center rounded-xl border border-border border-dashed px-3 py-4 text-center text-[12px] text-muted-foreground">{stage.locked ? "Filled by the system" : "No deals"}</li>
                 )}
               </ul>
             </section>

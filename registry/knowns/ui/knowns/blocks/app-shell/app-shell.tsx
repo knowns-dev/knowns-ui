@@ -37,6 +37,8 @@ export interface AppShellGroup {
   items: SidebarNode[];
   /** The label folds the group. Default true. */
   collapsible?: boolean;
+  /** "caps": a small uppercase label, for a sidebar of grouped sections. Default "default". */
+  labelStyle?: "default" | "caps";
 }
 
 export interface AppShellProps {
@@ -112,6 +114,7 @@ const SearchGlyph = () => (
 function TopbarSearch({ onOpen, label = "Search" }: { onOpen: () => void; label?: string }) {
   // Read after mount so the server and the first client render agree.
   const [mac, setMac] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the platform is read after mount so the server and first client render agree
   useEffect(() => setMac(/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)), []);
   return (
     <>
@@ -184,7 +187,7 @@ export function AppShell({
         <SidebarContent className={cn(!workspaces?.length && "pt-3")}>
           <SidebarNav items={nav} active={active} onSelect={onSelect} linkAs={linkAs} label={named(label)} storageKey={storageKey && `${storageKey}:nav`} />
           {groups.map((g) => (
-            <SidebarGroup key={g.id} label={g.label} collapsible={g.collapsible ?? true}>
+            <SidebarGroup key={g.id} label={g.label} collapsible={g.collapsible ?? true} labelStyle={g.labelStyle}>
               <SidebarNav items={g.items} active={active} onSelect={onSelect} linkAs={linkAs} label={named(g.label)} storageKey={storageKey && `${storageKey}:${g.id}`} />
             </SidebarGroup>
           ))}

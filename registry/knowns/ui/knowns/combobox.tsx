@@ -272,6 +272,9 @@ export function Combobox(props: ComboboxProps) {
   const visible = useMemo(() => groupOptions(filterOptions(options, query)), [options, query]);
   const flat = useMemo(() => visible.flatMap((g) => g.options), [visible]);
 
+  /** The element keyboard focus lives on: the trigger button, or the inline input in tags mode. */
+  const focusControl = () => (tags ? inline.current : (triggerRef.current as HTMLElement | null))?.focus();
+
   /* Starting highlight on open, and after the query changes. */
   useLayoutEffect(() => {
     if (!open) return;
@@ -291,12 +294,13 @@ export function Combobox(props: ComboboxProps) {
   /* Name the listbox like the control: aria-label, else the <label for> text (Field). */
   useLayoutEffect(() => {
     if (!open) return;
-    setListName(label ?? document.querySelector(`label[for="${CSS.escape(controlId)}"]`)?.textContent?.replace("*", "").trim() ?? undefined);
+    // The name is read from the DOM (the <label for> text) after mount.
+    const readName = () => setListName(label ?? document.querySelector(`label[for="${CSS.escape(controlId)}"]`)?.textContent?.replace("*", "").trim() ?? undefined);
+    readName();
   }, [open, label, controlId]);
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
+  // A closed list has no query.
+  if (!open && query !== "") setQuery("");
 
   /* Focus the popup search field once the popup is placed. */
   useEffect(() => {
@@ -306,7 +310,9 @@ export function Combobox(props: ComboboxProps) {
   /* Dialog: Dialog's own effect calls showModal() first (child effects run before ours); then measure, and
      after it closes put focus back on the control (focus can't move out of an open modal). */
   useEffect(() => {
-    setDialogShown(open && asDialog);
+    // Set here, not in render: it must follow Dialog's own effect, which calls showModal() before the list is measured.
+    const show = () => setDialogShown(open && asDialog);
+    show();
     if (!open && refocusAfterDialog.current) {
       refocusAfterDialog.current = false;
       focusControl();
@@ -331,8 +337,6 @@ export function Combobox(props: ComboboxProps) {
   /** Values with a check mark: the draft while a multi-select dialog is open. */
   const checked = asDialog && multiple ? draft : selected;
 
-  /** The element keyboard focus lives on: the trigger button, or the inline input in tags mode. */
-  const focusControl = () => (tags ? inline.current : (triggerRef.current as HTMLElement | null))?.focus();
   const close = (refocus: boolean) => {
     setOpen(false);
     if (!refocus) return;

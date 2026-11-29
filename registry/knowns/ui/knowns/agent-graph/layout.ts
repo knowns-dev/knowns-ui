@@ -25,6 +25,8 @@ export type Layout = {
    * would draw through other tiles, computed from live positions so it follows the animation. Null: default.
    */
   routeFor?: (child: string, parent: Pt, child_: Pt) => Pt[] | null;
+  /** Bipartite layouts only: the route of any link a → b from live positions (null: the default). Takes precedence over routeFor. */
+  linkRoute?: (a: string, b: string, A: Pt, B: Pt) => Pt[] | null;
   lead?: string;
   /** Stable center layout only: true when this layout was computed from scratch. */
   full?: boolean;

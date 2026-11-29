@@ -146,7 +146,7 @@ export function Badge({
     SIZE[size],
     pill ? cn("rounded-full", PILL_PAD[size]) : RADIUS[size],
     variant === "soft" && SOFT[tone],
-    variant === "outline" && cn("border", OUTLINE[tone]),
+    variant === "outline" && cn("border border-border", OUTLINE[tone]),
     variant === "solid" && SOLID[tone],
     variant === "overlay" && OVERLAY[tone],
     (onClick || onRemove) && ease,

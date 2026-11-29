@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="gradient-floor" type="block" title="Gradient Floor" description="A lit floor that rises from the bottom edge: two soft gradient layers drift and breathe, and pulse(x) sends a wave across it from a ref or from other pieces (Prompt Keyboard sends one per key). CSS and the Web Animations API, no blur filter, no per-frame JavaScript." */
 
-import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 import { EASE } from "@/registry/knowns/lib/knowns/motion-utils";
 import { BackgroundFrame } from "./background-frame";
@@ -73,7 +73,9 @@ export function GradientFloor({ speed, color, mask = "none", focus, intensity, p
 
   // Latest values for the pulse function the bus and the ref share (no re-subscribe on every render).
   const state = useRef({ live, s, k, c1, c2 });
-  state.current = { live, s, k, c1, c2 };
+  useLayoutEffect(() => {
+    state.current = { live, s, k, c1, c2 };
+  });
 
   const pulse = useCallback((x = 0.5, strength = 1) => {
     const host = waves.current;

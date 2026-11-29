@@ -196,6 +196,7 @@ function useSystemDark() {
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
     const m = matchMedia("(prefers-color-scheme: dark)");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the OS scheme is read after mount so the server and first client render agree
     setDark(m.matches);
     const on = () => setDark(m.matches);
     m.addEventListener("change", on);
@@ -219,6 +220,7 @@ export function ThemeToggle({ theme, onThemeChange, defaultTheme = "system", sto
   const [mounted, setMounted] = useState(false);
   const systemDark = useSystemDark();
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is read after mount so the server and first client render agree
     setMounted(true);
     if (!controlled) setOwn(readStored(storageKey, defaultTheme));
   }, [controlled, storageKey, defaultTheme]);

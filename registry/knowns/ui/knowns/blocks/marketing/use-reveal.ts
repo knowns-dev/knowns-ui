@@ -12,8 +12,10 @@ export type RevealPhase = "idle" | "armed" | "in";
 export function useReveal(ref: RefObject<HTMLElement | null>): RevealPhase {
   const [phase, setPhase] = useState<RevealPhase>("idle");
   useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reduced motion and observer support are read on the client, before the first paint
+    if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") return setPhase("in");
     const el = ref.current;
-    if (!el || prefersReducedMotion() || typeof IntersectionObserver === "undefined") return setPhase("in");
+    if (!el) return setPhase("in");
     const r = el.getBoundingClientRect();
     // Already on screen at mount: show it as is, with no entrance to replay.
     if (r.top < window.innerHeight * 0.9 && r.bottom > 0) return setPhase("in");

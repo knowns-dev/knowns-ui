@@ -82,10 +82,13 @@ export function GridPattern({
   const initial = useMemo(() => (Array.isArray(squares) ? squares : gridSquares(dims.cols, dims.rows, squares, seed)), [squares, dims.cols, dims.rows, seed]);
   const [lit, setLit] = useState(initial);
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
-  useEffect(() => {
+  // A new square set resets the rotation; `initial` is memoised on props, so this settles in one pass.
+  const [litFor, setLitFor] = useState(initial);
+  if (litFor !== initial) {
+    setLitFor(initial);
     setLit(initial);
     setOff(new Set());
-  }, [initial]);
+  }
 
   // Rotation: fade the moving squares out, move them, fade them back in.
   const every = rotate === true ? 4 : typeof rotate === "number" ? rotate : 0;

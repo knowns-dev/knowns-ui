@@ -111,7 +111,7 @@ export function beamPath(note: Box, line: Box): string {
   return `M ${f(sx)} ${f(ny)} C ${f(out)} ${f(ny)}, ${f(out)} ${f(ly)}, ${f(ex)} ${f(ly)}`;
 }
 
-const SURFACE = "rounded-xl border bg-card";
+const SURFACE = "rounded-xl border border-border bg-card";
 const ACCENT = "var(--kn-accent, var(--color-indigo-500))";
 const DUR = "var(--kn-dur)";
 const FAST = "var(--kn-dur-fast)";
@@ -146,7 +146,7 @@ function Bubble({ m, style, fold }: { m: MemoryMessage; style?: CSSProperties; f
   const user = m.from === "user";
   return (
     <div className={cn("kncm-b flex", user ? "justify-end" : "justify-start")} data-fold={fold ? "" : undefined} style={style}>
-      <span className={cn("max-w-[88%] truncate rounded-lg px-2 py-[3px] text-[11px] leading-[16px]", user ? "bg-muted text-foreground" : "border bg-card text-muted-foreground")}>{m.text}</span>
+      <span className={cn("max-w-[88%] truncate rounded-lg px-2 py-[3px] text-[11px] leading-[16px]", user ? "bg-muted text-foreground" : "border border-border bg-card text-muted-foreground")}>{m.text}</span>
     </div>
   );
 }
@@ -208,11 +208,17 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
   const shown: MemoryPhase = still ? "recall" : phase;
   const view = phaseView(shown);
 
+  // The lines of the last commit: the thread is sliced every render, and the fold below only restarts on a phase or cycle.
+  const lines = useRef(messages);
+  useLayoutEffect(() => {
+    lines.current = messages;
+  });
   // Measure the lines and the shelf slots when the fold starts, and launch copies of the lines toward their slots.
   useLayoutEffect(() => {
     const st = stage.current;
     if (quiet || !st || still) return;
     if (phase !== "compact") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the flights in the same layout pass that would measure them
       setFlights([]);
       setFly(false);
       return;
@@ -222,7 +228,7 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
     const slots = [...st.querySelectorAll<HTMLElement>("[data-cm-slot]")];
     if (!slots.length) return;
     const next = bubbles.flatMap((b, i): Flight[] => {
-      const m = messages[i];
+      const m = lines.current[i];
       const slot = slots[slotFor(i, bubbles.length, slots.length)];
       if (!m || !slot) return [];
       const from = rel(b.firstElementChild ?? b, base);
@@ -233,16 +239,18 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
     setFly(false);
     const id = requestAnimationFrame(() => requestAnimationFrame(() => setFly(true)));
     return () => cancelAnimationFrame(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, cycle, quiet, still]);
 
   // Measure the recalled note and the Recalled line for the drawn line; keep it right when the card resizes.
   useLayoutEffect(() => {
-    const st = stage.current;
-    if (quiet || !st || !view.recallOn) {
+    if (quiet || !view.recallOn) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the line goes in the same layout pass that would measure it
       setBeam(null);
       return;
     }
+    // The stage always renders when not quiet.
+    const st = stage.current;
+    if (!st) return;
     const measure = () => {
       const base = st.getBoundingClientRect();
       const n = st.querySelector("[data-cm-hot]");
@@ -259,11 +267,13 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
 
   // The line is drawn after it mounts, so the stroke has somewhere to travel from.
   const hasBeam = beam !== null;
+  const drawable = hasBeam && view.recallOn;
+  if (!drawable && drawn) setDrawn(false);
   useEffect(() => {
-    if (!hasBeam || !view.recallOn) return setDrawn(false);
+    if (!drawable) return;
     const id = requestAnimationFrame(() => requestAnimationFrame(() => setDrawn(true)));
     return () => cancelAnimationFrame(id);
-  }, [hasBeam, view.recallOn, cycle]);
+  }, [drawable, cycle]);
 
   const move = quiet ? "none" : "translateY(6px) scale(.97)";
   const tr = (extra = 0) => (still ? "none" : `opacity ${DUR} ${EASE} ${extra}ms, transform ${DUR} ${EASE} ${extra}ms`);
@@ -296,8 +306,9 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
           </ul>
           <div className="mt-2 flex items-start gap-1.5 border-t pt-2">
             <span className="flex-none pt-[3px] text-[11px] text-muted-foreground">Next run</span>
-            <div className="min-w-0 flex-1 rounded-[4px] border-l-2 py-[3px] pr-1 pl-2" style={{ borderColor: lit ? ACCENT : "var(--border)", opacity: lit ? 1 : 0.5, transition: tr() }}>
-              <span className="text-[11px] leading-[16px] text-foreground">{lit && chosen ? chosen.text : "Waiting for a question"}</span>
+            <div className="flex min-w-0 flex-1 items-start gap-1.5 rounded-[4px] py-[3px] pr-1 pl-1.5" style={{ background: lit ? `color-mix(in srgb, ${ACCENT} 9%, transparent)` : "transparent", opacity: lit ? 1 : 0.5, transition: tr() }}>
+              <span aria-hidden="true" className="mt-[5px] size-1.5 flex-none rounded-full" style={{ background: lit ? ACCENT : "var(--border)", transition: tr() }} />
+              <span className="min-w-0 text-[11px] leading-[16px] text-foreground">{lit && chosen ? chosen.text : "Waiting for a question"}</span>
             </div>
           </div>
         </div>
@@ -348,9 +359,9 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
                 const dim = view.recallOn && !hot;
                 return (
                   <li key={n.id} className="relative" data-cm-slot="" data-cm-hot={hot ? "" : undefined}>
-                    <span className="absolute inset-0 rounded-lg border border-dashed" style={{ opacity: view.notesIn ? 0 : 1, transition: tr() }} />
+                    <span className="absolute inset-0 rounded-lg border border-border border-dashed" style={{ opacity: view.notesIn ? 0 : 1, transition: tr() }} />
                     <span
-                      className="relative flex min-h-[26px] items-center gap-2 rounded-lg border px-2 py-[3px]"
+                      className="relative flex min-h-[26px] items-center gap-2 rounded-lg border border-border px-2 py-[3px]"
                       style={{
                         opacity: view.notesIn ? (dim ? 0.55 : 1) : 0,
                         transform: view.notesIn ? "none" : move,
@@ -380,7 +391,7 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
               {/* Before the run arrives (wide) the panel keeps its place: quiet dashed slots, like the memory shelf. */}
               <div className="absolute inset-0 flex flex-col gap-1.5" style={{ opacity: view.recallOn ? 0 : 1, transition: tr() }}>
                 {[26, 46, 46].map((h, i) => (
-                  <span key={i} className="rounded-lg border border-dashed" style={{ height: h }} />
+                  <span key={i} className="rounded-lg border border-border border-dashed" style={{ height: h }} />
                 ))}
               </div>
               <div className="flex flex-col gap-1.5">
@@ -388,8 +399,8 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
               {chosen && (
                 <div data-cm-line="">
                   <div
-                    className="flex items-start gap-1.5 rounded-[4px] border-l-2 py-[3px] pr-1.5 pl-2"
-                    style={{ borderColor: ACCENT, background: `color-mix(in srgb, ${ACCENT} 9%, transparent)`, opacity: view.recallOn ? 1 : 0, transform: view.recallOn ? "none" : move, transition: tr(view.recallOn ? 640 : 0) }}
+                    className="flex items-start gap-1.5 rounded-[4px] py-[3px] pr-1.5 pl-1.5"
+                    style={{ background: `color-mix(in srgb, ${ACCENT} 9%, transparent)`, opacity: view.recallOn ? 1 : 0, transform: view.recallOn ? "none" : move, transition: tr(view.recallOn ? 640 : 0) }}
                   >
                     <Badge size="sm" tone="accent" className="mt-px flex-none">
                       Recalled
@@ -399,7 +410,7 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
                 </div>
               )}
               <div className="flex justify-start" style={{ opacity: view.recallOn ? 1 : 0, transform: view.recallOn ? "none" : move, transition: tr(view.recallOn ? 800 : 0) }}>
-                <span className="max-w-[94%] rounded-lg border bg-card px-2 py-1 text-[11px] leading-[15px] text-muted-foreground">{answer}</span>
+                <span className="max-w-[94%] rounded-lg border border-border bg-card px-2 py-1 text-[11px] leading-[15px] text-muted-foreground">{answer}</span>
               </div>
               </div>
             </div>
@@ -420,7 +431,7 @@ export function ContextMemory({ notes = DEFAULT_NOTES, thread = DEFAULT_THREAD, 
                 transition: `transform ${FLIGHT_MS}ms ${EASE} ${i * 40}ms, opacity ${FAST} ${EASE} ${FLIGHT_MS - 120 + i * 40}ms`,
               }}
             >
-              <span className={cn("block max-w-full truncate rounded-lg px-2 py-[3px] text-[11px] leading-[16px]", f.m.from === "user" ? "bg-muted text-foreground" : "border bg-card text-muted-foreground")}>{f.m.text}</span>
+              <span className={cn("block max-w-full truncate rounded-lg px-2 py-[3px] text-[11px] leading-[16px]", f.m.from === "user" ? "bg-muted text-foreground" : "border border-border bg-card text-muted-foreground")}>{f.m.text}</span>
             </div>
           ))}
 

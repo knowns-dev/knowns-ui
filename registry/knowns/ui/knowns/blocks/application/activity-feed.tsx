@@ -33,6 +33,11 @@ export interface ActivityItem {
   at: number;
   /** A short type used by the tabs and the avatar badge: "comment", "deploy", "change", "file". */
   type: string;
+  /**
+   * This row's own badge icon, in place of its type's (one "Status changes" type with the new status per row, say).
+   * Decorative like the type's. The tabs and counts still go by `type`.
+   */
+  icon?: ReactNode;
   actor: { name: string; agent?: boolean; src?: string };
   /** What they did: "merged", "finished a run on". */
   verb: string;
@@ -218,7 +223,8 @@ export function ActivityFeed({
     const willOpen = !open.has(it.id);
     setOpen((o) => {
       const n = new Set(o);
-      willOpen ? n.add(it.id) : n.delete(it.id);
+      if (willOpen) n.add(it.id);
+      else n.delete(it.id);
       return n;
     });
     if (willOpen && isUnread(it, read)) {
@@ -410,7 +416,7 @@ function Event({
           <Avatar label={it.actor.name} src={it.actor.src} size="md" shape="circle" decorative />
         )}
         <span aria-hidden="true" className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full border border-border bg-card text-foreground shadow-[0_0_0_2px_var(--card)] [&>svg]:size-3">
-          {meta?.icon ?? FALLBACK_ICON}
+          {it.icon ?? meta?.icon ?? FALLBACK_ICON}
         </span>
       </span>
       <div className="min-w-0">

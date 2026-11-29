@@ -10,10 +10,11 @@ import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { useHomeLink } from "@/registry/knowns/lib/knowns/home";
 import { socialOf, type SocialKind } from "@/registry/knowns/lib/knowns/social";
-import { Button } from "../../button";
+import { Button, buttonClass } from "../../button";
 import { Input } from "../../input";
 import { SegmentedControl } from "../../segmented-control";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../../accordion";
+import { DitherWave, type DitherWaveProps } from "../backgrounds/dither-wave";
 import type { NavLink } from "./site-utils";
 
 export interface FooterColumn {
@@ -60,6 +61,20 @@ export interface SiteFooterProps {
   /** Privacy, Terms, Cookies... */
   legal?: NavLink[];
   onNavigate?: (href: string, e: MouseEvent<HTMLAnchorElement>) => void;
+  /**
+   * "default": the footer as it is. "wave": a closing headline and CTA on top (see `closing`), column headings as mono
+   * captions, and a dither-wave band rising under the legal row.
+   */
+  variant?: "default" | "wave";
+  /** The wave variant's closing line: a headline, an optional line under it and up to two actions. */
+  closing?: {
+    title: ReactNode;
+    description?: ReactNode;
+    cta?: { label: string; href?: string; onClick?: () => void };
+    secondary?: { label: string; href?: string; onClick?: () => void };
+  };
+  /** The wave variant's band: any DitherWave prop (colour, cell, amplitude...), plus its height in px (default 140). */
+  wave?: Omit<DitherWaveProps, "children" | "className" | "style" | "direction"> & { height?: number };
   containerClassName?: string;
   className?: string;
 }
@@ -170,10 +185,17 @@ export function SiteFooter({
   copyright,
   legal = [],
   onNavigate,
+  variant = "default",
+  closing,
+  wave: waveCfg,
   containerClassName = "max-w-6xl",
   className,
 }: SiteFooterProps) {
   const home = useHomeLink(brandHref);
+  const wave = variant === "wave";
+  const { height: waveHeight = 140, ...waveRest } = waveCfg ?? {};
+  // Column headings: a quiet label in the default footer, a mono caption in the wave footer.
+  const heading = wave ? "mb-3.5 font-mono text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase" : "mb-3 text-[13px] font-medium";
   const st = status ? STATUS[status.state ?? "operational"] : null;
   const statusInner = st && (
     <>
@@ -184,8 +206,22 @@ export function SiteFooter({
   );
 
   return (
-    <footer data-slot="site-footer" className={cn("border-t bg-background", className)}>
-      <div className={cn("mx-auto w-full px-4 py-12 sm:px-6 sm:py-14", containerClassName)}>
+    <footer data-slot="site-footer" data-variant={wave ? "wave" : undefined} className={cn("border-t bg-background", wave && "relative overflow-hidden", className)}>
+      <div className={cn("mx-auto w-full px-4 py-12 sm:px-6 sm:py-14", wave && "pb-6 sm:pb-8", containerClassName)}>
+        {wave && closing && (
+          <div className="mb-12 flex flex-col gap-5 border-b pb-12 sm:mb-14 sm:pb-14 md:flex-row md:items-end md:justify-between">
+            <div className="flex max-w-xl flex-col gap-3">
+              <h2 className="text-[28px] leading-[1.1] font-semibold tracking-[-0.02em] text-balance sm:text-[36px]">{closing.title}</h2>
+              {closing.description && <p className="text-[15px] leading-relaxed text-muted-foreground">{closing.description}</p>}
+            </div>
+            {(closing.cta || closing.secondary) && (
+              <div className="flex flex-wrap gap-2">
+                {closing.cta && <ClosingAction action={closing.cta} primary onNavigate={onNavigate} />}
+                {closing.secondary && <ClosingAction action={closing.secondary} onNavigate={onNavigate} />}
+              </div>
+            )}
+          </div>
+        )}
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)]">
           <div className="flex max-w-sm flex-col gap-4">
             <a
@@ -204,7 +240,7 @@ export function SiteFooter({
           <div className={cn("hidden gap-8 sm:grid", columns.length >= 5 ? "sm:grid-cols-3 lg:grid-cols-5" : columns.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
             {columns.map((col) => (
               <nav key={col.title} aria-label={col.title}>
-                <p className="mb-3 text-[13px] font-medium">{col.title}</p>
+                <p className={heading}>{col.title}</p>
                 <ul className="flex flex-col gap-2.5">
                   {col.links.map((l) => (
                     <li key={l.href + l.label}>
@@ -299,6 +335,31 @@ export function SiteFooter({
           </div>
         )}
       </div>
+      {wave && (
+        <div aria-hidden="true" data-slot="site-footer-wave" style={{ height: waveHeight }}>
+          <DitherWave direction="rise" level={0.6} amplitude={0.2} fade={0.62} cell={4} seed={2} {...waveRest} className="h-full" />
+        </div>
+      )}
     </footer>
+  );
+}
+
+/** A closing action: a link styled as a button when it has an href, else a Button. */
+function ClosingAction({ action, primary, onNavigate }: { action: { label: string; href?: string; onClick?: () => void }; primary?: boolean; onNavigate?: SiteFooterProps["onNavigate"] }) {
+  const variant = primary ? "primary" : "secondary";
+  if (!action.href)
+    return (
+      <Button size="lg" variant={variant} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    );
+  return (
+    <a
+      href={action.href}
+      onClick={(e) => (onNavigate?.(action.href!, e), action.onClick?.())}
+      className={buttonClass(variant, "lg")}
+    >
+      {action.label}
+    </a>
   );
 }

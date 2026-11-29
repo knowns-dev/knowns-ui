@@ -118,17 +118,17 @@ export function DocsSiteTemplate({ scrollRoot, defaultView = "home", className }
             <p className="mt-4 text-balance text-[16px] leading-7 text-muted-foreground">Guides and references for Northwind Flow, from the first install to webhooks.</p>
             <button
               type="button"
-              className="mt-8 flex h-12 w-full items-center gap-3 rounded-xl border bg-card px-4 text-left text-[14px] text-muted-foreground shadow-xs outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-8 flex h-12 w-full items-center gap-3 rounded-xl border border-border bg-card px-4 text-left text-[14px] text-muted-foreground shadow-xs outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <SearchIcon />
               <span className="flex-1">Search the docs</span>
-              <kbd className="rounded border px-1.5 py-0.5 text-[11.5px]">⌘K</kbd>
+              <kbd className="rounded border border-border px-1.5 py-0.5 text-[11.5px]">⌘K</kbd>
             </button>
           </div>
           <ul className="mt-14 grid gap-4 sm:grid-cols-3">
             {CATEGORIES.map((c) => (
               <li key={c.id}>
-                <a href={`#/${c.id}`} className="flex h-full flex-col gap-2 rounded-2xl border bg-card p-5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">
+                <a href={`#/${c.id}`} className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-card p-5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="text-[16px] font-semibold">{c.title}</span>
                   <span className="text-[14px] leading-6 text-muted-foreground">{c.text}</span>
                 </a>

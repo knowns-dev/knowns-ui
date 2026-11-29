@@ -20,7 +20,7 @@ export interface FooterMinimalProps {
 
 export function FooterMinimal({ brand, brandHref, brandLabel, links = [], copyright, onNavigate, className }: FooterMinimalProps) {
   return (
-    <footer data-slot="footer-minimal" className={cn("border-t bg-background", className)}>
+    <footer data-slot="footer-minimal" className={cn("border-t bg-background text-foreground", className)}>
       <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-5 px-4 py-8 text-center sm:px-6 md:flex-row md:justify-between md:gap-8 md:text-left">
         <FooterBrand brand={brand} href={brandHref} label={brandLabel} onNavigate={onNavigate} />
         {links.length > 0 && (

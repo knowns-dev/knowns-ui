@@ -6,7 +6,7 @@
  * `morph`, it twists the old glyph out and the new one in), and done and failed play once (a check that draws, a shake and an X). Nothing plays on first render except the loop of an active phase.
  * Reduced motion shows a still glyph for every phase. Screen readers hear the label once, on a phase change.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { MOTION, prefersReducedMotion, useChangeCount } from "@/registry/knowns/lib/knowns/motion";
 import { ShimmerText } from "../text-animation/shimmer-text";
@@ -180,13 +180,13 @@ function Svg({ phase, play, size, className, busy }: { phase: AgentPhase; play?:
  */
 export function AgentLoaderMark({ phase, size = "sm", tone = "accent", morph = size === "xl", className }: { phase: AgentPhase; size?: AgentLoaderSize; tone?: AgentLoaderTone; morph?: boolean; className?: string }) {
   const px = size === "xl" ? 112 : size === "md" ? 20 : 16;
-  const last = useRef(phase);
+  const [last, setLast] = useState(phase);
   const [leaving, setLeaving] = useState<AgentPhase | null>(null);
   const [play, setPlay] = useState<"done" | "error" | undefined>(undefined);
   const [changed, setChanged] = useState(false);
-  if (last.current !== phase) {
-    const prev = last.current;
-    last.current = phase;
+  if (last !== phase) {
+    const prev = last;
+    setLast(phase);
     setPlay(playFor(prev, phase));
     setChanged(true);
     setLeaving(prefersReducedMotion() ? null : prev);
@@ -211,9 +211,10 @@ export function AgentLoaderMark({ phase, size = "sm", tone = "accent", morph = s
 function useSeconds(o: { busy: boolean; elapsed?: number; startedAt?: number | Date; endedAt?: number | Date }): number | undefined {
   const live = o.busy && o.elapsed === undefined && o.endedAt === undefined && o.startedAt !== undefined;
   const [now, setNow] = useState<number | null>(null);
-  const held = useRef<number | undefined>(undefined);
+  const [held, setHeld] = useState<number | undefined>(undefined);
   useEffect(() => {
     if (!live) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- starts the clock from the real time; Date.now cannot run during render
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -221,9 +222,9 @@ function useSeconds(o: { busy: boolean; elapsed?: number; startedAt?: number | D
   let value: number | undefined;
   if (o.elapsed !== undefined || o.endedAt !== undefined) value = elapsedSeconds({ elapsed: o.elapsed, startedAt: o.startedAt, endedAt: o.endedAt, now: 0 });
   else if (o.startedAt === undefined) value = undefined;
-  else if (live) value = now === null ? (held.current ?? 0) : elapsedSeconds({ startedAt: o.startedAt, now });
-  else value = held.current ?? 0;
-  if (live && value !== undefined) held.current = value;
+  else if (live) value = now === null ? (held ?? 0) : elapsedSeconds({ startedAt: o.startedAt, now });
+  else value = held ?? 0;
+  if (live && value !== undefined && value !== held) setHeld(value);
   return value;
 }
 

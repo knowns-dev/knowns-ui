@@ -113,7 +113,7 @@ export function NotFoundPage({
       )}
       {links.length > 0 && (
         <nav aria-label="Popular pages" className="w-full max-w-sm">
-          <ul className="flex flex-col divide-y rounded-xl border text-left">
+          <ul className="flex flex-col divide-y rounded-xl border border-border text-left">
             {links.map((l) => (
               <li key={l.href}>
                 <a href={l.href} className="group flex items-center gap-3 px-4 py-3 outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
@@ -265,6 +265,7 @@ export function MaintenancePage({
   // The relative time renders after mount (the server's clock and timezone would not match).
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is read after mount so the server and first client render agree
     setNow(Date.now());
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);
@@ -311,7 +312,7 @@ export function MaintenancePage({
       }
     >
       {eta != null && (
-        <p className="flex min-h-9 items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 text-[13px]" aria-live="polite">
+        <p className="flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-[13px]" aria-live="polite">
           <span aria-hidden="true" className="size-2 rounded-full bg-amber-500" />
           {rel && clock ? (
             <span>
@@ -332,7 +333,7 @@ export function MaintenancePage({
         ) : (
           <form onSubmit={submit} noValidate className="flex w-full max-w-sm flex-col gap-1.5 text-left">
             <label htmlFor={`${id}-email`} className="text-[12.5px] font-medium">
-              Tell me when it's back
+              Tell me when it&apos;s back
             </label>
             <div className="flex gap-2">
               <Input

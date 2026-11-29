@@ -134,6 +134,7 @@ function useTyping(names: string[], paused: boolean) {
   }, []);
   useEffect(() => {
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the motion preference is read after mount so the server and first client render agree
     setLive(!reduced && names.length > 1);
   }, [names.length]);
   useEffect(() => {
@@ -189,7 +190,7 @@ export function CommandChip({ command, cycle, onCopy, className }: { command: st
       onPointerLeave={() => setHover(false)}
       onFocus={() => setHover(true)}
       onBlur={() => setHover(false)}
-      className={cn("inline-flex h-10 max-w-full items-center gap-2 rounded-[10px] border bg-card pr-1 pl-3 font-mono text-[13px]", className)}
+      className={cn("inline-flex h-10 max-w-full items-center gap-2 rounded-[10px] border border-border bg-card pr-1 pl-3 font-mono text-[13px]", className)}
     >
       <span aria-hidden="true" className="text-muted-foreground select-none">
         $

@@ -1,4 +1,5 @@
 /** Pure logic for the timeline scrubber: snapping a value, value to position and back, the ticks, keyboard moves and keeping the card inside the track. */
+import { projectThrow } from "@/registry/knowns/lib/knowns/motion-utils";
 
 /** Rounds `value` to the nearest `step` counted from `min`, kept inside [min, max]. A bad step or range gives `min`. */
 export function snap(value: number, min: number, max: number, step: number): number {
@@ -76,4 +77,17 @@ export function cardShift(ratio: number, cardWidth: number, trackWidth: number, 
   if (free < 0) return trackWidth / 2 - ratio * trackWidth;
   const left = ratio * trackWidth - cardWidth / 2;
   return Math.min(trackWidth - cardWidth - pad, Math.max(pad, left)) - left;
+}
+
+/** Below this release speed (px per ms) the marker stays where the hand left it: a placed marker, not a throw. */
+export const THROW_MIN_SPEED = 0.3;
+
+/**
+ * Where a marker let go at `velocity` (px per ms, from the last 80ms) comes to rest: the value under the hand plus
+ * the glide the speed carries ({@link projectThrow}), snapped and held inside the axis. Decided once, at release.
+ */
+export function throwLanding({ value, velocity, trackWidth, min, max, step }: { value: number; velocity: number; trackWidth: number; min: number; max: number; step: number }): number {
+  if (Math.abs(velocity) < THROW_MIN_SPEED || trackWidth <= 0) return snap(value, min, max, step);
+  const ratio = (value - min) / (max - min || 1) + projectThrow(velocity) / trackWidth;
+  return fromRatio(ratio, min, max, step);
 }

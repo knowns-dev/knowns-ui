@@ -58,6 +58,11 @@ export interface HoverCardProps {
   onOpenChange?: (open: boolean) => void;
   /** Width of the card in px. Default 288. */
   width?: number;
+  /**
+   * For a term inside running text: the wrapper is a plain inline span, so a trigger of several words wraps with the
+   * line instead of moving down as one box. Default false (an inline-flex box, right for a button or an avatar).
+   */
+  inline?: boolean;
   className?: string;
 }
 
@@ -67,7 +72,7 @@ export interface HoverCardProps {
  * non-modal. A read-only card takes no focus and the trigger points at it with aria-describedby; an `interactive` card
  * is reached with Tab from the trigger and is a labelled, non-modal dialog.
  */
-export function HoverCard({ trigger, children, interactive = false, label, openDelay = 500, closeDelay = 200, side = "bottom", align = "center", open: openProp, onOpenChange, width = 288, className }: HoverCardProps) {
+export function HoverCard({ trigger, children, interactive = false, label, openDelay = 500, closeDelay = 200, side = "bottom", align = "center", open: openProp, onOpenChange, width = 288, inline = false, className }: HoverCardProps) {
   const [own, setOwn] = useState(false);
   const open = openProp ?? own;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -170,7 +175,7 @@ export function HoverCard({ trigger, children, interactive = false, label, openD
   return (
     <span
       ref={triggerRef}
-      className="inline-flex"
+      className={inline ? "inline" : "inline-flex"}
       onPointerDown={(e) => {
         pointer.current = e.pointerType;
       }}

@@ -166,19 +166,20 @@ function SortableItem({ id, children }: { id: UniqueIdentifier; children: ReactN
 export function SortableHandle({ className, children, ...rest }: ComponentProps<"button">) {
   const item = useContext(ItemCtx);
   if (!item) throw new Error("`SortableHandle` must be used within `Sortable`");
+  const { setActivatorNodeRef, dragging, attributes, listeners } = item;
   return (
     <button
       type="button"
-      ref={item.setActivatorNodeRef}
+      ref={setActivatorNodeRef}
       data-slot="sortable-handle"
-      data-dragging={item.dragging ? "" : undefined}
+      data-dragging={dragging ? "" : undefined}
       className={cn(
         "touch-none select-none cursor-grab rounded-md p-1 text-muted-foreground outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-dragging:cursor-grabbing",
         className,
       )}
       aria-label="Reorder"
-      {...item.attributes}
-      {...item.listeners}
+      {...attributes}
+      {...listeners}
       {...rest}
     >
       {children ?? (

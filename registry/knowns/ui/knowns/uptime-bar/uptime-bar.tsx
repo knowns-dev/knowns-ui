@@ -1,7 +1,7 @@
 "use client";
-/** @registry name="uptime-bar" type="ui" title="Uptime bar" description="One row of day bars for one service: up, degraded, down or no data, with the uptime percent, a tooltip on hover or focus, one tab stop with Left, Right, Home and End to inspect days, Enter to select one, and a screen reader summary worked out from the data. Bars thin out on a narrow container, never a horizontal scroll." */
+/** @registry name="uptime-bar" type="ui" title="Uptime bar" description="One row of day bars for one service: up, degraded, down or no data, with the uptime percent, a tooltip on hover or focus, one tab stop with Left, Right, Home and End to inspect days, Enter to select one, and a screen reader summary worked out from the data. Bars thin out on a narrow container, never a horizontal scroll. A day that changes status fades to its new colour." */
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import {
   STATUS_LABEL,
@@ -61,18 +61,16 @@ export function UptimeBar({ days, label, sublabel, uptime, showUptime = true, st
   const [hover, setHover] = useState<number | null>(null);
   const [cursor, setCursor] = useState(Math.max(0, n - 1));
   const [focused, setFocused] = useState(false);
-  const lastShown = useRef<number | null>(null);
+  const [lastShown, setLastShown] = useState<number | null>(null);
 
   // The data can change length under us (a period switch): keep the cursor on a real bar.
-  useEffect(() => {
-    setCursor((c) => Math.min(Math.max(0, n - 1), c));
-  }, [n]);
+  if (cursor > Math.max(0, n - 1)) setCursor(Math.max(0, n - 1));
 
   if (n === 0) return null;
   const shown = hover ?? (focused ? cursor : null);
-  if (shown !== null) lastShown.current = shown;
+  if (shown !== null && shown !== lastShown) setLastShown(shown);
   // The tooltip stays mounted after the last bar so it can fade out where it was.
-  const at = shown ?? (lastShown.current !== null ? Math.min(lastShown.current, n - 1) : null);
+  const at = shown ?? (lastShown !== null ? Math.min(lastShown, n - 1) : null);
   const day = at === null ? null : days[at];
   const optId = (i: number) => `${uid}-d${i}`;
   const name = label ?? ariaLabel ?? "Uptime";
@@ -121,9 +119,10 @@ export function UptimeBar({ days, label, sublabel, uptime, showUptime = true, st
           }}
           className={cn("flex w-full items-stretch gap-px rounded-sm outline-none @md:gap-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring", h)}
         >
+          {/* Keyed by slot, not date: when the window moves on a day or a status changes, each bar keeps its node and its colour fades. */}
           {days.map((d, i) => (
             <div
-              key={`${String(d.date)}-${i}`}
+              key={i}
               id={optId(i)}
               role="option"
               aria-selected={focused && i === cursor}
@@ -134,7 +133,7 @@ export function UptimeBar({ days, label, sublabel, uptime, showUptime = true, st
                 onDaySelect?.(d, i);
               }}
               className={cn(
-                "min-w-[2px] flex-1 rounded-[3px] transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) @md:rounded-[3px]",
+                "min-w-[2px] flex-1 rounded-[3px] transition-[opacity,background-color] duration-(--kn-dur-fast) ease-(--kn-ease-out) @md:rounded-[3px]",
                 BAR[d.status],
                 quiet && d.status === "up" && "opacity-45",
                 onDaySelect && "cursor-pointer",

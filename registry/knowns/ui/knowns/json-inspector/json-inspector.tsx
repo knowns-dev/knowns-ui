@@ -325,8 +325,8 @@ export function JsonInspector({ value, text, defaultExpandDepth = 2, height = 36
   const [revealed, setRevealed] = useState<{ id: string; n: number } | null>(null);
 
   const viewH = Math.min(height, Math.max(1, rows.length) * JSON_ROW_H + 8);
-  const win = useRowWindow(rows.length, viewH);
-  const treeRef = win.ref;
+  // Destructured: the window carries a ref, so its other fields are read as plain values.
+  const { ref: treeRef, start: winStart, end: winEnd, onScroll: onWinScroll, reveal } = useRowWindow(rows.length, viewH);
   const searchRef = useRef<HTMLInputElement>(null);
   const uid = useId();
   const rowId = (i: number) => `${uid}-r${i}`;
@@ -334,15 +334,21 @@ export function JsonInspector({ value, text, defaultExpandDepth = 2, height = 36
   const focusAt = useCallback(
     (i: number) => {
       setFocus(i);
-      win.reveal(i);
+      reveal(i);
     },
-    [win],
+    [reveal],
   );
 
+  // Reports a new focused row once; the row and the callback are read from the last commit.
+  const focused = useRef({ row, onFocusPath });
   useEffect(() => {
-    if (row && !row.close) onFocusPath?.(row.path);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row?.id]);
+    focused.current = { row, onFocusPath };
+  });
+  const rowKey = row?.id;
+  useEffect(() => {
+    const { row: r, onFocusPath: report } = focused.current;
+    if (r && !r.close) report?.(r.path);
+  }, [rowKey]);
 
   const toggle = (id: string) => {
     const opening = !expanded.has(id);
@@ -372,10 +378,14 @@ export function JsonInspector({ value, text, defaultExpandDepth = 2, height = 36
     setQuery(q);
     setHit(-1);
   };
-  // Jump to the first match once a query settles on a new set of matches.
+  // Jump to the first match once a query settles on a new set of matches. The jump scrolls the tree and moves focus,
+  // which needs the committed rows; it runs the goHit of the last commit.
+  const goHitNow = useRef(goHit);
   useEffect(() => {
-    if (hits.length) goHit(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    goHitNow.current = goHit;
+  });
+  useEffect(() => {
+    if (hits.length) goHitNow.current(0);
   }, [hits]);
 
   const copyPath = () => (row ? formatPath(row.path, pathRoot) : "");
@@ -527,14 +537,14 @@ export function JsonInspector({ value, text, defaultExpandDepth = 2, height = 36
           aria-activedescendant={row ? rowId(at) : undefined}
           tabIndex={0}
           onKeyDown={onTreeKey}
-          onScroll={win.onScroll}
+          onScroll={onWinScroll}
           style={{ height: viewH }}
           className={cn("relative overflow-auto py-1 font-mono text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
         >
           <div style={{ height: rows.length * JSON_ROW_H, position: "relative" }}>
-            <div style={{ transform: `translateY(${win.start * JSON_ROW_H}px)` }}>
-              {rows.slice(win.start, win.end).map((r, k) => {
-                const i = win.start + k;
+            <div style={{ transform: `translateY(${winStart * JSON_ROW_H}px)` }}>
+              {rows.slice(winStart, winEnd).map((r, k) => {
+                const i = winStart + k;
                 const fresh = revealed && !r.close && r.id.startsWith(revealed.id + "\u001f") ? revealed.n : 0;
                 const fresher = revealed && r.close && ownerId(r).startsWith(revealed.id + "\u001f") ? revealed.n : 0;
                 return (

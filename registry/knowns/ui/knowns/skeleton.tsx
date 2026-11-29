@@ -161,11 +161,10 @@ export interface SkeletonGateProps {
  */
 export function SkeletonGate({ loading, skeleton, children, className }: SkeletonGateProps) {
   const [mounted, setMounted] = useState(loading);
+  // Loading again mounts the skeleton on this render; leaving it unmounts after the fade.
+  if (loading && !mounted) setMounted(true);
   useEffect(() => {
-    if (loading) {
-      setMounted(true);
-      return;
-    }
+    if (loading) return;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const t = setTimeout(() => setMounted(false), reduced ? 0 : 240);
     return () => clearTimeout(t);
