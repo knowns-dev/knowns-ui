@@ -54,6 +54,13 @@ Events can come from your own code, a replay, or an adapter for your agent SDK. 
 
 Requires React 19, Tailwind CSS v4 and a shadcn `components.json` (run `npx shadcn@latest init` if you have none).
 
+Some components (Switch so far) take their keyboard, focus and ARIA behavior from [ui-sdk](https://ui-sdk.dev). It adds a little behavior CSS in a cascade layer named `ui-sdk`, so declare that layer at the top of your global stylesheet, above the Tailwind import, and your styles win over it:
+
+```css
+@layer ui-sdk;
+@import "tailwindcss";
+```
+
 ```bash
 npx knowns-ui@latest add agent-graph
 ```

@@ -5020,6 +5020,8 @@
       "title": "Switch",
       "description": "On/off toggle with role=switch.",
       "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.20",
+        "@ui-sdk/react@0.1.0-beta.20",
         "class-variance-authority@^0.7.1"
       ],
       "registryDependencies": [

@@ -2,7 +2,8 @@
 /** @registry name="switch" type="ui" title="Switch" description="On/off toggle with role=switch." */
 
 import { cva } from "class-variance-authority";
-import { useState, type ReactNode } from "react";
+import { Switch as SwitchRoot, SwitchThumb } from "@ui-sdk/react/switch";
+import type { ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 
 export interface SwitchProps {
@@ -29,32 +30,23 @@ export const switchVariants = cva("relative inline-flex h-5 w-8.5 flex-none curs
 
 /** On/off toggle (role="switch"). Controlled with `checked`, or uncontrolled with `defaultChecked`. */
 export function Switch({ checked, defaultChecked = false, onCheckedChange, label, disabled, id, className, ...aria }: SwitchProps) {
-  const [own, setOwn] = useState(defaultChecked);
-  const on = checked ?? own;
-  const toggle = () => {
-    if (checked === undefined) setOwn(!on);
-    onCheckedChange?.(!on);
-  };
   const control = (
-    <button
+    <SwitchRoot
       id={id}
-      type="button"
-      role="switch"
-      aria-checked={on}
+      checked={checked}
+      defaultChecked={defaultChecked}
+      onCheckedChange={onCheckedChange}
       aria-label={aria["aria-label"]}
       disabled={disabled}
-      onClick={toggle}
-      className={cn(switchVariants({ on }), focusRing)}
+      className={(state) => cn(switchVariants({ on: state.checked }), focusRing)}
     >
-      <span
-        aria-hidden="true"
+      <SwitchThumb
         className={cn(
           "size-4 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.25)] transition-[translate] duration-(--kn-dur) ease-(--kn-ease-inout)",
-          on && "translate-x-3.5",
-          on && "dark:bg-[var(--kn-accent-foreground,var(--primary-foreground))]",
+          "data-checked:translate-x-3.5 dark:data-checked:bg-[var(--kn-accent-foreground,var(--primary-foreground))]",
         )}
       />
-    </button>
+    </SwitchRoot>
   );
   if (!label) return <span className={className}>{control}</span>;
   return (
