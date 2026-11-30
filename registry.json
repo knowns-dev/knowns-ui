@@ -5391,7 +5391,11 @@
       "name": "tooltip",
       "type": "registry:ui",
       "title": "Tooltip",
-      "description": "Short hint on hover or focus, four sides, optional description; portaled above everything. TooltipGroup shares one tooltip across a toolbar that glides between triggers, with an optional hover highlight that glides with it.",
+      "description": "Short hint on hover or focus, four sides, optional description; shown in the top layer above everything. TooltipGroup shares one tooltip across a toolbar that glides between triggers, with an optional hover highlight that glides with it.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.20",
+        "@ui-sdk/react@0.1.0-beta.20"
+      ],
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/knowns-floating.json",

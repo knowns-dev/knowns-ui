@@ -1,8 +1,9 @@
 "use client";
-/** @registry name="tooltip" type="ui" title="Tooltip" description="Short hint on hover or focus, four sides, optional description; portaled above everything. TooltipGroup shares one tooltip across a toolbar that glides between triggers, with an optional hover highlight that glides with it." */
+/** @registry name="tooltip" type="ui" title="Tooltip" description="Short hint on hover or focus, four sides, optional description; shown in the top layer above everything. TooltipGroup shares one tooltip across a toolbar that glides between triggers, with an optional hover highlight that glides with it." */
 
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Tooltip as TooltipRoot, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { EASE, MOTION } from "@/registry/knowns/lib/knowns/motion-utils";
 import { restTransform, STRETCH_MS, stretchFrames, type HighlightBox } from "./tooltip-utils";
@@ -66,94 +67,38 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
 
 /**
  * Short hint on hover or focus. Wraps its child; the child should be focusable (a button, a link) so
- * keyboard users get the hint too. The hint renders in a portal with fixed positioning, flips when there
- * is no room, and hides itself while its trigger has an open popup (aria-expanded).
+ * keyboard users get the hint too. The hint shows in the top layer, flips when there is no room, and
+ * hides itself while its trigger has an open popup (aria-expanded).
  */
 export function Tooltip(props: TooltipProps) {
   const api = useContext(GroupApiContext);
   return api ? <GroupedTooltip {...props} api={api} /> : <SoloTooltip {...props} />;
 }
 
-function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, className, style: wrapStyle }: TooltipProps) {
-  const [want, setWant] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const id = useId();
-
+function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, className, style }: TooltipProps) {
+  const [open, setOpen] = useState(false);
   const child = isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
   const suppressed = disabled || (child ? isExpanded(child.props["aria-expanded"]) : false);
-  const open = want && !suppressed;
-  const { triggerRef, floatingRef, style, placement, portalHost, closing } = useFloating<HTMLSpanElement, HTMLDivElement>({ open, side, align, offset: 6 });
-  // Shown again right after another tooltip closed: no delay and no fade.
-  const [warm, setWarm] = useState(false);
-
-  const show = (now = false) => {
-    clearTimeout(timer.current);
-    const w = Date.now() - lastClosed < WARM_MS;
-    setWarm(w);
-    timer.current = setTimeout(() => setWant(true), now || w ? 0 : delay);
-  };
-  const hide = (now = false) => {
-    clearTimeout(timer.current);
-    const close = () => {
-      lastClosed = Date.now();
-      setWant(false);
-    };
-    if (now) close();
-    else timer.current = setTimeout(close, closeDelay);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  // Escape dismisses even when the pointer, not focus, opened it.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide(true);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  // Describe the focusable child itself; fall back to the wrapper for plain text children.
-  const describedBy = open ? id : undefined;
-  const trigger = child
-    ? cloneElement(child, { "aria-describedby": cn(child.props["aria-describedby"], describedBy) || undefined })
-    : children;
 
   return (
-    <span
-      ref={triggerRef}
-      className={cn("inline-flex", className)}
-      style={wrapStyle}
-      onPointerEnter={(e) => e.pointerType !== "touch" && show()}
-      onPointerLeave={() => hide()}
-      onPointerDown={() => hide(true)}
-      onFocus={(e) => (e.target as HTMLElement).matches?.(":focus-visible") && show(true)}
-      onBlur={() => hide(true)}
-      aria-describedby={child ? undefined : describedBy}
-    >
-      {trigger}
-      {portalHost &&
-        createPortal(
-          <div
-            ref={floatingRef}
-            id={id}
-            role="tooltip"
-            data-side={placement}
-            data-state={closing ? "closed" : "open"}
-            data-warm={warm || undefined}
-            // A side placement hands back the room to the screen edge as maxWidth; keep the tooltip's own 16rem cap too, so a long note wraps.
-            style={style.maxWidth == null ? style : { ...style, maxWidth: `min(16rem, ${typeof style.maxWidth === "number" ? `${style.maxWidth}px` : style.maxWidth})` }}
-            className={cn(
-              "pointer-events-none z-[70] w-max max-w-64 rounded-[8px] bg-foreground px-2 py-1 text-xs leading-[1.35] font-medium text-background",
-              "shadow-[0_6px_20px_-8px_rgb(0_0_0/0.35)]",
-              FLOAT_FADE,
-              "data-[warm=true]:transition-none",
-            )}
-          >
-            {content}
-            {description && <div className="mt-0.5 font-normal text-background/70">{description}</div>}
-          </div>,
-          portalHost,
-        )}
+    <span className={cn("inline-flex", className)} style={style}>
+      <TooltipRoot open={open && !suppressed} onOpenChange={setOpen} disabled={suppressed} delay={delay} closeDelay={closeDelay} type="description">
+        <TooltipTrigger render={child ?? <span />}>{child ? undefined : children}</TooltipTrigger>
+        <TooltipContent
+          render={<span />}
+          side={side}
+          align={align}
+          sideOffset={6}
+          className={cn(
+            "pointer-events-none w-max max-w-[min(16rem,var(--available-width,16rem))] rounded-[8px] bg-foreground px-2 py-1 text-xs leading-[1.35] font-medium text-background",
+            "shadow-[0_6px_20px_-8px_rgb(0_0_0/0.35)]",
+            "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) data-ending-style:duration-[calc(var(--kn-dur-fast)*.67)] data-starting-style:opacity-0 data-ending-style:opacity-0 data-instant:transition-none motion-reduce:transition-none",
+          )}
+        >
+          {content}
+          {description && <span className="mt-0.5 block font-normal text-background/70">{description}</span>}
+        </TooltipContent>
+      </TooltipRoot>
     </span>
   );
 }
