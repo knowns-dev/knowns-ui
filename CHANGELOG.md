@@ -2,6 +2,30 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.14.0 (2026-12-11) - Weather Card, Window Blinds, Water Caustics, and studio Inspect
+
+Introduces three new Free components (Weather Card with four atmospheric skies, Window Blinds sunlit plaster shadows, and Water Caustics optical water refraction), upgrades Inspect and Showcase Stage with light and dark studio frames and mirrored 3D pairs, replaces preview Pro pills with the 4-point star icon, and adds undulating Dot Ripple waves to the home and /motion heroes.
+
+### Added
+
+- **Water Caustics background** `water-caustics`
+  Added the Free Water Caustics background block with dual-layer optical caustic filaments, restrained spectral chromatic dispersion on bright crests, interactive concentric surface ripples, organic print edge framing, automatic WebGL2 to WebGL1 to Canvas 2D fallback, and four light-and-dark surfaces (shallow, pool, onsen, and paper).
+- **Weather Card** `weather-card`
+  New Free block `weather-card`: an interactive 5-day forecast card with four cross-fading atmospheric sky layers (clear, cloudy, rain, storm), prefix and suffix preserving day morphing, staggered digit pop-in temperatures, animated outline weather icons, Celsius or Fahrenheit conversion, offscreen animation pausing, and a measured sliding forecast tab strip with full keyboard support.
+- **Window Blinds background** `window-blinds`
+  Added Window Blinds, a calm Free background rendering angled sunlight streaming through wooden Venetian blinds onto a textured limewash plaster wall. Powered by a zero-dependency WebGL2 shader (with WebGL1 and Canvas 2D fallbacks), it features trapezoidal perspective beams, distance-dependent penumbra softness, sunlit drifting dust motes, four curated light and dark moods, optional organic gallery edges, pointer slat tilt, and click breeze ripples.
+
+### Changed
+
+- **Undulating Dot Ripple wave background on Home and /motion heroes**
+  Upgraded the Home and /motion hero flanks with an undulating Dot Ripple wave canvas (center focus mask keeping copy crisp, interactive pointer ripples, and automatic offscreen and reduced-motion pausing).
+- **Use 4-point star icon for Pro preview cards** `catalog-grid`
+  Replaced text "Pro" and "Pro variants" badges on CatalogCard and TemplateCard previews with the 4-point indigo star mark (solid for Pro, outline for Pro variants) while keeping screen-reader labels and hover tooltips intact.
+
+### Pro
+
+- Inspect and Showcase Stage craft polish (Pro): https://ui.knowns.dev/changelog#0.14.0-inspect-craft-polish
+
 ## 0.13.0 (2026-12-11) - Stream Funnel, flagship landing templates, and 11 free skills
 
 Introduces the Pro Stream Funnel conversion block with Smooth and Bayer 8x8 Dither modes, three flagship landing templates (Solstice, Canopy, Polaris), the rebuilt FlowSuite SaaS CRM landing page, Leaf Shadow v2 WebGL2 canopy physics, first-viewport hero upgrades with 68% lighter template previews, the free knowns-ui-cli workflow skill, infinite lazy loading on /motion, and stateless MCP Streamable HTTP fixes.

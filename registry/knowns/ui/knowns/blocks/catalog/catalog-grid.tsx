@@ -525,6 +525,30 @@ function LivePreview({ width, render, align = "top", onShown }: { width: number 
   );
 }
 
+const PRO_STAR_PATH = "M8 1.25c.55 3.9 2.85 6.2 6.75 6.75-3.9.55-6.2 2.85-6.75 6.75-.55-3.9-2.85-6.2-6.75-6.75 3.9-.55 6.2-2.85 6.75-6.75Z";
+
+function ProStar({ variants, className }: { variants?: boolean; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      data-kn-pro-star={variants ? undefined : ""}
+      data-kn-pro-variants={variants ? "" : undefined}
+      className={cn(
+        "size-3.5 flex-none text-indigo-500 transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none dark:text-indigo-300",
+        !variants && "group-hover:rotate-12 group-hover/live:rotate-12",
+        className,
+      )}
+    >
+      {variants ? (
+        <path fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" d={PRO_STAR_PATH} />
+      ) : (
+        <path fill="currentColor" d={PRO_STAR_PATH} />
+      )}
+    </svg>
+  );
+}
+
 function Badge({ children, tone }: { children: ReactNode; tone: "new" | "pro" | "variants" | "kind" }) {
   return (
     <span
@@ -645,9 +669,20 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
           <Badge tone="kind">{item.kind}</Badge>
         </span>
       )}
-      {/* Above the live preview, so Pro always shows. Click-through: the card link underneath stays the target. */}
+      {/* Above the live preview, so Pro star always shows. Click-through: the card link underneath stays the target. */}
       {(item.pro || item.proVariants) && (
-        <span className="pointer-events-none absolute top-2 right-2 flex">{item.pro ? <Badge tone="pro">Pro</Badge> : <Badge tone="variants">Pro variants</Badge>}</span>
+        <span
+          aria-hidden="true"
+          title={item.pro ? "Pro" : "Pro variants"}
+          className={cn(
+            "pointer-events-none absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-card/90 backdrop-blur-xs",
+            item.pro
+              ? "shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent)]"
+              : "border border-dashed border-[color-mix(in_srgb,var(--foreground)_26%,transparent)]",
+          )}
+        >
+          <ProStar variants={!item.pro} />
+        </span>
       )}
     </div>
   );
@@ -700,7 +735,14 @@ export function TemplateCard({ item, countNoun = "screen", onSelect, eager = fal
       <span className="mt-3 block min-w-0 px-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-[16px] leading-6 font-semibold text-foreground">{item.title}</span>
-          <Badge tone={item.pro ? "pro" : "kind"}>{item.pro ? "Pro" : "Free"}</Badge>
+          {item.pro ? (
+            <span title="Pro" className="inline-flex flex-none items-center">
+              <ProStar />
+              <span className="sr-only">Pro</span>
+            </span>
+          ) : (
+            <Badge tone="kind">Free</Badge>
+          )}
           {count && <span className="ml-auto flex-none text-[12.5px] leading-5 text-muted-foreground tabular-nums">{count}</span>}
         </span>
         {item.description && <span className="mt-0.5 block text-[13.5px] leading-5 text-muted-foreground">{item.description}</span>}
