@@ -2,11 +2,12 @@
 /** @registry name="agent-lanes" type="ui" title="Agent lanes" description="Where every agent is right now: a lane per agent, tasks growing into now, hand-offs and approvals on the block." */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Actor, Approval, ApprovalDecision, Span, Task } from "@/registry/knowns/lib/knowns/types";
 import { useAgentSnapshot, type AgentRun } from "@/registry/knowns/lib/knowns/run";
 import { actorColors, rootAgent } from "@/registry/knowns/lib/knowns/status";
 import { actorIcon } from "@/registry/knowns/lib/knowns/icons/actor-icon";
-import { localRect } from "@/registry/knowns/lib/knowns/utils";
+import { prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
 
 export interface AgentLanesProps {
@@ -129,26 +130,32 @@ export function AgentLanes({
   const [, setTick] = useState(0);
   const pxPerMs = trackW > 0 ? trackW / range : 0;
   const shiftAt = (t: number) => trackW - (t - origin) * pxPerMs;
+  const hasLiveTasks = useMemo(() => tasks.some((t) => !t.outcome), [tasks]);
 
+  // Zero idle cost: run the 60fps strip loop only while live tasks exist, time is not frozen, and motion is allowed.
   useEffect(() => {
+    if (!hasLiveTasks || frozenAt !== null || trackW <= 0) return;
     let raf = 0;
-    const loop = () => {
-      if (frozenRef.current === null && stripRef.current) {
-        stripRef.current.style.transform = `translate3d(${trackW - (Date.now() - origin) * pxPerMs}px,0,0)`;
-      }
+    const reduced = prefersReducedMotion();
+    if (!reduced) {
+      const loop = () => {
+        if (frozenRef.current === null && stripRef.current) {
+          stripRef.current.style.transform = `translate3d(${trackW - (Date.now() - origin) * pxPerMs}px,0,0)`;
+        }
+        raf = requestAnimationFrame(loop);
+      };
       raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
+    }
     const iv = setInterval(() => {
       if (frozenRef.current === null) setTick((x) => (x + 1) % 1e9);
     }, 1000);
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
       clearInterval(iv);
     };
-  }, [trackW, pxPerMs, origin]);
+  }, [hasLiveTasks, frozenAt, trackW, pxPerMs, origin]);
 
-  const [open, setOpen] = useState<{ id: string; x: number; y: number; below: boolean } | null>(null);
+  const [open, setOpen] = useState<{ id: string; x: number; y: number; below: boolean; dark: boolean } | null>(null);
   const hovering = useRef(false);
   const freeze = () => {
     if (frozenRef.current !== null) return;
@@ -220,21 +227,25 @@ export function AgentLanes({
   const callsIn = (t: Task) =>
     spans.filter((s) => s.from === t.actor && s.startedAt >= t.startedAt && s.startedAt <= (t.endedAt ?? now)).length;
 
-  /* Popover */
+  /* Popover: portaled to document.body with viewport-clamped fixed coords so it never clips or adds scrollbars. */
   const openTask = (t: Task, el: HTMLElement) => {
-    // All in the body's own layout px (localRect), so the popover lands right under CSS zoom too.
-    const bodyEl = bodyRef.current;
-    if (!bodyEl) return;
-    const clipEl = el.parentElement?.parentElement;
-    const clip = clipEl ? localRect(clipEl, bodyEl) : null;
-    const box = localRect(el, bodyEl);
-    const left = Math.max(box.left, clip?.left ?? box.left);
-    const right = Math.min(box.right, clip?.right ?? box.right);
-    const half = 150;
-    const x = Math.min(Math.max((left + right) / 2, half + 8), bodyEl.offsetWidth - half - 8);
-    const below = box.top < 220;
+    const rect = el.getBoundingClientRect();
+    const clipRect = el.parentElement?.parentElement?.getBoundingClientRect();
+    const left = clipRect ? Math.max(rect.left, clipRect.left) : rect.left;
+    const right = clipRect ? Math.min(rect.right, clipRect.right) : rect.right;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popW = Math.min(300, vw - 16);
+    const half = popW / 2;
+    const x = Math.min(Math.max((left + right) / 2, half + 8), vw - half - 8);
+    const estH = 224;
+    const spaceBelow = vh - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const below = spaceBelow >= estH || spaceBelow >= spaceAbove;
+    const y = below ? Math.min(rect.bottom + 8, vh - 12) : Math.max(rect.top - 8, 12);
+    const dark = Boolean(el.closest(".dark")) && !document.documentElement.classList.contains("dark");
     freeze();
-    setOpen({ id: t.id, x, y: below ? box.bottom + 8 : box.top - 8, below });
+    setOpen({ id: t.id, x, y, below, dark });
     onTaskSelect?.(t);
   };
   const close = () => {
@@ -252,11 +263,20 @@ export function AgentLanes({
         close();
       }
     };
+    const onScroll = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.("[data-lanes-popover]")) return;
+      close();
+    };
+    const onResize = () => close();
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -287,43 +307,45 @@ export function AgentLanes({
     const approval = pendingByTask.get(openT.id);
     const tools = toolsOf(openT);
     const handoff = openT.handoffTo ? byId.get(openT.handoffTo) : undefined;
-    popover = (
+    const popoverNode = (
       <div
         data-lanes-popover
         role="dialog"
         aria-label={openT.title}
         style={{ left: open.x, top: open.y }}
         className={cn(
-          "absolute z-30 w-[300px] -translate-x-1/2 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-xl",
+          "fixed z-50 max-h-[calc(100dvh-24px)] w-[min(300px,calc(100dvw-16px))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-border bg-popover p-3.5 text-popover-foreground shadow-xl animate-[kn-pop_var(--kn-dur-glide)_var(--kn-ease-glide)_both] motion-reduce:animate-none",
           !open.below && "-translate-y-full",
+          open.dark && "dark",
         )}
       >
         <div className="flex items-start gap-2.5">
           {actor && avatar(actor, "size-8")}
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13.5px] font-semibold">{openT.title}</div>
-            <div className="truncate text-xs text-muted-foreground">
-              {actor?.label} ·{" "}
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="truncate">{actor?.label}</span>
               <span
                 className={cn(
-                  st === "running" && "text-[color:var(--kn-accent,var(--primary))]",
-                  st === "waiting" && "text-amber-700 dark:text-amber-400",
-                  st === "failed" && "text-red-600 dark:text-red-400",
-                  st === "done" && "text-emerald-700 dark:text-emerald-400",
+                  "inline-flex h-4.5 items-center rounded-full px-1.5 text-[11px] font-medium",
+                  st === "running" && "bg-sky-500/12 text-sky-700 dark:text-sky-300",
+                  st === "waiting" && "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+                  st === "failed" && "bg-red-500/12 text-red-700 dark:text-red-300",
+                  st === "done" && "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
                 )}
               >
                 {st === "running" ? "Running" : st === "waiting" ? "Needs you" : st === "failed" ? "Failed" : "Done"}
-              </span>{" "}
-              · {fmtDur((openT.endedAt ?? now) - openT.startedAt)}
+              </span>
+              <span className="font-mono text-[11.5px] tabular-nums">{fmtDur((openT.endedAt ?? now) - openT.startedAt)}</span>
             </div>
           </div>
         </div>
 
         {approval ? (
           <>
-            <p className="mt-3 text-[13px] font-medium">{approval.title}</p>
+            <p className="mt-3 text-[13px] font-medium [overflow-wrap:anywhere]">{approval.title}</p>
             {approval.detail && (
-              <pre className="kn-scroll mt-2 max-h-32 overflow-auto rounded-lg border bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap">
+              <pre className="kn-scroll mt-2 max-h-32 overflow-auto rounded-lg border bg-muted/40 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {approval.detail}
               </pre>
             )}
@@ -338,8 +360,8 @@ export function AgentLanes({
           </>
         ) : (
           <>
-            {openT.summary && <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">{openT.summary}</p>}
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs text-muted-foreground">
+            {openT.summary && <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{openT.summary}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
               <span className="tabular-nums">{callsIn(openT)} tool calls</span>
               {tools.length > 0 && (
                 <span className="flex items-center gap-1">
@@ -360,6 +382,7 @@ export function AgentLanes({
         )}
       </div>
     );
+    popover = typeof document !== "undefined" ? createPortal(popoverNode, document.body) : popoverNode;
   }
 
   return (
@@ -381,29 +404,36 @@ export function AgentLanes({
       className={cn("@container rounded-2xl border border-border bg-card text-[13px] text-card-foreground shadow-xs", className)}
     >
       {header !== false && (
-        <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border/70 px-3.5 py-2.5 @[520px]:px-4">
           <div className="font-semibold">{header}</div>
-          <div aria-live="polite" className="flex items-center gap-3 text-xs text-muted-foreground">
+          <div aria-live="polite" className="flex items-center gap-2.5 text-xs text-muted-foreground @[520px]:gap-3">
             {running > 0 && (
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-1.5 rounded-full bg-[color:var(--kn-accent,var(--primary))]" />
-                {running} running
+                <span className="size-1.5 rounded-full bg-[color:var(--kn-accent,var(--primary))] animate-[kn-breathe_2s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none" />
+                <span className="tabular-nums">{running} running</span>
               </span>
             )}
             {waiting > 0 && (
               <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
                 <span className="size-1.5 rounded-full bg-amber-500" />
-                {waiting} {waiting === 1 ? "needs" : "need"} you
+                <span className="tabular-nums">
+                  {waiting} {waiting === 1 ? "needs" : "need"} you
+                </span>
               </span>
             )}
           </div>
-          <div className="ml-auto rounded-md bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-            Last {fmtRange(range)}
+          <div className="ml-auto flex items-center gap-1.5">
+            {frozenAt !== null && hasLiveTasks && (
+              <span className="rounded-md bg-muted/80 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Paused</span>
+            )}
+            <div className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11.5px] tabular-nums text-muted-foreground">
+              Last {fmtRange(range)}
+            </div>
           </div>
         </div>
       )}
 
-      <div ref={bodyRef} className="relative px-1 pb-2 [--label-w:3.5rem] @[520px]:[--label-w:12.5rem]">
+      <div ref={bodyRef} className="relative px-1 pb-2 [--label-w:3rem] @[520px]:[--label-w:12.5rem]">
         {/* Axis */}
         <div className="flex" style={{ height: AXIS_H }}>
           <div className="w-(--label-w) flex-none" />
@@ -418,7 +448,12 @@ export function AgentLanes({
             })}
             <span
               style={{ left: trackW }}
-              className="absolute top-1.5 -translate-x-1/2 rounded bg-[color-mix(in_srgb,var(--kn-accent,var(--primary))_12%,transparent)] px-1.5 py-px text-[11px] font-medium text-[color:var(--kn-accent,var(--primary))]"
+              className={cn(
+                "absolute top-1.5 -translate-x-1/2 rounded px-1.5 py-px text-[11px] font-medium transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                frozenAt !== null && hasLiveTasks
+                  ? "bg-muted text-muted-foreground"
+                  : "bg-[color-mix(in_srgb,var(--kn-accent,var(--primary))_12%,transparent)] text-[color:var(--kn-accent,var(--primary))]",
+              )}
             >
               now
             </span>
@@ -426,39 +461,48 @@ export function AgentLanes({
         </div>
 
         <div className="relative" style={{ height: bodyH }}>
-          {/* Static: lane labels, faint tick lines, the "now" line */}
-          {lanes.map(({ actor, tasks: mine, top, h }) => {
+          {/* Static: horizontal lane dividers, lane labels, faint tick lines, the "now" line */}
+          {lanes.map(({ actor, tasks: mine, top, h }, li) => {
             const busy = mine.some((t) => statusOf(t) === "running");
             const blocked = mine.some((t) => statusOf(t) === "waiting");
             // Last finished task (not only the visible window): Done / Failed after work, Idle before any.
             const last = tasks.filter((t) => t.actor === actor.id && t.outcome).reduce<Task | undefined>((m, t) => (!m || (t.endedAt ?? 0) >= (m.endedAt ?? 0) ? t : m), undefined);
             return (
-              <div key={actor.id} style={{ top, height: h }} className="absolute left-0 flex w-(--label-w) items-center gap-2.5 px-3">
-                {avatar(actor, "size-7")}
-                <div className="hidden min-w-0 flex-1 @[520px]:block">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium leading-tight">{actor.label}</span>
-                    {blocked ? (
-                      <span className="flex-none rounded bg-amber-500/12 px-1.5 text-[11px] font-medium leading-[18px] text-amber-700 dark:text-amber-300">
-                        Needs you
-                      </span>
-                    ) : (
-                      !busy &&
-                      (last?.outcome === "success" ? (
-                        <span className="inline-flex flex-none items-center gap-0.5 rounded bg-emerald-500/10 pr-1.5 pl-1 text-[11px] font-medium leading-[18px] text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300">
-                          <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4 8.5l2.5 2.5L12 5.5" />
-                          </svg>
-                          Done
+              <div
+                key={actor.id}
+                style={{ top, height: h }}
+                className={cn(
+                  "absolute inset-x-0 flex items-center border-t border-border/45",
+                  li % 2 === 1 && "bg-muted/[0.18]",
+                )}
+              >
+                <div className="flex h-full w-(--label-w) flex-none items-center justify-center gap-2.5 px-2 @[520px]:justify-start @[520px]:px-3">
+                  {avatar(actor, "size-7")}
+                  <div className="hidden min-w-0 flex-1 @[520px]:block">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-medium leading-tight">{actor.label}</span>
+                      {blocked ? (
+                        <span className="flex-none rounded bg-amber-500/12 px-1.5 text-[11px] font-medium leading-[18px] text-amber-700 dark:text-amber-300">
+                          Needs you
                         </span>
-                      ) : last?.outcome === "failure" ? (
-                        <span className="flex-none rounded bg-red-500/10 px-1.5 text-[11px] font-medium leading-[18px] text-red-700 dark:bg-red-400/15 dark:text-red-300">Failed</span>
                       ) : (
-                        <span className="flex-none rounded bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">Idle</span>
-                      ))
-                    )}
+                        !busy &&
+                        (last?.outcome === "success" ? (
+                          <span className="inline-flex flex-none items-center gap-0.5 rounded bg-emerald-500/10 pr-1.5 pl-1 text-[11px] font-medium leading-[18px] text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300">
+                            <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M4 8.5l2.5 2.5L12 5.5" />
+                            </svg>
+                            Done
+                          </span>
+                        ) : last?.outcome === "failure" ? (
+                          <span className="flex-none rounded bg-red-500/10 px-1.5 text-[11px] font-medium leading-[18px] text-red-700 dark:bg-red-400/15 dark:text-red-300">Failed</span>
+                        ) : (
+                          <span className="flex-none rounded bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">Idle</span>
+                        ))
+                      )}
+                    </div>
+                    {actor.model && <div className="truncate text-[11.5px] leading-tight text-muted-foreground">{actor.model}</div>}
                   </div>
-                  {actor.model && <div className="truncate text-[11.5px] leading-tight text-muted-foreground">{actor.model}</div>}
                 </div>
               </div>
             );
@@ -522,6 +566,12 @@ export function AgentLanes({
                   const label = `${actor.label}: ${t.title} – ${
                     st === "done" ? `Done, took ${dur}` : st === "failed" ? `Failed after ${dur}` : st === "waiting" ? `Needs you, ${dur}` : `Running, ${dur}`
                   }`;
+                  const overlayReserve =
+                    st === "waiting" ? (shown >= 96 ? 94 : shown >= 28 ? 28 : 10) : st === "running" ? 10 : 0;
+                  const showIcon =
+                    st === "waiting" ? shown >= 136 && tools.length > 0 : shown >= 26 && (st === "failed" || tools.length > 0);
+                  const availText = shown - overlayReserve - (showIcon ? 22 : 0) - 16;
+                  const showTitle = availText >= 36;
                   return (
                     <button
                       key={t.id}
@@ -533,8 +583,9 @@ export function AgentLanes({
                       onClick={(e) => (open?.id === t.id ? close() : openTask(t, e.currentTarget))}
                       style={{ left, width, top: where.get(t.id)!.y, height: BLOCK_H, ["--hue" as string]: colors.get(actor.id) ?? "var(--kn-accent, #6366f1)" }}
                       className={cn(
-                        "absolute flex cursor-pointer items-center gap-1.5 overflow-hidden rounded-[9px] border px-2 text-left text-[12.5px] font-medium whitespace-nowrap transition-[filter,box-shadow] duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:brightness-[1.04] dark:hover:brightness-125",
-                        "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:[outline-color:var(--hue)]",
+                        "absolute flex cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] border text-left text-[12.5px] font-medium whitespace-nowrap transition-[filter,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] [@media(hover:hover)_and_(pointer:fine)]:hover:brightness-[1.04] dark:[@media(hover:hover)_and_(pointer:fine)]:hover:brightness-125",
+                        showTitle ? "px-2" : "justify-center px-1",
+                        "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:[outline-color:var(--hue)]",
                         st === "done" && "border-transparent bg-[color-mix(in_srgb,var(--foreground)_6%,var(--card))] text-muted-foreground",
                         st === "running" && "[border-color:color-mix(in_srgb,var(--hue)_40%,transparent)] bg-[color-mix(in_srgb,var(--hue)_13%,var(--card))] text-foreground",
                         st === "waiting" && "border-amber-500/40 bg-[color-mix(in_srgb,#f59e0b_11%,var(--card))] text-foreground",
@@ -543,7 +594,7 @@ export function AgentLanes({
                       )}
                     >
                       {/* A waiting block keeps its icons clear of the "Needs you" tag drawn over its live end. */}
-                      {shown > (st === "waiting" ? 140 : 34) && (
+                      {showIcon && (
                         <span aria-hidden="true" className="flex flex-none items-center">
                           {st === "failed" ? (
                             <svg viewBox="0 0 16 16" className="size-3.5">
@@ -559,10 +610,10 @@ export function AgentLanes({
                           )}
                         </span>
                       )}
-                      {shown > 56 && (
+                      {showTitle && (
                         <span
                           className="min-w-0 flex-1 truncate"
-                          style={live ? { maxWidth: Math.max(0, shown - (st === "waiting" ? 118 : 22) - (shown > 34 ? 22 : 0)), flex: "none" } : undefined}
+                          style={live ? { maxWidth: Math.max(0, availText), flex: "none" } : undefined}
                         >
                           {t.title}
                         </span>
@@ -574,23 +625,36 @@ export function AgentLanes({
             </div>
           </div>
 
-          {/* Static, at "now": a bright head on running blocks, "Needs you" on waiting ones */}
+          {/* Static, at "now": a crisp head on running blocks, width-aware "Needs you" badge on waiting ones */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-(--label-w) right-0">
             {all.map((t) => {
               const st = statusOf(t);
               if (st !== "running" && st !== "waiting") return null;
               const y = where.get(t.id)!.y;
               const hue = colors.get(t.actor) ?? "var(--kn-accent, #6366f1)";
-              return st === "running" ? (
+              if (st === "running") {
+                return (
+                  <span
+                    key={t.id}
+                    style={{ left: trackW - 3, top: y + 5, height: BLOCK_H - 10, background: hue }}
+                    className="absolute w-[3px] rounded-full"
+                  />
+                );
+              }
+              const shown = (Math.min(t.endedAt ?? now, now) - Math.max(t.startedAt, t0)) * pxPerMs;
+              if (shown < 28) {
+                return (
+                  <span
+                    key={t.id}
+                    style={{ left: trackW - 3, top: y + 5, height: BLOCK_H - 10 }}
+                    className="absolute w-[3px] rounded-full bg-amber-500"
+                  />
+                );
+              }
+              return shown >= 96 ? (
                 <span
                   key={t.id}
-                  style={{ left: trackW - 3, top: y + 6, height: BLOCK_H - 12, background: hue, boxShadow: `0 0 10px ${hue}` }}
-                  className="absolute w-[3px] rounded-full"
-                />
-              ) : (
-                <span
-                  key={t.id}
-                  style={{ left: trackW - 6, top: y + 5, height: BLOCK_H - 10 }}
+                  style={{ left: trackW - 5, top: y + 5, height: BLOCK_H - 10 }}
                   className="absolute inline-flex -translate-x-full items-center gap-1 whitespace-nowrap rounded-md bg-amber-500/15 px-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
                 >
                   <svg viewBox="0 0 16 16" className="size-3">
@@ -598,6 +662,17 @@ export function AgentLanes({
                     <path d="M8 6.5v3M8 11.6v.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                   </svg>
                   Needs you
+                </span>
+              ) : (
+                <span
+                  key={t.id}
+                  style={{ left: trackW - 4, top: y + 5, height: BLOCK_H - 10 }}
+                  className="absolute inline-flex w-5 -translate-x-full items-center justify-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                >
+                  <svg viewBox="0 0 16 16" className="size-3">
+                    <path d="M8 2l6.5 11.5h-13z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+                    <path d="M8 6.5v3M8 11.6v.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
                 </span>
               );
             })}

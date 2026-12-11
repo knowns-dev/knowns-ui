@@ -5,18 +5,24 @@
  * Durations in ms; the same numbers as --kn-dur-fast, --kn-dur, --kn-dur-slow, --kn-dur-travel and --kn-dur-celebrate
  * in knowns.css. fast, base and slow serve everything seen often. `travel` is for a thing that crosses its container or
  * a digit that rolls. `celebrate` is the whole budget of a rare one-shot confirm told in beats (Liked, Approved, Verified).
+ * `glide` and `pop` are the settle times of SPRING.glide and SPRING.pop as CSS curves (EASE.glide, EASE.pop): use them
+ * only with their own easing. A glide reaches 90% in about 170ms, so it reads like `base`, then settles without a stop.
  */
-export const MOTION = { fast: 120, base: 180, slow: 280, travel: 420, celebrate: 760 } as const;
+export const MOTION = { fast: 120, base: 180, slow: 280, travel: 420, celebrate: 760, glide: 410, pop: 670 } as const;
 
 /**
  * Three easings, no ease-in. `out` for anything that enters, leaves, opens or closes (enter and exit share it, exit
  * is just shorter); `inOut` (ease-in-out) for something already on screen that moves or resizes; `spring` (a small
- * overshoot) for a rare confirm. See .claude/skills/kn-motion.
+ * overshoot) for a rare confirm. `glide` is SPRING.glide as a CSS curve (springEasing): an open, a fold, an indicator,
+ * a layout glide, always with MOTION.glide. `pop` is SPRING.pop (a 25% bounce), for an arrival in a rare moment only,
+ * with MOTION.pop. See .claude/skills/kn-motion.
  */
 export const EASE = {
   out: "cubic-bezier(0.22, 1, 0.36, 1)",
   inOut: "cubic-bezier(0.65, 0, 0.35, 1)",
   spring: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  glide: "linear(0, 0.024, 0.084, 0.165, 0.257, 0.351, 0.443, 0.529, 0.607, 0.677, 0.738, 0.79, 0.834, 0.871, 0.901, 0.926, 0.945, 0.961, 0.973, 0.982, 0.989, 0.994, 0.998, 1, 1.002, 1.003, 1.003, 1.004, 1.004, 1.003, 1.003, 1.003, 1.003, 1.002, 1)",
+  pop: "linear(0, 0.033, 0.122, 0.249, 0.4, 0.56, 0.718, 0.863, 0.988, 1.09, 1.167, 1.218, 1.245, 1.251, 1.24, 1.216, 1.182, 1.144, 1.104, 1.064, 1.029, 0.998, 0.974, 0.955, 0.944, 0.938, 0.937, 0.941, 0.947, 0.956, 0.966, 0.976, 0.985, 0.994, 1.002, 1.008, 1.012, 1.014, 1.016, 1.016, 1.015, 1.013, 1.011, 1.008, 1.006, 1.003, 1.001, 0.999, 0.998, 0.997, 0.996, 0.996, 0.996, 0.996, 0.997, 0.997, 1)",
 } as const;
 
 export interface MotionRow<T> {
@@ -120,6 +126,25 @@ export const isSettled = (s: SpringState, target: number, cfg: SpringConfig) => 
   const rest = cfg.rest ?? 0.01;
   return Math.abs(s.x - target) < rest && Math.abs(s.v) < rest;
 };
+
+/**
+ * A spring as a CSS easing: the curve `stepSpring` traces from rest at 0 to 1, sampled into `linear(...)`, and the
+ * time it takes to come within `precision` of the target (rounded up to 10ms). A CSS transition on this curve feels
+ * like the JS spring and still retargets from where it is when the state flips mid-flight (without the speed).
+ * The tokens --kn-ease-glide / --kn-dur-glide and --kn-ease-pop / --kn-dur-pop in knowns.css are this, printed.
+ */
+export function springEasing(cfg: SpringConfig, precision = 0.002): { ms: number; css: string } {
+  let settle = 0;
+  for (let t = 0; t <= 3000; t++) if (Math.abs(1 - stepSpring({ x: 0, v: 0 }, 1, t, cfg).x) > precision) settle = t;
+  const ms = Math.ceil((settle + 1) / 10) * 10;
+  const n = Math.max(16, Math.round(ms / 12));
+  const pts: string[] = [];
+  for (let i = 0; i <= n; i++) {
+    const x = i === n ? 1 : stepSpring({ x: 0, v: 0 }, 1, (ms * i) / n, cfg).x;
+    pts.push(String(Math.round(x * 1000) / 1000));
+  }
+  return { ms, css: `linear(${pts.join(", ")})` };
+}
 
 /* ── Odometer ───────────────────────────────────────────────────────────────────────────────────────────────────────
    A number that turns like a counter, not text being replaced: each digit is keyed by its place counted from the

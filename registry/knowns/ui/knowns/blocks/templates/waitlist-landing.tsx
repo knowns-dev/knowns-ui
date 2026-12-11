@@ -219,7 +219,7 @@ export function WaitlistLandingTemplate({ brand = "Fennel", accent = "oklch(0.74
   return (
     <div data-palette="waitlist-landing" data-theme={theme === "auto" ? undefined : theme} className={cn("relative isolate flex min-h-[max(100svh,760px)] w-full flex-col overflow-x-clip bg-background text-foreground", theme === "dark" && "dark", className)} style={{ "--kn-accent": accent, "--primary": accent, "--primary-foreground": "oklch(0.2 0.04 350)" } as CSSProperties}>
       <style href="kn-palette-waitlist-landing" precedence="default">{PALETTE_CSS}</style>
-      <Aurora className="absolute inset-0 -z-10" color={[accent, ...AURORA]} mask="radial" />
+      <Aurora variant="fields" className="absolute inset-0 -z-10" color={[accent, ...AURORA]} mask="radial" />
       <SiteHeader
         variant="minimal"
         sticky={false}

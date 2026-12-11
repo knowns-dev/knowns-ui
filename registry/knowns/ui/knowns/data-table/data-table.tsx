@@ -13,7 +13,10 @@ import { DataTableActionBar } from "./data-table-action-bar";
 import { DataTableFilters, type FilterColumn } from "./data-table-filters";
 import { applyFilters, activeCount, type FilterOption, type FilterState, type FilterVariant } from "./table-filters";
 import {
+  AGGREGATE_LABELS,
   ROW_HEIGHT,
+  aggregate,
+  aggregatesFor,
   ariaSort,
   filterRows,
   headerState,
@@ -24,11 +27,13 @@ import {
   toggleShown,
   toggleSort,
   visibleWindow,
+  type Aggregate,
   type Density,
   type SortRule,
 } from "./table-utils";
 
-export type { Density, SortRule } from "./table-utils";
+export type { Aggregate, Density, SortRule } from "./table-utils";
+export { aggregate, aggregatesFor } from "./table-utils";
 export { DataTableActionBar, type DataTableActionBarProps } from "./data-table-action-bar";
 export { DataTableFilters, type DataTableFiltersProps, type FilterColumn } from "./data-table-filters";
 export { activeCount, applyFilters, facetCounts, isActiveFilter, matchFilter, numberBounds, optionsFromRows, setFilter, toggleValue, type FilterOption, type FilterState, type FilterValue, type FilterVariant } from "./table-filters";
@@ -62,6 +67,10 @@ export interface DataColumn<T> {
   defaultHidden?: boolean;
   /** Label in the Columns menu and filter placeholder when `header` is not text. */
   label?: string;
+  /** The footer value of this column at first: sum, average, min, max, count or unique, over every row that passes the search and filters (all pages). Needs `footer`. */
+  aggregate?: Aggregate;
+  /** Format the footer value, e.g. as money. Count and unique are always plain numbers. Default: the number as text. */
+  formatAggregate?: (value: number, kind: Aggregate) => string;
 }
 
 export interface DataTableProps<T> {
@@ -119,6 +128,16 @@ export interface DataTableProps<T> {
   onRowClick?: (row: T) => void;
   /** Extra classes for one row, e.g. an enter animation for a row that just arrived. Return undefined for none. */
   rowClassName?: (row: T) => string | undefined;
+  /**
+   * A footer row under the body with one value per column, over every row that passes the search and filters.
+   * "calculate": each cell is a small menu to pick Sum, Average, Min, Max, Count or Unique (numbers get all six,
+   * other columns Count and Unique), starting from the column's `aggregate`. "static": only the columns with an
+   * `aggregate`, no menu. Default off.
+   */
+  footer?: "calculate" | "static" | false;
+  /** The picked aggregate per column id, controlled (null for none). */
+  aggregates?: Record<string, Aggregate | null>;
+  onAggregatesChange?: (aggregates: Record<string, Aggregate | null>) => void;
   className?: string;
 }
 
@@ -205,6 +224,9 @@ export function DataTable<T>({
   toolbar,
   onRowClick,
   rowClassName,
+  footer = false,
+  aggregates: aggregatesProp,
+  onAggregatesChange,
   className,
 }: DataTableProps<T>) {
   const id = useId();
@@ -258,6 +280,14 @@ export function DataTable<T>({
     return rowFilter ? typedPass.filter(rowFilter) : typedPass;
   }, [rows, query, filters, typed, rowFilter, colDefs, hidden, valueOf]);
   const sorted = useMemo(() => sortRows(filtered, sort, colDefs), [filtered, sort, colDefs]);
+  /* Footer aggregates: over the filtered rows, every page. */
+  const [aggKept, setAggKept] = useState<Record<string, Aggregate | null>>(() => Object.fromEntries(columns.filter((c) => c.aggregate).map((c) => [c.id, c.aggregate!])));
+  const aggs = aggregatesProp ?? aggKept;
+  const setAgg = (id: string, kind: Aggregate | null) => {
+    const next = { ...aggs, [id]: kind };
+    if (aggregatesProp === undefined) setAggKept(next);
+    onAggregatesChange?.(next);
+  };
   const pg = useMemo(() => (paged ? paginate(sorted, page, size) : null), [paged, sorted, page, size]);
 
   /* A changed result fades in (opacity only, 120ms): keyed by the result and by what produced it, so a no-op filter, a page change, a re-render and streamed rows play nothing, and never on first render. */
@@ -548,6 +578,51 @@ export function DataTable<T>({
               </tr>
             )}
           </tbody>
+          {footer && !loading && (
+            <tfoot>
+              <tr>
+                {selectable && <td className={cn("border-t", HAIR)} />}
+                {visibleCols.map((c) => {
+                  const kind = aggs[c.id] ?? null;
+                  const values = footer === "calculate" || kind ? filtered.map((r) => valueOf.get(c.id)!(r)) : [];
+                  const v = kind ? aggregate(values, kind) : null;
+                  const shown = kind === null ? "" : v === null ? "-" : kind === "count" || kind === "unique" ? String(v) : c.formatAggregate ? c.formatAggregate(v, kind) : String(Math.round(v * 100) / 100);
+                  const name = textOf(c.header, c.label ?? c.id);
+                  return (
+                    <td key={c.id} className={cn("border-t whitespace-nowrap text-[12.5px]", ALIGN[c.align ?? "start"], cellPad, HAIR)}>
+                      {footer === "calculate" ? (
+                        <Menu
+                          aria-label={`Calculate ${name}`}
+                          align={c.align === "end" ? "end" : "start"}
+                          role="listbox"
+                          items={[{ id: "none", label: "None", kind: "radio", checked: kind === null }, ...aggregatesFor(values).map((k) => ({ id: k, label: AGGREGATE_LABELS[k], kind: "radio" as const, checked: kind === k }))]}
+                          onSelect={(item) => setAgg(c.id, item.id === "none" ? null : (item.id as Aggregate))}
+                          trigger={
+                            <button type="button" className={cn("inline-flex h-6 max-w-full items-center gap-1 rounded-[6px] px-1.5 -mx-1.5 text-muted-foreground hover:bg-muted hover:text-foreground", focusRing)}>
+                              {kind ? (
+                                <>
+                                  <span>{AGGREGATE_LABELS[kind]}</span>
+                                  <span className="font-medium text-foreground tabular-nums">{shown}</span>
+                                </>
+                              ) : (
+                                <span>Calculate</span>
+                              )}
+                            </button>
+                          }
+                        />
+                      ) : (
+                        kind && (
+                          <span className="text-muted-foreground">
+                            {AGGREGATE_LABELS[kind]} <span className="font-medium text-foreground tabular-nums">{shown}</span>
+                          </span>
+                        )
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
         {selectable && bulkActions && (

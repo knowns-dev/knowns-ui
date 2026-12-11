@@ -69,6 +69,8 @@ interface Common {
   dialogTitle?: ReactNode;
   dialogDescription?: ReactNode;
   className?: string;
+  /** Classes on the popover list panel, e.g. `min-w-[280px]` when the trigger is narrower than the options. */
+  popupClassName?: string;
 }
 export interface ComboboxSingleProps extends Common {
   multiple?: false;
@@ -226,7 +228,7 @@ function Lead({ o, fallback }: { o?: ComboboxOption; fallback?: ReactNode }) {
  * stays on the trigger, the search field or the inline tag input.
  */
 export function Combobox(props: ComboboxProps) {
-  const { options, searchable, emptyText = "No results", size = "md", icon, disabled, invalid, name, className, presentation = "popover", dialogTitle, dialogDescription } = props;
+  const { options, searchable, emptyText = "No results", size = "md", icon, disabled, invalid, name, className, popupClassName, presentation = "popover", dialogTitle, dialogDescription } = props;
   const multiple = props.multiple === true;
   const tags = props.multiple === true && props.display === "tags";
   const placeholder = props.placeholder ?? (tags ? "Add…" : "Select…");
@@ -692,6 +694,7 @@ export function Combobox(props: ComboboxProps) {
               "z-[60] flex min-w-[180px] flex-col overflow-hidden rounded-xl bg-popover text-[13px] text-popover-foreground",
               "shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent),0_12px_32px_-12px_rgb(0_0_0/0.3),0_2px_6px_rgb(0_0_0/0.06)]",
               FLOAT_FADE,
+              popupClassName,
             )}
           >
             {searchable && !tags && (

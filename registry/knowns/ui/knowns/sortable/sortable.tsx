@@ -134,8 +134,9 @@ function SortableItem({ id, children }: { id: UniqueIdentifier; children: ReactN
   const { handle, orientation } = useSortableCtx("SortableItem");
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
-    // The neighbours slide and the dropped row settles in 180ms, ease out. Reduced motion: it just lands.
-    transition: prefersReducedMotion() ? null : { duration: MOTION.base, easing: EASE.out },
+    // The neighbours make room and the dropped row settles on the glide spring, so a drag that changes its mind
+    // turns them back without a jump. Reduced motion: it just lands.
+    transition: prefersReducedMotion() ? null : { duration: MOTION.glide, easing: EASE.glide },
     animateLayoutChanges: () => true,
   });
   const item = useMemo<ItemCtx>(() => ({ attributes, listeners, setActivatorNodeRef, dragging: isDragging }), [attributes, listeners, setActivatorNodeRef, isDragging]);

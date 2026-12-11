@@ -249,7 +249,7 @@ export function ToolCallCard({
   const detail = (
     <div className="flex flex-col gap-3">
       {failed && (
-        <p role="alert" className="text-[13px] leading-5 text-foreground">
+        <p role="alert" className="text-[13px] leading-5 text-foreground [overflow-wrap:anywhere]">
           {span.error ?? "The call failed."}
           {onRetry && (
             <>
@@ -258,7 +258,7 @@ export function ToolCallCard({
                 type="button"
                 onClick={() => onRetry(span)}
                 aria-label={`Retry ${toolName}`}
-                className={cn("rounded-sm font-medium text-[color:var(--kn-accent,var(--primary))] underline-offset-2 hover:underline", focusRing)}
+                className={cn("inline-block rounded-sm font-medium text-[color:var(--kn-accent,var(--primary))] underline-offset-2 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] [@media(hover:hover)_and_(pointer:fine)]:hover:underline", focusRing)}
               >
                 Retry
               </button>
@@ -281,10 +281,10 @@ export function ToolCallCard({
           aria-expanded={open}
           aria-controls={panelId}
           className={cn(
-            "flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/50",
+            "flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/50",
             !grouped && (open ? "rounded-t-lg" : "rounded-lg"),
-            open && "bg-[var(--tc-surface)] hover:bg-[var(--tc-surface)]",
-            focusRing,
+            open && "bg-[var(--tc-surface)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--tc-surface)]",
+            grouped ? "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70" : focusRing,
           )}
         >
           <span aria-hidden="true" className="grid size-4 flex-none place-items-center text-muted-foreground [&>*]:size-full [&_svg]:size-full">
@@ -326,12 +326,17 @@ export function ToolCallCard({
   );
   return (
     <article
-      className={cn("overflow-hidden rounded-xl border bg-card text-card-foreground", COLS, className)}
+      className={cn(
+        "overflow-hidden rounded-2xl border bg-card text-card-foreground",
+        "shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]",
+        COLS,
+        className,
+      )}
       aria-label={`Call from ${from?.label ?? span.from} to ${to?.label ?? span.to}`}
       data-status={status}
     >
       <MotionStyle />
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3.5 pb-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pt-3.5 pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[14px]">
           {who(from, span.from)}
           <span className="flex-none text-muted-foreground" aria-label="to">
@@ -343,9 +348,9 @@ export function ToolCallCard({
           {time}
           <StatusMark status={status} />
         </span>
-        {span.summary && <p className="basis-full truncate text-[13px] text-foreground">{span.summary}</p>}
+        {span.summary && <p className="basis-full line-clamp-2 text-[13px] leading-snug text-foreground [overflow-wrap:anywhere]">{span.summary}</p>}
       </header>
-      <div className="border-t bg-[var(--tc-surface)] px-4 pt-2 pb-4">{detail}</div>
+      <div className="border-t bg-[var(--tc-surface)] px-4 pt-2.5 pb-4">{detail}</div>
     </article>
   );
 }
@@ -392,16 +397,26 @@ export function ToolCallGroup({ spans: spansProp, run, spanIds, actors: actorsPr
   const [head, ...rest] = sum.text.split(" · ");
 
   return (
-    <div className={cn("min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground", className)} data-status={status}>
+    <div
+      className={cn(
+        "min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground",
+        "shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]",
+        className,
+      )}
+      data-status={status}
+    >
       <MotionStyle />
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls={panelId}
-        className={cn("flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/50", focusRing)}
+        className={cn(
+          "flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/50",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        )}
       >
-        <span className="min-w-0 flex-1 truncate text-[13px]">
+        <span className="min-w-0 flex-1 truncate text-[13px] tabular-nums">
           {sum.running || !label ? (
             <>
               <span className="font-medium">{head}</span>

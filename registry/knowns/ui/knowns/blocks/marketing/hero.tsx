@@ -190,14 +190,14 @@ export function CommandChip({ command, cycle, onCopy, className }: { command: st
       onPointerLeave={() => setHover(false)}
       onFocus={() => setHover(true)}
       onBlur={() => setHover(false)}
-      className={cn("inline-flex h-10 max-w-full items-center gap-2 rounded-[10px] border border-border bg-card pr-1 pl-3 font-mono text-[13px]", className)}
+      className={cn("inline-flex h-10 max-w-full items-center gap-2 rounded-[10px] border border-border bg-card pr-1 pl-3 font-mono text-[13px] max-sm:gap-1.5 max-sm:pl-2 max-sm:text-[11px]", className)}
     >
       <span aria-hidden="true" className="text-muted-foreground select-none">
         $
       </span>
       {/* Long commands fade out at the edge (the fade sits on the padding when the command fits). */}
       <button type="button" onClick={copy} title={commandText(full)} className={cn("min-w-0 cursor-pointer overflow-hidden rounded text-left", focusRing)}>
-        <code className="block overflow-hidden pr-5 whitespace-nowrap [mask-image:linear-gradient(90deg,#000_calc(100%-1.25rem),transparent)]" style={cycle ? { minWidth: `${longest}ch` } : undefined}>
+        <code className="block overflow-hidden pr-5 whitespace-nowrap [mask-image:linear-gradient(90deg,#000_calc(100%-1.25rem),transparent)] max-sm:pr-2 max-sm:[mask-image:none]" style={cycle ? { minWidth: `${longest}ch` } : undefined}>
           {cycle ? (
             <>
               <span className="sr-only">{commandText(full)}</span>
@@ -278,6 +278,9 @@ export function Actions({ primary, secondary, center }: { primary?: MarketingAct
 }
 
 function TextAction({ action }: { action: MarketingAction }) {
+  // A real card button: an offer (a price) needs the weight of a button, not a link in the copy.
+  if (action.variant === "secondary")
+    return <ActionButton action={action} variant="secondary" className="min-w-[8.5rem] whitespace-nowrap" />;
   const cls = cn("group/sec inline-flex h-10 items-center gap-1 rounded-[10px] text-[15px] font-semibold text-foreground", focusRing);
   const inner = (
     <>
@@ -288,11 +291,11 @@ function TextAction({ action }: { action: MarketingAction }) {
     </>
   );
   return action.href ? (
-    <a href={action.href} onClick={action.onClick} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer" : undefined} className={cls}>
+    <a href={action.href} onClick={action.onClick} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer" : undefined} className={cls} {...action.attrs}>
       {inner}
     </a>
   ) : (
-    <button type="button" onClick={action.onClick} className={cn(cls, "cursor-pointer")}>
+    <button type="button" onClick={action.onClick} className={cn(cls, "cursor-pointer")} {...action.attrs}>
       {inner}
     </button>
   );

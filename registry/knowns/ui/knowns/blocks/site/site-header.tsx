@@ -15,6 +15,9 @@
  *   to another item it stays open and springs to the new content's place and size while the content crossfades with
  *   a short slide in the direction of travel; it closes with a quick fade to 0.96. Reduced motion: instant.
  * - A mega panel can hold product cards (a thumbnail, a title, one line).
+ * - The links take only the room between the brand and the actions. When they do not fit, the wide search field
+ *   becomes its icon, then the last links fold under More; with no room for even one link and More, the bar keeps only
+ *   the menu button. Measured on every resize.
  * - Below 768px the links move into a drawer: a modal <dialog> (focus stays inside, Escape closes),
  *   groups as accordions, page scroll locked.
  */
@@ -26,12 +29,12 @@ import { Button } from "../../button";
 import { Kbd } from "../../kbd";
 import { ThemeToggle } from "../../theme-toggle";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../../accordion";
-import { DitherWave, type DitherWaveProps } from "../backgrounds/dither-wave";
 import {
   HOVER_GRACE_MS,
   HOVER_OPEN_MS,
   activeEntry,
   entryKind,
+  fitNav,
   panelX,
   towardPanel,
   inPageHash,
@@ -43,6 +46,7 @@ import {
   topNavKey,
   type NavCard,
   type NavEntry,
+  type NavFit,
   type NavMegaItem,
 } from "./site-utils";
 
@@ -59,6 +63,8 @@ export interface SiteHeaderProps {
   /** Accessible name of the brand link when the brand is only a mark. */
   brandLabel?: string;
   nav?: NavEntry[];
+  /** Label of the menu that holds the links that do not fit the bar. Default "More". */
+  moreLabel?: string;
   /** The current path, for the active indicator and aria-current. */
   currentHref?: string;
   /** Called for every link click inside the header; call e.preventDefault() for client-side routing. */
@@ -79,12 +85,13 @@ export interface SiteHeaderProps {
   cta?: { label: string; href?: string; onClick?: () => void };
   /**
    * "marketing": 64px, links centred, primary CTA. "minimal": 52px, links next to the brand, quieter. "wave": the
-   * marketing bar with a dither-wave band hanging under it into the hero; the band fades out once the page scrolls,
-   * when the background and hairline come in.
+   * marketing bar made to sit over a hero whose background is a Dither Wave: transparent at the top, an opaque
+   * background and hairline once the page scrolls (never a see-through bar over dots), and the sliding underline by
+   * default. Give the hero's wave clearTop={64} when the bar overlaps it.
    */
   variant?: "marketing" | "minimal" | "wave";
-  /** The "wave" variant's band: any DitherWave prop (colour, cell, amplitude...), plus its height in px (default 88). */
-  wave?: Omit<DitherWaveProps, "children" | "className" | "style" | "direction"> & { height?: number };
+  /** @deprecated The header no longer draws a band of its own; give your hero a Dither Wave background instead. Ignored. */
+  wave?: object;
   /** A small chip after the brand, e.g. { label: "New", href: "/changelog" }. */
   badge?: { label: string; href?: string; onClick?: () => void };
   /**
@@ -201,8 +208,8 @@ function ItemMeta({ item, className }: { item: NavMegaItem; className?: string }
   );
 }
 
-function MegaLink({ item, onNavigate, current, onPick }: { item: NavMegaItem; onNavigate?: SiteHeaderProps["onNavigate"]; current?: string; onPick: () => void }) {
-  const here = isActiveHref(item.href, current) && item.href.replace(/\/+$/, "") === (current ?? "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+function MegaLink({ item, onNavigate, current, onPick, compact }: { item: NavMegaItem; onNavigate?: SiteHeaderProps["onNavigate"]; current?: string; onPick: () => void; /** One line: no description, a smaller icon (the More menu). */ compact?: boolean }) {
+  const here = isActiveHref(item.href, current) && isActiveHref(current ?? "", item.href);
   return (
     <a
       href={item.href}
@@ -214,10 +221,10 @@ function MegaLink({ item, onNavigate, current, onPick }: { item: NavMegaItem; on
         onNavigate?.(item.href, e);
         onPick();
       }}
-      className={cn("group/link flex gap-3 rounded-[10px] p-2.5 transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast) hover:bg-muted", focusRing, here && "bg-muted/60")}
+      className={cn("group/link flex gap-3 rounded-[10px] transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast) hover:bg-muted", compact ? "items-center px-2.5 py-1.5" : "p-2.5", focusRing, here && "bg-muted/60")}
     >
       {item.icon && (
-        <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-[8px] bg-card text-muted-foreground shadow-[0_0_0_1px_var(--border)] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/link:text-foreground [&_svg]:size-4">
+        <span aria-hidden="true" className={cn("grid flex-none place-items-center bg-card text-muted-foreground shadow-[0_0_0_1px_var(--border)] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/link:text-foreground", compact ? "size-6 rounded-[6px] [&_svg]:size-3.5" : "size-8 rounded-[8px] [&_svg]:size-4")}>
           {item.icon}
         </span>
       )}
@@ -226,7 +233,7 @@ function MegaLink({ item, onNavigate, current, onPick }: { item: NavMegaItem; on
           {item.label}
           <ItemMeta item={item} />
         </span>
-        {item.description && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">{item.description}</span>}
+        {item.description && !compact && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">{item.description}</span>}
       </span>
     </a>
   );
@@ -288,6 +295,7 @@ export function SiteHeader({
   onHome,
   brandLabel,
   nav = [],
+  moreLabel = "More",
   currentHref,
   onNavigate,
   search,
@@ -298,7 +306,6 @@ export function SiteHeader({
   signIn,
   cta,
   variant = "marketing",
-  wave: waveCfg,
   badge,
   underline,
   sticky = true,
@@ -320,13 +327,61 @@ export function SiteHeader({
   const stageRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const contentRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const active = activeEntry(nav, currentHref);
+  // Fitting. The links take the free space between the brand and the actions and never draw over either. A hidden row
+  // measures every entry and the More button; when they do not fit, the wide search field becomes its icon first, then
+  // the tail folds under More. Below 768px the drawer holds them all, as before. count Infinity = all shown.
+  const [fit, setFit] = useState<NavFit>({ count: Infinity, compactSearch: false });
+  const fitNow = useRef<NavFit>(fit);
+  const measureRef = useRef<HTMLUListElement>(null);
+  const wideProbeRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const count = Math.min(fit.count, nav.length);
+  const folded = count < nav.length ? nav.slice(count) : [];
+  const moreAt = folded.length ? count : -1;
+  // Not even one link and More fit: the bar keeps only the menu button, at any width, and the drawer holds the links.
+  const collapsed = nav.length > 0 && count === 0;
+  const entries: NavEntry[] = folded.length ? [...nav.slice(0, count), { kind: "dropdown", label: moreLabel, items: folded.flatMap(foldedItems) }] : nav;
+  const active = activeEntry(entries, currentHref);
   const minimal = variant === "minimal";
   const wave = variant === "wave";
   const slide = (underline ?? (wave ? "slide" : "active")) === "slide";
   const barRef = useRef<HTMLSpanElement>(null);
   // Whether the sliding bar has a place yet: its first placement is instant, then it slides.
   const barPlaced = useRef(false);
+
+  useLayoutEffect(() => {
+    const navEl = wrapRef.current;
+    const row = measureRef.current;
+    if (!navEl || !row) return;
+    const refit = () => {
+      const room = navEl.clientWidth;
+      // Hidden below 768px: the drawer holds the links.
+      if (!room) return;
+      const cells = [...row.children] as HTMLElement[];
+      const widths = cells.slice(0, nav.length).map((c) => c.getBoundingClientRect().width);
+      const more = cells[nav.length]?.getBoundingClientRect().width ?? 0;
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const probe = wideProbeRef.current;
+      // The wide field (w-44) against its icon button (size-8, size-11 on touch).
+      const shrink = probe && getComputedStyle(probe).display !== "none" ? 176 - (window.matchMedia?.("(pointer: coarse)").matches ? 44 : 32) : 0;
+      const prev = fitNow.current;
+      // While collapsed the menu button stands in the bar; uncollapsing gives its room back to the links.
+      const menu = menuRef.current;
+      const menuRoom = prev.count === 0 && menu ? menu.getBoundingClientRect().width + (parseFloat(getComputedStyle(menu.parentElement!).columnGap) || 0) : 0;
+      const next = fitNav({ widths, gap, avail: room + menuRoom - (prev.compactSearch ? shrink : 0), more, searchShrink: shrink });
+      if (next.count === prev.count && next.compactSearch === prev.compactSearch) return;
+      fitNow.current = next;
+      setFit(next);
+      // The items moved: an open panel would point at another entry.
+      setOpen(-1);
+    };
+    refit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(refit);
+    ro.observe(navEl);
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [nav, moreLabel, search]);
 
   // Sticky look: blurred background + hairline once scrolled.
   useEffect(() => {
@@ -443,7 +498,7 @@ export function SiteHeader({
     const content = contentRefs.current[open];
     const trigger = tops()[open];
     const container = (stage.offsetParent ?? stage.parentElement) as HTMLElement | null;
-    const entry = nav[open];
+    const entry = entries[open];
     if (!content || !trigger || !container || !entry) return;
     const cr = container.getBoundingClientRect();
     const tr = trigger.getBoundingClientRect();
@@ -485,12 +540,12 @@ export function SiteHeader({
   const onTopKey = (i: number, hasPanel: boolean) => (e: KeyboardEvent<HTMLElement>) => {
     const k = topNavKey(e.key);
     if (!k) return;
-    const n = nav.length;
+    const n = entries.length;
     if (k === "next" || k === "prev") {
       e.preventDefault();
       const j = stepIndex(i, n, k === "next" ? 1 : -1);
       if (open >= 0) {
-        const target = nav[j];
+        const target = entries[j];
         setOpen(target && entryKind(target) === "link" ? -1 : j);
       }
       focusTop(j);
@@ -590,7 +645,7 @@ export function SiteHeader({
   useLayoutEffect(() => {
     if (slide) barHome();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-placed when the current page or the links change
-  }, [slide, active, nav.length]);
+  }, [slide, active, nav.length, count]);
 
   const topClass = (on: boolean, isActive: boolean) =>
     cn(
@@ -617,10 +672,14 @@ export function SiteHeader({
     <div className="flex flex-none items-center gap-0.5 sm:gap-2">
       {search && search.button !== false && (
         <>
-          <span className="hidden lg:inline-flex">
-            <SearchButton search={search} wide />
-          </span>
-          <span className="lg:hidden">
+          {/* Shows from 1024px, where the wide field would: the fit reads it to know whether shrinking search frees room. */}
+          <span ref={wideProbeRef} aria-hidden="true" className="pointer-events-none absolute hidden size-0 lg:block" />
+          {!fit.compactSearch && (
+            <span className="hidden lg:inline-flex">
+              <SearchButton search={search} wide />
+            </span>
+          )}
+          <span className={fit.compactSearch ? undefined : "lg:hidden"}>
             <SearchButton search={search} />
           </span>
         </>
@@ -658,13 +717,14 @@ export function SiteHeader({
       )}
       {nav.length > 0 && (
         <button
+          ref={menuRef}
           type="button"
           aria-label="Open menu"
           aria-haspopup="dialog"
           aria-expanded={drawer}
           aria-controls={`${uid}-drawer`}
           onClick={() => setDrawer(true)}
-          className={cn(iconButton, "md:hidden")}
+          className={cn(iconButton, !collapsed && "md:hidden")}
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className="size-4">
             <path d="M2.75 5h10.5M2.75 8h10.5M2.75 11h10.5" />
@@ -681,9 +741,12 @@ export function SiteHeader({
       data-scrolled={scrolled || undefined}
       className={cn(
         "z-40 w-full transition-[background-color,box-shadow,backdrop-filter] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none",
-        sticky ? "sticky top-0" : wave && "relative",
+        sticky && "sticky top-0",
         scrolled || !sticky || solid
-          ? "bg-[color-mix(in_srgb,var(--background)_78%,transparent)] shadow-[0_1px_0_var(--border)] backdrop-blur-md backdrop-saturate-150"
+          ? // Over a wave-backed hero the bar is opaque, so dots never show behind the logo, links or CTA.
+            wave
+            ? "bg-background shadow-[0_1px_0_var(--border)]"
+            : "bg-[color-mix(in_srgb,var(--background)_78%,transparent)] shadow-[0_1px_0_var(--border)] backdrop-blur-md backdrop-saturate-150"
           : "bg-transparent shadow-[0_1px_0_transparent]",
         className,
       )}
@@ -717,9 +780,26 @@ export function SiteHeader({
               setOpen(-1);
               if (slide) barHome();
             }}
-            className={cn("hidden min-w-0 md:flex", minimal ? "ml-2" : "flex-1 justify-center")}
+            className={cn("hidden min-w-0 flex-1 md:flex", minimal ? "ml-2 justify-start" : "justify-center")}
           >
-            <ul ref={navRef} className="relative flex items-center gap-0.5">
+            {/* The measuring row: every entry and the More button at their own width, never seen or reached. */}
+            <ul ref={measureRef} aria-hidden="true" inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center gap-0.5">
+              {nav.map((entry, i) => (
+                <li key={i}>
+                  <span className={topClass(false, false)}>
+                    {entry.label}
+                    {entryKind(entry) !== "link" && <Chevron />}
+                  </span>
+                </li>
+              ))}
+              <li>
+                <span className={topClass(false, false)}>
+                  {moreLabel}
+                  <Chevron />
+                </span>
+              </li>
+            </ul>
+            <ul ref={navRef} className={cn("relative flex items-center gap-0.5", collapsed && "hidden")}>
               {slide && (
                 <span
                   ref={barRef}
@@ -728,7 +808,7 @@ export function SiteHeader({
                   className={cn("pointer-events-none absolute left-0 h-0.5 w-[100px]", minimal ? "-bottom-[9px]" : "-bottom-[15px]", " origin-left rounded-full bg-foreground opacity-0 transition-[opacity,transform] duration-(--kn-dur) ease-(--kn-ease-inout) motion-reduce:transition-none")}
                 />
               )}
-              {nav.map((entry, i) => {
+              {entries.map((entry, i) => {
                 const isActive = i === active;
                 if (entry.kind !== "dropdown" && entry.kind !== "mega") {
                   const here = isActiveHref(entry.href, currentHref) && entry.href === currentHref;
@@ -756,7 +836,7 @@ export function SiteHeader({
                 const on = open === i;
                 const panelId = `${uid}-panel-${i}`;
                 return (
-                  <li key={entry.label} onPointerEnter={(e) => {
+                  <li key={i === moreAt ? "__kn-more" : entry.label} onPointerEnter={(e) => {
                       hover(i)(e);
                       if (slide) moveBar(e.currentTarget.firstElementChild);
                     }} onPointerMove={recheck(i)}>
@@ -787,12 +867,12 @@ export function SiteHeader({
               className="invisible absolute top-0 left-0 z-50 pt-3"
             >
               <div ref={boxRef} className="group/box relative overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-[0_18px_48px_-16px_rgb(0_0_0/0.28)]">
-                {nav.map((entry, i) => {
+                {entries.map((entry, i) => {
                   if (entry.kind !== "dropdown" && entry.kind !== "mega") return null;
                   const on = open === i;
                   return (
                     <div
-                      key={entry.label}
+                      key={i === moreAt ? "__kn-more" : entry.label}
                       ref={(el) => void (contentRefs.current[i] = el)}
                       id={`${uid}-panel-${i}`}
                       data-panel={i}
@@ -802,11 +882,13 @@ export function SiteHeader({
                       className={cn(
                         "absolute top-0 left-0 p-2 transition-[opacity,translate] duration-(--kn-dur-fast) ease-(--kn-ease-out) group-data-[first]/box:transition-none motion-reduce:transition-none",
                         "data-[pos=after]:pointer-events-none data-[pos=after]:translate-x-2.5 data-[pos=after]:opacity-0 data-[pos=before]:pointer-events-none data-[pos=before]:-translate-x-2.5 data-[pos=before]:opacity-0",
-                        entry.kind === "mega" ? (entry.groups.length ? "w-[min(760px,calc(100vw-4rem))]" : "w-[min(600px,calc(100vw-4rem))]") : "w-72",
+                        i === moreAt ? "w-64" : entry.kind === "mega" ? (entry.groups.length ? "w-[min(760px,calc(100vw-4rem))]" : "w-[min(600px,calc(100vw-4rem))]") : "w-72",
                       )}
                     >
 
-                        {entry.kind === "mega" ? (
+                        {i === moreAt ? (
+                          <MoreList entries={folded} onNavigate={onNavigate} current={currentHref} onPick={() => setOpen(-1)} />
+                        ) : entry.kind === "mega" ? (
                           <>
                             {entry.groups.length > 0 && (
                             <div className={cn("grid gap-2", entry.featured ? "grid-cols-[1fr_240px]" : "grid-cols-1")}>
@@ -876,13 +958,12 @@ export function SiteHeader({
         <div className={cn(minimal || nav.length === 0 ? "ml-auto" : "ml-auto md:ml-0")}>{right}</div>
       </div>
 
-      {wave && <HeaderWave cfg={waveCfg} hidden={scrolled || solid} />}
-
       {nav.length > 0 && (
         <SiteDrawer
           id={`${uid}-drawer`}
           open={drawer}
           onClose={() => setDrawer(false)}
+          wide={collapsed}
           brand={brand}
           nav={nav}
           currentHref={currentHref}
@@ -894,6 +975,39 @@ export function SiteHeader({
         />
       )}
     </header>
+  );
+}
+
+/** A folded entry's links, for the More menu and its active matching: a link is itself, a group its items and cards. */
+function foldedItems(entry: NavEntry): NavMegaItem[] {
+  if (entry.kind === "dropdown") return entry.items;
+  if (entry.kind === "mega") return [...entry.groups.flatMap((g) => g.items), ...(entry.cards ?? []).map(({ label, href, description, external }) => ({ label, href, description, external }))];
+  return [{ label: entry.label, href: entry.href, external: entry.external }];
+}
+
+/** The More menu: the entries that did not fit, in their order. A link is a row; a dropdown or mega is a titled group of one-line rows. */
+function MoreList({ entries, onNavigate, current, onPick }: { entries: NavEntry[]; onNavigate?: SiteHeaderProps["onNavigate"]; current?: string; onPick: () => void }) {
+  return (
+    <ul>
+      {entries.map((entry, i) =>
+        entryKind(entry) === "link" ? (
+          <li key={i} className={cn(i > 0 && entryKind(entries[i - 1]!) !== "link" && "mt-1 border-t pt-1")}>
+            <MegaLink compact item={foldedItems(entry)[0]!} onNavigate={onNavigate} current={current} onPick={onPick} />
+          </li>
+        ) : (
+          <li key={i} className={cn(i > 0 && "mt-1 border-t pt-1")}>
+            <p className="px-2.5 pt-1.5 pb-1 text-[11.5px] font-medium tracking-wide text-muted-foreground uppercase">{entry.label}</p>
+            <ul>
+              {foldedItems(entry).map((item) => (
+                <li key={item.href + item.label}>
+                  <MegaLink compact item={item} onNavigate={onNavigate} current={current} onPick={onPick} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ),
+      )}
+    </ul>
   );
 }
 
@@ -919,10 +1033,12 @@ export interface SiteDrawerProps {
   signIn?: SiteHeaderProps["signIn"];
   cta?: SiteHeaderProps["cta"];
   extra?: ReactNode;
+  /** The bar has no room for its links at any width (SiteHeader collapsed), so growing past 768px keeps the drawer open. */
+  wide?: boolean;
 }
 
 /** The small-screen menu: a modal side sheet on <dialog>, links grouped in accordions. */
-export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavigate, search, signIn, cta, extra }: SiteDrawerProps) {
+export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavigate, search, signIn, cta, extra, wide }: SiteDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -941,13 +1057,13 @@ export function SiteDrawer({ id, open, onClose, brand, nav, currentHref, onNavig
     const unlock = lockScroll();
     // Growing past the breakpoint (rotation, resize) closes the drawer.
     const mq = window.matchMedia("(min-width: 768px)");
-    const onChange = () => mq.matches && onClose();
+    const onChange = () => mq.matches && !wide && onClose();
     mq.addEventListener("change", onChange);
     return () => {
       unlock();
       mq.removeEventListener("change", onChange);
     };
-  }, [open, onClose]);
+  }, [open, onClose, wide]);
 
   const pick = (href: string) => (e: MouseEvent<HTMLAnchorElement>) => {
     onNavigate?.(href, e);
@@ -1130,24 +1246,4 @@ function HeaderBadge({ badge, onNavigate }: { badge: NonNullable<SiteHeaderProps
       </button>
     );
   return <span className={look}>{badge.label}</span>;
-}
-
-/**
- * The wave variant's band: a DitherWave hanging from the bar's bottom edge over the top of the hero. It is
- * pointer-transparent (the hero under it keeps its clicks; the ripple reads the pointer on the document), fades out
- * once the page scrolls and stops drawing while hidden.
- */
-function HeaderWave({ cfg, hidden }: { cfg?: SiteHeaderProps["wave"]; hidden: boolean }) {
-  const { height = 88, ...rest } = cfg ?? {};
-  return (
-    <div
-      aria-hidden="true"
-      data-slot="site-header-wave"
-      data-hidden={hidden || undefined}
-      className="pointer-events-none absolute inset-x-0 top-full transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) data-[hidden]:opacity-0 motion-reduce:transition-none"
-      style={{ height }}
-    >
-      <DitherWave direction="hang" level={0.62} amplitude={0.22} fade={0.7} cell={4} {...rest} paused={hidden || rest.paused} className="absolute inset-0" />
-    </div>
-  );
 }

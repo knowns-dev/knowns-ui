@@ -139,3 +139,31 @@ export function ariaSort(rules: SortRule[], id: string): "ascending" | "descendi
   const r = rules.find((x) => x.id === id);
   return !r ? "none" : r.desc ? "descending" : "ascending";
 }
+
+/** What a column footer can show. "count" counts the rows with a value, "unique" the distinct values. */
+export type Aggregate = "sum" | "avg" | "min" | "max" | "count" | "unique";
+
+export const AGGREGATE_LABELS: Record<Aggregate, string> = { sum: "Sum", avg: "Average", min: "Min", max: "Max", count: "Count", unique: "Unique" };
+
+/** The aggregates that make sense for a column: all of them when its values are numbers, count and unique otherwise. */
+export function aggregatesFor(values: unknown[]): Aggregate[] {
+  const present = values.filter((v) => v !== null && v !== undefined && v !== "");
+  const numeric = present.length > 0 && present.every((v) => typeof v === "number" && Number.isFinite(v));
+  return numeric ? ["sum", "avg", "min", "max", "count", "unique"] : ["count", "unique"];
+}
+
+/**
+ * One aggregate over a column's values. Empty values are skipped; a number aggregate over no numbers is null (shown as
+ * a dash). "avg" is not rounded: format it yourself.
+ */
+export function aggregate(values: unknown[], kind: Aggregate): number | null {
+  const present = values.filter((v) => v !== null && v !== undefined && v !== "");
+  if (kind === "count") return present.length;
+  if (kind === "unique") return new Set(present.map((v) => (v instanceof Date ? v.getTime() : typeof v === "string" ? v.toLowerCase() : v))).size;
+  const nums = present.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (!nums.length) return null;
+  if (kind === "sum") return nums.reduce((a, b) => a + b, 0);
+  if (kind === "avg") return nums.reduce((a, b) => a + b, 0) / nums.length;
+  if (kind === "min") return Math.min(...nums);
+  return Math.max(...nums);
+}

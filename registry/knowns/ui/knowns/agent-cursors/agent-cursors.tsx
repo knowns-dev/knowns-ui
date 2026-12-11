@@ -8,6 +8,7 @@ import type { Actor } from "@/registry/knowns/lib/knowns/types";
 import { AGENT_PALETTE, formatUsd, readableInk, rootAgent, STATE_LABEL } from "@/registry/knowns/lib/knowns/status";
 import { actorIcon } from "@/registry/knowns/lib/knowns/icons/actor-icon";
 import { cn, focusRing, layoutScale, localRect } from "@/registry/knowns/lib/knowns/utils";
+import { MotionStyle, SwapText, TickNumber } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
 import { CursorPointer, CursorTag, type PointerKind } from "./cursor-parts";
 import { enterFlock, exitBodies, setTarget, stepCursors, type CursorBody, type Vec } from "./cursor-physics";
@@ -92,7 +93,7 @@ function cursorColors(actors: Actor[]): Map<string, string> {
   return new Map(ordered.map((a, i): [string, string] => [a.id, AGENT_PALETTE[CURSOR_ORDER[i % CURSOR_ORDER.length] ?? 0] ?? "currentColor"]));
 }
 
-const EASE = "ease-[var(--kn-ease-out,cubic-bezier(.22,1,.36,1))]";
+const EASE = "ease-(--kn-ease-out)";
 const HAIRLINE = "[border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]";
 
 function useReducedMotion() {
@@ -367,12 +368,12 @@ export function AgentCursors({
         // Calm: the pointer parks where its first edit on this target starts and stays there (riding along with the
         // target's box) until the agent moves to another target, instead of following the caret letter by letter.
         if (calm && id) {
-          const blk = caret?.closest<HTMLElement>("[data-kn-anchor]");
-          if (blk) {
+          const box = frame.querySelector<HTMLElement>(`[data-kn-anchor="${CSS.escape(id)}"]`);
+          const blk = caret?.closest<HTMLElement>("[data-kn-anchor]") ?? box;
+          if (blk && blk.getClientRects().length) {
             const br = localRect(blk, frame);
             blockOf.set(a.id, { left: br.left, top: br.top, w: br.width, h: br.height });
           }
-          const box = frame.querySelector<HTMLElement>(`[data-kn-anchor="${CSS.escape(id)}"]`);
           const br = box && box.getClientRects().length ? localRect(box, frame) : r;
           let park = parked.get(a.id);
           if (park && park.key !== id) park = undefined;
@@ -480,25 +481,31 @@ export function AgentCursors({
         }
       }
       // Calm: each tag keeps one place beside its pointer for the whole trip, chosen from where it parks, so it never
-      // re-lays out or changes side while it moves.
+      // re-lays out or changes side while it moves. Track newly chosen spots within the same frame so sibling tags never stack.
+      const framePlaced: Rect[] = [];
       const placed = calm && animate
         ? boxes.map((b) => {
             const body = bodies.get(b.id);
-            const key = keyOf.get(b.id) ?? "";
+            const key = `${keyOf.get(b.id) ?? ""}:${Math.round(fw.w)}`;
+            const tx = body?.target?.x ?? b.x, ty = body?.target?.y ?? b.y;
             let off = tagOff.get(b.id);
             if (!off || off.key !== key) {
-              // Off the block it edits, clear of the other agents' blocks and tags.
-              const tx = body?.target?.x ?? b.x, ty = body?.target?.y ?? b.y;
+              // Off the block it edits, clear of the other agents' blocks and all parked tag destinations (regardless of order).
               const block = blockOf.get(b.id) ?? { left: tx, top: ty - 18, w: 1, h: 20 };
-              const hard: Rect[] = [...obstacles];
-              for (const [id, p] of tagPos) {
-                const el = tagEls.current.get(id);
-                if (id !== b.id && el) hard.push({ left: p.left, top: p.top, w: el.offsetWidth, h: el.offsetHeight });
+              const hard: Rect[] = [...obstacles, ...framePlaced];
+              for (const other of boxes) {
+                if (other.id === b.id) continue;
+                const oo = tagOff.get(other.id);
+                const ob = bodies.get(other.id);
+                if (!oo) continue;
+                const otx = ob?.target?.x ?? other.x, oty = ob?.target?.y ?? other.y;
+                hard.push({ left: otx + oo.dx, top: oty + oo.dy, w: other.w, h: other.h });
               }
               const spot = calmTagSpot({ x: tx, y: ty }, b, block, fw, hard);
               off = { key, dx: spot.left - tx, dy: spot.top - ty };
               tagOff.set(b.id, off);
             }
+            framePlaced.push({ left: tx + off.dx, top: ty + off.dy, w: b.w, h: b.h });
             return { id: b.id, left: b.x + off.dx, top: b.y + off.dy, onText: true };
           })
         : layoutTags(boxes, fw, { obstacles, soft });
@@ -593,11 +600,27 @@ export function AgentCursors({
   // Render functions, not components: they run on every typing tick and must not remount (focus would be lost).
   function actions(s: Suggestion, who: string) {
     return (
-      <span className="absolute bottom-full left-0 z-20 mb-1 hidden items-center gap-0.5 rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md group-focus-within/sg:flex group-hover/sg:flex">
-        <button type="button" aria-label={`Accept suggestion from ${who}`} onClick={() => resolve(s, "accepted")} className={cn("grid size-6 place-items-center rounded-md hover:bg-muted", focusRing)}>
+      <span className="absolute bottom-full left-0 z-20 mb-1.5 hidden items-center gap-0.5 rounded-full border border-border bg-popover/95 p-0.5 text-popover-foreground shadow-lg backdrop-blur-sm animate-[kn-pop_var(--kn-dur-fast)_var(--kn-ease-out)_both] motion-reduce:animate-none group-focus-within/sg:flex group-hover/sg:flex">
+        <button
+          type="button"
+          aria-label={`Accept suggestion from ${who}`}
+          onClick={() => resolve(s, "accepted")}
+          className={cn(
+            "grid size-6 cursor-pointer place-items-center rounded-full text-emerald-700 transition-[background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.94] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-emerald-500/15 dark:text-emerald-400",
+            focusRing,
+          )}
+        >
           <CheckIcon />
         </button>
-        <button type="button" aria-label={`Reject suggestion from ${who}`} onClick={() => resolve(s, "rejected")} className={cn("grid size-6 place-items-center rounded-md hover:bg-muted", focusRing)}>
+        <button
+          type="button"
+          aria-label={`Reject suggestion from ${who}`}
+          onClick={() => resolve(s, "rejected")}
+          className={cn(
+            "grid size-6 cursor-pointer place-items-center rounded-full text-red-700 transition-[background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.94] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-red-500/15 dark:text-red-400",
+            focusRing,
+          )}
+        >
           <CrossIcon />
         </button>
       </span>
@@ -676,13 +699,19 @@ export function AgentCursors({
     const n = typedOf(c);
     const writing = n < c.text.length;
     return (
-      <div key={c.id} data-kn-rail-card="" className={cn("rounded-xl border border-border bg-background p-2.5 text-[12.5px] shadow-[0_1px_2px_rgb(0_0_0/0.04)]", HAIRLINE)} data-kn-anchor={c.id}>
+      <div
+        key={c.id}
+        data-kn-rail-card=""
+        style={{ borderLeftColor: t.color }}
+        className={cn("rounded-xl border border-border border-l-2 bg-background p-2.5 text-[12.5px] shadow-[0_1px_2px_rgb(0_0_0/0.04)]", HAIRLINE)}
+        data-kn-anchor={c.id}
+      >
         <div className="flex items-center gap-1.5">
           <Avatar actor={a} t={t} size={18} />
-          <span className="font-medium">{a.label}</span>
-          {c.at && <span className="ml-auto text-[11px] text-muted-foreground">{c.at}</span>}
+          <span className="min-w-0 truncate font-medium">{a.label}</span>
+          {c.at && <span className="ml-auto flex-none text-[11px] text-muted-foreground tabular-nums">{c.at}</span>}
         </div>
-        <p className="mt-1 leading-snug text-foreground/90" aria-label={writing ? undefined : c.text}>
+        <p className="mt-1 leading-snug text-foreground/90 [overflow-wrap:anywhere]" aria-label={writing ? undefined : c.text}>
           <span aria-hidden={writing || undefined}>{c.text.slice(0, n)}</span>
           {writing && <span data-kn-caret={c.agentId} aria-hidden className="ml-px inline-block h-[1em] w-[2px] translate-y-[0.15em] rounded-full" style={{ background: t.color }} />}
         </p>
@@ -749,12 +778,12 @@ export function AgentCursors({
     const body = (() => {
       switch (b.type) {
         case "heading":
-          return b.level === 2 ? <h4 data-kn-text="" className="text-[15px] font-semibold tracking-tight">{renderText(b.id, b.text)}</h4> : <h3 data-kn-text="" className="text-[22px] font-semibold tracking-[-0.02em]">{renderText(b.id, b.text)}</h3>;
+          return b.level === 2 ? <h4 data-kn-text="" className="text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere]">{renderText(b.id, b.text)}</h4> : <h3 data-kn-text="" className="text-[22px] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{renderText(b.id, b.text)}</h3>;
         case "paragraph":
-          return <p data-kn-text="" className="text-[14px] leading-[1.7] text-foreground/85">{renderText(b.id, b.text)}</p>;
+          return <p data-kn-text="" className="text-[14px] leading-[1.7] text-foreground/85 [overflow-wrap:anywhere]">{renderText(b.id, b.text)}</p>;
         case "bullet":
           return (
-            <p data-kn-text="" className="relative pl-4 text-[14px] leading-[1.7] text-foreground/85 before:absolute before:left-1 before:top-[0.8em] before:size-1 before:rounded-full before:bg-foreground/40">{renderText(b.id, b.text)}</p>
+            <p data-kn-text="" className="relative pl-4 text-[14px] leading-[1.7] text-foreground/85 [overflow-wrap:anywhere] before:absolute before:left-1 before:top-[0.8em] before:size-1 before:rounded-full before:bg-foreground/40">{renderText(b.id, b.text)}</p>
           );
         case "code":
           return (
@@ -802,13 +831,14 @@ export function AgentCursors({
           ]}
         />
       )}
-      <div className={cn("overflow-visible rounded-2xl border bg-card text-card-foreground", HAIRLINE)}>
-        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5", HAIRLINE)}>
-          <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
+      <MotionStyle />
+      <div className={cn("overflow-visible rounded-2xl border bg-card text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/.04),inset_0_1px_0_rgb(255_255_255/.65)] dark:shadow-[0_1px_2px_rgb(0_0_0/.4),inset_0_1px_0_rgb(255_255_255/.05)]", HAIRLINE)}>
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-muted/20 px-4 py-2.5", HAIRLINE)}>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground">
             <DocIcon />
-            <span className="truncate">{doc.path ?? "Untitled"}</span>
+            <span className="truncate font-mono text-[12px]">{doc.path ?? "Untitled"}</span>
           </span>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2.5 gap-y-2">
             <span className="flex items-center gap-1.5" aria-label={`${agents.length} agents in this document, ${agents.filter(isActive).length} active`}>
               {agents.map((a) => {
                 const t = toneOf(a.id);
@@ -821,11 +851,21 @@ export function AgentCursors({
                 );
               })}
             </span>
-            <span className="whitespace-nowrap text-[12.5px] text-muted-foreground tabular-nums" aria-live="polite">
-              {pending.length} {pending.length === 1 ? "suggestion" : "suggestions"}
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full px-2 py-0.5 whitespace-nowrap text-[11.5px] font-medium tabular-nums transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                pending.length > 0 ? "bg-muted/70 text-muted-foreground" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
+              )}
+              aria-live="polite"
+            >
+              <SwapText value={String(pending.length)}>
+                {pending.length} {pending.length === 1 ? "suggestion" : "suggestions"}
+              </SwapText>
             </span>
-            <span className="text-[12.5px] font-medium tabular-nums">{formatUsd(spend)}</span>
-            <Button size="sm" onClick={acceptAll} disabled={!pending.length}>
+            <span className="text-[12.5px] font-medium tabular-nums">
+              <TickNumber value={spend} format={formatUsd} />
+            </span>
+            <Button size="sm" className="active:scale-[.97]" onClick={acceptAll} disabled={!pending.length}>
               Accept all
             </Button>
           </div>
@@ -875,7 +915,7 @@ export function AgentCursors({
                           const id = cellId(row.id, ci);
                           const by = activeIn(id);
                           return (
-                            <td key={ci} data-kn-anchor={id} className={cn("border-b px-3 py-2.5 align-top transition-[box-shadow] duration-(--kn-dur) ease-(--kn-ease-out)", HAIRLINE, ci === 0 && "font-medium")} style={{ boxShadow: by ? `inset 0 0 0 1px ${toneOf(by).faint}` : "inset 0 0 0 1px transparent" }}>
+                            <td key={ci} data-kn-anchor={id} className={cn("border-b px-3 py-2.5 align-top [overflow-wrap:anywhere] transition-[box-shadow] duration-(--kn-dur) ease-(--kn-ease-out)", HAIRLINE, ci === 0 && "font-medium")} style={{ boxShadow: by ? `inset 0 0 0 1px ${toneOf(by).faint}` : "inset 0 0 0 1px transparent" }}>
                               <span data-kn-text="">{renderText(id, cell)}</span>
                             </td>
                           );

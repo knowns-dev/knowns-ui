@@ -70,25 +70,25 @@ export function RecordHeader({ kind = "contact", name, role, company, line, imag
   const hasFacts = Boolean(owner || shown.length);
 
   return (
-    <header className={cn("rounded-2xl border border-border bg-card text-card-foreground shadow-xs", className)}>
+    <header className={cn("rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]", className)}>
       <div className="flex flex-col gap-4 px-5 pt-5 pb-4 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar label={name} src={image} initials={initialsOf(name, kind)} size="xl" shape={kind === "company" ? "square" : "circle"} decorative />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <Heading className="min-w-0 text-[19px] leading-tight font-semibold tracking-tight break-words">{name}</Heading>
+              <Heading className="min-w-0 text-[19px] leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{name}</Heading>
               {stage && (
                 <Badge tone={stage.tone ?? "accent"} size="md" shape="pill">
                   {stage.label}
                 </Badge>
               )}
             </div>
-            {sub && <p className="mt-1 text-[13px] text-muted-foreground">{sub}</p>}
+            {sub && <p className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{sub}</p>}
             {tags && tags.length > 0 && (
               <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Tags">
                 {tags.map((t) => (
-                  <li key={t}>
-                    <Tag size="sm">{t}</Tag>
+                  <li key={t} className="max-w-full min-w-0">
+                    <Tag size="sm" className="max-w-full truncate">{t}</Tag>
                   </li>
                 ))}
               </ul>
@@ -98,19 +98,19 @@ export function RecordHeader({ kind = "contact", name, role, company, line, imag
         {hasActions && (
           <div className="flex shrink-0 flex-wrap items-center gap-2" role="group" aria-label={`Actions for ${name}`}>
             {mail && (
-              <a href={mail} className={buttonClass("secondary", "sm")}>
+              <a href={mail} className={cn(buttonClass("secondary", "sm"), "transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]")}>
                 <Icon d={MAIL} />
                 Email
               </a>
             )}
             {tel && (
-              <a href={tel} className={buttonClass("secondary", "sm")}>
+              <a href={tel} className={cn(buttonClass("secondary", "sm"), "transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]")}>
                 <Icon d={PHONE} />
                 Call
               </a>
             )}
             {onNote && (
-              <Button variant="secondary" size="sm" icon={<Icon d={NOTE} />} onClick={onNote}>
+              <Button variant="secondary" size="sm" icon={<Icon d={NOTE} />} onClick={onNote} className="transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
                 Note
               </Button>
             )}
@@ -120,7 +120,7 @@ export function RecordHeader({ kind = "contact", name, role, company, line, imag
       </div>
 
       {hasFacts && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t px-5 py-3.5 sm:grid-cols-3 lg:flex lg:flex-wrap lg:gap-x-10">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border/80 px-5 py-3.5 sm:grid-cols-3 lg:flex lg:flex-wrap lg:gap-x-10">
           {owner && (
             <div className="min-w-0">
               <dt className="text-[11.5px] text-muted-foreground">Owner</dt>
@@ -135,9 +135,9 @@ export function RecordHeader({ kind = "contact", name, role, company, line, imag
             return (
               <div key={f.label} className="min-w-0">
                 <dt className="text-[11.5px] text-muted-foreground">{f.label}</dt>
-                <dd className="mt-1 truncate text-[13px] font-medium">
+                <dd className="mt-1 truncate text-[13px] font-medium tabular-nums">
                   {href ? (
-                    <a href={href} className={cn("rounded-sm underline-offset-2 hover:underline", focusRing)}>
+                    <a href={href} className={cn("rounded-sm underline-offset-2 [@media(hover:hover)_and_(pointer:fine)]:hover:underline", focusRing)}>
                       {f.value}
                     </a>
                   ) : (

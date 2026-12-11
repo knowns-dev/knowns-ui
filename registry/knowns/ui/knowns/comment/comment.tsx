@@ -12,6 +12,7 @@ import { Menu, type MenuItem } from "../menu";
 import { Skeleton } from "../skeleton";
 import { Tooltip } from "../tooltip";
 import { useAutosize } from "../chat-composer/use-autosize";
+import { EmojiPicker } from "../emoji-picker/emoji-picker";
 import { FLOAT_FADE, FLOAT_SURFACE, useFloating } from "../use-floating";
 import {
   QUICK_REACTIONS,
@@ -48,6 +49,7 @@ const Glyph = ({ d, className }: { d: string; className?: string }) => (
 );
 const G = {
   smile: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM5.75 9.5c.5.75 1.3 1.25 2.25 1.25s1.75-.5 2.25-1.25M6 6.5v.25M10 6.5v.25",
+  smilePlus: "M13.9 7.1A6 6 0 1 1 8.9 2.1M5.75 9.5c.5.75 1.3 1.25 2.25 1.25s1.75-.5 2.25-1.25M6 6.5v.25M10 6.5v.25M12.5 1.5v4M10.5 3.5h4",
   reply: "M6.5 4L3 7.5 6.5 11M3.5 7.5H9a4 4 0 0 1 4 4v.5",
   dots: "M3.5 8h.01M8 8h.01M12.5 8h.01",
   clip: "M10.5 5.5l-4.25 4.25a1.25 1.25 0 0 0 1.75 1.75l4.5-4.5a2.5 2.5 0 0 0-3.5-3.5L4.5 8a3.75 3.75 0 0 0 5.25 5.25L13 10",
@@ -176,12 +178,14 @@ export function CommentReactions({ reactions, onToggle, add = !!onToggle, pop: p
 }
 
 /**
- * The quick set of reactions, in a floating row that opens from a smile button. It is portaled out of any clipping
- * container, prefers the space above and flips below when there is none, and anchors to the whole hover bar so it never
- * covers the bar it came from. Esc or a click outside closes it and focus goes back to the button.
+ * The quick set of reactions, in a floating row that opens from a smile button, with a last button that opens the full
+ * emoji picker in the same panel. It is portaled out of any clipping container, prefers the space above and flips
+ * below when there is none, and anchors to the whole hover bar so it never covers the bar it came from. Esc or a click
+ * outside closes it and focus goes back to the button.
  */
 function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; small?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
   const btn = useRef<HTMLElement | null>(null);
   const { floatingRef, style, placement, portalHost, closing, ready } = useFloating<HTMLElement, HTMLDivElement>({
     open,
@@ -191,6 +195,10 @@ function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; sm
     // In the hover bar, anchor to the whole bar so the row opens beside it, not over it.
     anchor: () => btn.current?.closest<HTMLElement>('[role="toolbar"]') ?? btn.current,
   });
+  const toggle = () => {
+    setFull(false);
+    setOpen((o) => !o);
+  };
   const close = (refocus = true) => {
     setOpen(false);
     if (refocus) requestAnimationFrame(() => btn.current?.querySelector<HTMLElement>("button")?.focus());
@@ -208,12 +216,12 @@ function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; sm
     if (ready) floatingRef.current?.querySelector<HTMLElement>("button")?.focus();
   }, [ready, floatingRef]);
   const trigger = small ? (
-    <button type="button" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)} className="inline-flex h-6 items-center rounded-full px-2 text-muted-foreground ring-1 ring-foreground/12 ring-inset hover:bg-muted hover:text-foreground">
+    <button type="button" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" onClick={toggle} className="inline-flex h-6 items-center rounded-full px-2 text-muted-foreground ring-1 ring-foreground/12 ring-inset hover:bg-muted hover:text-foreground">
       <Glyph d={G.smile} className="size-3.5" />
       <span aria-hidden="true" className="ml-0.5 text-[12px] leading-none">+</span>
     </button>
   ) : (
-    <Button variant="ghost" size="xs" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" icon={<Glyph d={G.smile} className="size-3.5" />} onClick={() => setOpen((o) => !o)} />
+    <Button variant="ghost" size="xs" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" icon={<Glyph d={G.smile} className="size-3.5" />} onClick={toggle} />
   );
   return (
     <span
@@ -225,8 +233,8 @@ function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; sm
         createPortal(
           <div
             ref={floatingRef}
-            role="group"
-            aria-label="Reactions"
+            role={full ? "dialog" : "group"}
+            aria-label={full ? "Pick a reaction" : "Reactions"}
             data-state={closing ? "closed" : "open"}
             data-placement={placement}
             style={style}
@@ -234,29 +242,54 @@ function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; sm
               if (e.key === "Escape") {
                 e.stopPropagation();
                 close();
-              } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              } else if (!full && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
                 const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
                 const at = all.indexOf(document.activeElement as HTMLButtonElement);
                 all[(at + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]?.focus();
                 e.preventDefault();
               }
             }}
-            className={cn("z-50 flex gap-0.5 p-1", FLOAT_SURFACE, FLOAT_FADE)}
+            className={cn("z-50", full ? "overflow-hidden p-0" : "flex gap-0.5 p-1", FLOAT_SURFACE, FLOAT_FADE)}
           >
-            {QUICK_REACTIONS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                aria-label={`React with ${e}`}
-                onClick={() => {
-                  onPick(e);
+            {full ? (
+              <EmojiPicker
+                autoFocus
+                frame={false}
+                aria-label="Pick a reaction"
+                onClose={() => close()}
+                onSelect={(p) => {
+                  onPick(p.emoji);
                   close();
                 }}
-                className="flex size-8 items-center justify-center rounded-lg text-[17px] hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-              >
-                {e}
-              </button>
-            ))}
+              />
+            ) : (
+              <>
+                {QUICK_REACTIONS.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    aria-label={`React with ${e}`}
+                    onClick={() => {
+                      onPick(e);
+                      close();
+                    }}
+                    className="flex size-8 items-center justify-center rounded-lg text-[17px] hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                  >
+                    {e}
+                  </button>
+                ))}
+                <span aria-hidden="true" className="mx-0.5 my-1.5 w-px bg-border" />
+                <button
+                  type="button"
+                  aria-label="More reactions"
+                  title="More reactions"
+                  onClick={() => setFull(true)}
+                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-none"
+                >
+                  <Glyph d={G.smilePlus} />
+                </button>
+              </>
+            )}
           </div>,
           portalHost,
         )}
@@ -645,8 +678,6 @@ export function CommentComposer({ onSubmit, onCancel, people = [], initial = "",
           disabled={disabled}
           placeholder={placeholder}
           aria-label={placeholder}
-          role="combobox"
-          aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={open ? `${listId}-${hi}` : undefined}

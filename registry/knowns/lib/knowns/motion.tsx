@@ -3,9 +3,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { cn } from "./utils";
-import { EASE, MOTION, SPRING, countAt, isSettled, mergeRows, odometerFrames, odometerLeaveFrames, odometerPlan, stepSpring, stretchFor, type MotionRow, type OdometerSlot, type SpringConfig } from "./motion-utils";
+import { EASE, MOTION, SPRING, countAt, isSettled, mergeRows, odometerFrames, odometerLeaveFrames, odometerPlan, rippleDelays, stepSpring, stretchFor, type MotionRow, type OdometerSlot, type SpringConfig } from "./motion-utils";
 
-export { EASE, MOTION, RELEASE_WINDOW, STRETCH_MAX, projectThrow, stretchFor, SPRING, decideRelease, isSettled, odometerFrames, odometerLeaveFrames, odometerPlan, releaseVelocity, rippleDelays, rubberBand, stepSpring, throwDuration } from "./motion-utils";
+export { EASE, MOTION, RELEASE_WINDOW, STRETCH_MAX, projectThrow, stretchFor, SPRING, decideRelease, isSettled, odometerFrames, odometerLeaveFrames, odometerPlan, releaseVelocity, rippleDelays, rubberBand, springEasing, stepSpring, throwDuration } from "./motion-utils";
 export type { OdometerSlot, SpringConfig, SpringState } from "./motion-utils";
 
 /**
@@ -34,13 +34,13 @@ const CSS = `
 [data-kn-m="arrive"] { animation: kn-m-arrive var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}) backwards; }
 .kn-m-flash { animation: kn-m-flash 600ms ease-out both; border-radius: 4px; }
 .kn-m-text { display: inline-block; animation: kn-m-text var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}) backwards; }
-.kn-m-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}), opacity var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}); }
-.kn-m-fold:not([data-open="true"]) { transition-duration: var(--kn-dur-fast, ${MOTION.fast}ms); }
+.kn-m-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--kn-dur-fast, ${MOTION.fast}ms) var(--kn-ease-out, ${EASE.out}), opacity var(--kn-dur-fast, ${MOTION.fast}ms) var(--kn-ease-out, ${EASE.out}); }
+.kn-m-fold[data-open="true"] { transition: grid-template-rows var(--kn-dur-glide, ${MOTION.glide}ms) var(--kn-ease-glide, ${EASE.glide}), opacity var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}); }
 .kn-m-fold[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .kn-m-fold > * { min-height: 0; overflow: hidden; }
 .kn-m-row { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--kn-dur-fast, ${MOTION.fast}ms) var(--kn-ease-out, ${EASE.out}), opacity var(--kn-dur-fast, ${MOTION.fast}ms) var(--kn-ease-out, ${EASE.out}); }
 .kn-m-row > * { min-height: 0; overflow: hidden; }
-.kn-m-row[data-entering] { animation: kn-m-row-in var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}) backwards; }
+.kn-m-row[data-entering] { animation: kn-m-row-in var(--kn-dur-glide, ${MOTION.glide}ms) var(--kn-ease-glide, ${EASE.glide}) backwards; }
 .kn-m-row[data-entering] > * { animation: kn-m-row-slide var(--kn-dur, ${MOTION.base}ms) var(--kn-ease-out, ${EASE.out}) backwards; }
 .kn-m-row[data-exiting] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -183,16 +183,75 @@ export function useMotionList<T>(items: T[], keyOf: (item: T) => string, ms = MO
   return rows.map((r) => ({ ...r, entering: !initial.has(r.key) }));
 }
 
-/** The wrapper a motion-list row sits in: slides in when `entering`, collapses when `exiting`. Put the row's own padding on its child. */
-export function RowShell({ row, as: Tag = "li", className, innerClassName, children, ...rest }: { row: Pick<MotionListRow<unknown>, "entering" | "exiting">; as?: "li" | "div"; className?: string; innerClassName?: string; children: ReactNode } & Record<string, unknown>) {
+/**
+ * The wrapper a motion-list row sits in: slides in when `entering`, collapses when `exiting`. Put the row's own padding
+ * on its child. `delay` (ms) holds the entrance back, for rows of one batch that rise one after another.
+ */
+export function RowShell({ row, as: Tag = "li", className, innerClassName, delay, children, ...rest }: { row: Pick<MotionListRow<unknown>, "entering" | "exiting">; as?: "li" | "div"; className?: string; innerClassName?: string; delay?: number; children: ReactNode } & Record<string, unknown>) {
+  const wait = delay && row.entering ? { animationDelay: `${delay}ms` } : undefined;
+  const style = wait || rest.style ? { ...(rest.style as object | undefined), ...wait } : undefined;
   return (
-    <Tag {...rest} className={cn("kn-m-row", className)} data-entering={row.entering && !row.exiting ? "" : undefined} data-exiting={row.exiting ? "" : undefined} aria-hidden={row.exiting || undefined}>
-      <div>
+    <Tag {...rest} style={style} className={cn("kn-m-row", className)} data-entering={row.entering && !row.exiting ? "" : undefined} data-exiting={row.exiting ? "" : undefined} aria-hidden={row.exiting || undefined}>
+      <div style={wait}>
         <div className={innerClassName}>{children}</div>
       </div>
     </Tag>
   );
 }
+
+/* ── Layout glide and stagger ── */
+
+/**
+ * FLIP for a container whose children reorder or reflow (a sorted list, a column of cards, chips that wrap): each
+ * child marked `data-kn-flip="<key>"` glides from where it was drawn to its new place on the glide spring. Runs after
+ * every commit and only moves a child whose layout box changed, so a re-render with the same order plays nothing,
+ * and nothing plays on first render. Positions are layout offsets (offsetLeft / offsetTop), so scrolling is not
+ * movement. A change in the middle of a glide starts from where the child is drawn, so it turns without a jump.
+ * New children (no previous box) are left to their own entrance. Reduced motion: nothing moves.
+ */
+export function useFlip<T extends HTMLElement>(ref: RefObject<T | null>, { selector = ":scope > [data-kn-flip]", disabled = false }: { selector?: string; disabled?: boolean } = {}) {
+  const boxes = useRef(new Map<string, { x: number; y: number }>());
+  const runs = useRef(new Map<string, Animation>());
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const reduced = disabled || prefersReducedMotion();
+    const next = new Map<string, { x: number; y: number }>();
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+      const key = el.dataset.knFlip;
+      if (!key || el.offsetParent === null) continue;
+      const box = { x: el.offsetLeft, y: el.offsetTop };
+      next.set(key, box);
+      const was = boxes.current.get(key);
+      if (reduced || typeof el.animate !== "function" || !was || (was.x === box.x && was.y === box.y)) continue;
+      // Where it is drawn right now: its old box plus whatever offset a glide still in flight adds.
+      const run = runs.current.get(key);
+      let dx = was.x - box.x;
+      let dy = was.y - box.y;
+      if (run && run.playState === "running") {
+        const m = new DOMMatrixReadOnly(getComputedStyle(el).transform === "none" ? undefined : getComputedStyle(el).transform);
+        dx += m.m41;
+        dy += m.m42;
+        run.cancel();
+      }
+      const a = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: MOTION.glide, easing: EASE.glide });
+      a.finished?.catch(() => {});
+      runs.current.set(key, a);
+    }
+    boxes.current = next;
+  });
+  useEffect(() => {
+    const r = runs.current;
+    return () => r.forEach((a) => a.cancel());
+  }, []);
+}
+
+/**
+ * Delays (ms) for `n` items that one cause sets off, in the order the cause reaches them: from the first item, the
+ * last, or an index (a ripple outward). 40ms a step, squeezed so the whole spread is 240ms at most.
+ * Use with `animationDelay`; only for the change, never on first render.
+ */
+export const stagger = (n: number, from: "first" | "last" | number = "first") => rippleDelays(from === "first" ? 0 : from === "last" ? n - 1 : from, n);
 
 /** A number that counts to its new value (ease-out, `ms`), instantly with reduced motion and on first render. */
 export function TickNumber({ value, format = (n) => String(Math.round(n)), ms = MOTION.slow, className }: { value: number; format?: (n: number) => string; ms?: number; className?: string }) {

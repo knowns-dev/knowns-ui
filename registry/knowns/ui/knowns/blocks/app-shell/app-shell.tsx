@@ -121,11 +121,11 @@ function TopbarSearch({ onOpen, label = "Search" }: { onOpen: () => void; label?
       <button
         type="button"
         onClick={onOpen}
-        className="hidden h-8 w-56 items-center gap-2 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 md:flex"
+        className="hidden h-8 w-56 min-w-0 items-center gap-2 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-2.5 text-[13px] text-muted-foreground outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97] md:flex"
       >
         <SearchGlyph />
         <span className="flex-1 truncate text-left">{label}</span>
-        <span className="flex gap-0.5">
+        <span className="flex shrink-0 gap-0.5">
           <Kbd size="sm">{mac ? "⌘" : "Ctrl"}</Kbd>
           <Kbd size="sm">K</Kbd>
         </span>
@@ -134,7 +134,7 @@ function TopbarSearch({ onOpen, label = "Search" }: { onOpen: () => void; label?
         type="button"
         onClick={onOpen}
         aria-label={label}
-        className="grid size-8 place-items-center rounded-[9px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11 md:hidden"
+        className="grid size-8 shrink-0 place-items-center rounded-[9px] text-muted-foreground outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97] pointer-coarse:size-11 md:hidden"
       >
         <SearchGlyph />
       </button>
@@ -197,23 +197,23 @@ export function AppShell({
           <SidebarFooter className="group-data-[rail]/sb:hidden">{sidebarFooter}</SidebarFooter>
         )}
       </Sidebar>
-      <SidebarInset className={cn(fill && "relative min-h-0 overflow-y-auto")}>
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-[color-mix(in_srgb,var(--background)_88%,transparent)] px-3 backdrop-blur-md sm:px-4">
+      <SidebarInset className={cn(fill && "relative min-h-0 overflow-y-auto overscroll-contain")}>
+        <header className="sticky top-0 z-30 flex h-14 min-w-0 shrink-0 items-center gap-2 border-b border-border/80 bg-background/90 px-3 backdrop-blur-md sm:px-4">
           <SidebarTrigger className="-ml-1" />
           {breadcrumb && breadcrumb.length > 0 && (
             <>
-              <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+              <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border/80" />
               {/* One line in the topbar; below 640px only the current page shows. */}
               <Breadcrumb
                 items={onHome ? breadcrumb.map((item, i) => (i === 0 ? { ...item, href: undefined, onClick: () => (item.onClick?.(), onHome(), goToTop()) } : item)) : breadcrumb}
                 aria-label={named("Breadcrumb")}
                 size="sm"
                 maxItems={3}
-                className="min-w-0 [&_ol]:flex-nowrap max-sm:[&_li:not(:last-child)]:hidden max-sm:[&_li:last-child>span[aria-hidden]]:hidden"
+                className="min-w-0 flex-1 overflow-hidden [&_ol]:min-w-0 [&_ol]:flex-nowrap [&_li]:min-w-0 [&_li:last-child]:truncate max-sm:[&_li:not(:last-child)]:hidden max-sm:[&_li:last-child>span[aria-hidden]]:hidden"
               />
             </>
           )}
-          <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             {search && <TopbarSearch {...search} />}
             {actions}
             {notifications}

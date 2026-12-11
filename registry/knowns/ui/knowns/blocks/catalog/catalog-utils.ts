@@ -83,39 +83,54 @@ export function pickLiveRowGroups(cards: LiveCard[], mid: number, max: number): 
 }
 
 /**
- * The scale for a sample shown at its own size ("fit"), in a card area `box`. A sample too big for the card
- * shrinks to fill at most 84% of it. A small one grows so it fills about 65% of the width or 60% of the height
- * (whichever binds first), by at most `maxUp` (1.75), so a row of small and large samples looks even. Never 0.
+ * The scale for a sample shown at its own size ("fit"), in a card area `box`. A sample that does not fit in 84% of
+ * the card either crops or shrinks, by its own shape: a sample flatter or squarer than the card keeps its own size (1)
+ * and shows its top left corner, cropped (a wide row of controls, a picker of tiles), while one shaped taller than the
+ * card shrinks to fit (a month grid, a date picker, a table), so its natural bottom lands inside the card instead of a
+ * crop cutting a row in half. A small one grows so it fills about 65% of the width or 60% of the height (whichever
+ * binds first), by at most `maxUp` (1.75), so a row of small and large samples looks even. 0 only when there is nothing
+ * to measure.
  */
 export function sampleScale(box: { w: number; h: number }, nat: { w: number; h: number }, maxUp = 1.75): number {
   if (box.w <= 0 || box.h <= 0 || nat.w <= 0 || nat.h <= 0) return 0;
   const cap = Math.min((box.w * 0.84) / nat.w, (box.h * 0.84) / nat.h);
-  if (cap < 1) return cap;
+  if (cap < 1) return nat.h / nat.w > box.h / box.w ? cap : 1;
   const target = Math.min((box.w * 0.65) / nat.w, (box.h * 0.6) / nat.h);
   return Math.min(maxUp, cap, Math.max(1, target));
 }
 
 /**
- * How many previews may run at once. A one-column phone layout runs only the card nearest the middle of the screen;
- * everywhere else the cap is `max` (at least 1).
+ * Live previews on a narrow screen. A phone is not asked to run a desktop grid: two cards at once, which is one row
+ * of two or two rows of one. The cap is what the grid mounts, and what its notice promises.
  */
-export function effectiveMaxLive(max: number, narrow: boolean, interactive: boolean): number {
-  const cap = Math.max(1, Math.floor(Number.isFinite(max) ? max : 1));
-  return interactive && narrow ? 1 : cap;
+export const NARROW_MAX_LIVE = 2;
+
+/** How many previews may run at once: `max`, at least 1, and never more than NARROW_MAX_LIVE on a narrow screen. */
+export function effectiveMaxLive(max: number, narrow = false): number {
+  const n = Math.max(1, Math.floor(Number.isFinite(max) ? max : 1));
+  return narrow ? Math.min(n, NARROW_MAX_LIVE) : n;
 }
 
-/** Column classes of the grid. Interactive demos need room to be used, so phones get one column and tablets two. */
-export function gridColumns(size: "card" | "page", interactive: boolean): string {
+/**
+ * Column classes of the grid. `columns` is the most columns the grid grows to, for a gallery of big previews; without
+ * it the card grid follows its container and page cards go two at most. The mapping:
+ *   2 -> grid-cols-1 @[950px]:grid-cols-2
+ *   3 -> grid-cols-1 @[640px]:grid-cols-2 @[900px]:grid-cols-3
+ *   5 -> grid-cols-2 @[640px]:grid-cols-3 @[1080px]:grid-cols-5 (the default: docs today)
+ * The container queries are the house scale, which is why this takes a number and not a class string.
+ */
+export function gridColumns(size: "card" | "page", columns?: 2 | 3 | 5): string {
   if (size === "page") return "grid grid-cols-1 gap-x-6 gap-y-8 @[640px]:grid-cols-2";
-  if (interactive) return "grid grid-cols-1 gap-x-4 gap-y-6 @[520px]:grid-cols-2 @[900px]:grid-cols-3";
+  if (columns === 2) return "grid grid-cols-1 gap-x-4 gap-y-6 @[950px]:grid-cols-2";
+  if (columns === 3) return "grid grid-cols-1 gap-x-4 gap-y-6 @[640px]:grid-cols-2 @[900px]:grid-cols-3";
   return "grid grid-cols-2 gap-x-4 gap-y-6 @[640px]:grid-cols-3 @[1080px]:grid-cols-5";
 }
 
 /**
  * What a card's poster is before its live preview shows. "unknown": the grid has not checked the device yet (first
  * paint, server render). "live": cards go live as they come into view, so a waiting card shows its placeholder.
- * "still": cards never go live here (reduced motion, Save-Data, a touch or narrow screen on a non-interactive grid,
- * live off, or hover mode, where a card that is not hovered stays as it is), so the thumbnail is the picture.
+ * "still": cards never go live here (reduced motion, Save-Data, live off, or hover mode, where a card that is not
+ * hovered stays as it is), so the thumbnail is the picture.
  */
 export type PosterMode = "unknown" | "live" | "still";
 
@@ -133,26 +148,4 @@ export function posterMode({ enabled, hover, known, allowed }: { enabled: boolea
 export function posterFor(mode: PosterMode, card: { preview: boolean; inline: boolean; placeholder: boolean }): "thumb" | "placeholder" | "either" {
   if (!card.preview || card.inline || !card.placeholder || mode === "still") return "thumb";
   return mode === "live" ? "placeholder" : "either";
-}
-
-/** The card's window is 16:10. */
-const WINDOW_RATIO = 10 / 16;
-
-/**
- * How far a template card's shot scrolls, as a negative percentage of the shot's own height (translateY percentages
- * refer to the element itself): the shot is `height / width` times as tall as the card is wide, the window shows
- * 10/16 of the width. A shot no taller than the window does not scroll.
- */
-export function templateShift(width: number, height: number): number {
-  if (!(width > 0) || !(height > 0)) return 0;
-  const ratio = height / width;
-  if (ratio <= WINDOW_RATIO) return 0;
-  return -Math.round((1 - WINDOW_RATIO / ratio) * 1000) / 10;
-}
-
-/** How long the scroll takes, in ms: slow enough to read, about 3.2s for each window of page past the first, between 3 and 8 seconds. */
-export function templateDuration(width: number, height: number): number {
-  const ratio = height / width;
-  const windows = Math.max(0, ratio / WINDOW_RATIO - 1);
-  return Math.round(Math.min(8000, Math.max(3000, 2000 + windows * 3200)));
 }

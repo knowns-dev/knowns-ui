@@ -77,7 +77,7 @@ export interface UserMenuProps {
   onOpenChange?: (open: boolean) => void;
   /**
    * A small mark on the avatar (a plan star, a verified tick), on a ring in the background colour so it
-   * reads on any photo. Bottom-right, or top-right when the presence mark is shown. Size it about 12px.
+   * reads on any photo. Top right, inside the trigger box (presence takes the bottom right). Size it about 12px.
    * Decorative here: name it with `badgeLabel`.
    */
   badge?: ReactNode;
@@ -176,14 +176,13 @@ const isPromise = (v: unknown): v is PromiseLike<unknown> => typeof (v as Promis
 const PRESENCE_TEXT: Record<UserPresence, string> = { available: "available", busy: "busy", away: "away" };
 
 /** Presence glyph: the shape differs per status, not only the colour (filled dot, bar, hollow ring). */
-/** The ring that holds a badge on the avatar's corner. Decorative: the trigger's name says what it means. */
-function AvatarBadge({ children, corner, large }: { children: ReactNode; corner: "top" | "bottom"; large?: boolean }) {
+/** The ring that holds a badge on the avatar's corner (top right). Decorative: the trigger's name says what it means. */
+function AvatarBadge({ children, large }: { children: ReactNode; large?: boolean }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute -right-1 grid place-items-center rounded-full bg-background [&_svg]:size-full",
-        corner === "top" ? "-top-1" : "-bottom-1",
+        "pointer-events-none absolute -top-1 -right-1 grid place-items-center rounded-full bg-background [&_svg]:size-full",
         large ? "size-[18px] p-[2px]" : "size-[15px] p-[1.5px]",
       )}
     >
@@ -523,13 +522,15 @@ export function UserMenu({
       )}
     >
       <span className="relative inline-flex">
-        <Avatar label={user.name} src={user.image} size={compact ? "sm" : "md"} shape="circle" decorative />
+        {/* A hairline ring outside the circle: a dark photo on a dark header still shows its edge. */}
+        <Avatar label={user.name} src={user.image} size={compact ? "sm" : "md"} shape="circle" decorative className="shadow-[0_0_0_1px_var(--border)]" />
         {status && (
           <span className="absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full bg-background">
             <PresenceGlyph status={status} className="size-2.5" />
           </span>
         )}
-        {badge && <AvatarBadge corner={status ? "top" : "bottom"}>{badge}</AvatarBadge>}
+        {/* Top right, so the mark stays inside the trigger box and the row keeps one bottom line; presence takes the bottom. */}
+        {badge && <AvatarBadge>{badge}</AvatarBadge>}
       </span>
       {showName && (
         <span className="hidden max-w-[10rem] items-center gap-1 sm:inline-flex">
@@ -648,7 +649,7 @@ export function UserMenu({
         <span className="relative inline-flex flex-none">
           <Avatar label={user.name} src={user.image} size="lg" shape="circle" decorative />
           {badge && (
-            <AvatarBadge corner="bottom" large>
+            <AvatarBadge large>
               {badge}
             </AvatarBadge>
           )}

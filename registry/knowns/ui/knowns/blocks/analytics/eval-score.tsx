@@ -99,6 +99,25 @@ export function gaugeSpans(weights: number[], start: number, sweep: number): [nu
   });
 }
 
+/**
+ * The drawing box and rings of the gauge, in viewBox units. The arc is a half circle whose ends sit just above the
+ * bottom edge of the box, so the box is exactly as tall as the half circle (no stretch, no clipping) and the score
+ * sits inside it, on the centre line. The ring is a square box with the ring centred.
+ */
+export function gaugeGeometry(shape: "arc" | "ring") {
+  if (shape === "ring") return { W: 240, H: 240, cx: 120, cy: 120, outer: 112, inner: 86 };
+  const outer = 148;
+  const inner = outer - 24;
+  const top = 6;
+  return { W: 320, H: top + outer + 4, cx: 160, cy: top + outer, outer, inner };
+}
+
+/** Font size of the big number inside the arc, in px, for a gauge `width` px wide: 44 at 320 and up, scaled down below, never under 24. */
+export const arcNumberSize = (width: number) => Math.max(24, Math.min(44, width * 0.1375));
+
+/** Gap between the centre line of the gauge and the bottom of the text inside the arc, in px. */
+export const ARC_TEXT_GAP = 6;
+
 const EASE_INOUT = bezierOf(EASE.inOut);
 
 /** `target`, eased over the slow motion step whenever it changes (a change mid-way continues from where it is). Instant on first render, on reduced motion and when the length changes. */
@@ -137,6 +156,12 @@ const Chevron = ({ dir }: { dir: "left" | "right" }) => (
   </svg>
 );
 
+const RatingPill = ({ rating, className }: { rating: string; className?: string }) => (
+  <span className={cn("rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium", className)}>
+    <SwapText value={rating}>{rating}</SwapText>
+  </span>
+);
+
 const HOVER = "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none";
 
 /** An eval score card: a gauge of weighted sub-scores, the overall score and its rating, a run stepper, and a row per sub-score. */
@@ -166,12 +191,7 @@ export function EvalScore({ title, description, runs, run, defaultRun, onRunChan
   const scores = t.slice(n);
 
   const arc = shape === "arc";
-  const W = arc ? 320 : 240;
-  const H = arc ? 176 : 240;
-  const cx = W / 2;
-  const cy = arc ? 164 : 120;
-  const outer = arc ? 152 : 112;
-  const inner = outer - (arc ? 30 : 26);
+  const { W, H, cx, cy, outer, inner } = gaugeGeometry(shape);
   const mid = (outer + inner) / 2;
   const pad = 6 / mid;
   const cap = rounded ? capAngle(outer, inner) : 0;
@@ -202,7 +222,7 @@ export function EvalScore({ title, description, runs, run, defaultRun, onRunChan
       </div>
 
       <div className="mx-auto mt-4" style={{ maxWidth: size }}>
-        <div role="img" aria-label={`${label}${stepLabel ? `, ${stepLabel}` : ""}: ${score} out of 100${rating ? `, ${rating}` : ""}`} className="relative w-full" style={{ aspectRatio: `${W} / ${H}` }}>
+        <div role="img" aria-label={`${label}${stepLabel ? `, ${stepLabel}` : ""}: ${score} out of 100${rating ? `, ${rating}` : ""}`} className="relative w-full @container" style={{ aspectRatio: `${W} / ${H}` }}>
           <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="absolute inset-0 size-full">
             {criteria.map((c, i) => {
               const span = spans[i]!;
@@ -220,24 +240,29 @@ export function EvalScore({ title, description, runs, run, defaultRun, onRunChan
                   onPointerLeave={() => setFocus(null)}
                   onClick={onSelect ? () => onSelect(i, c) : undefined}
                 >
-                  {track && <path d={track} fill={colors[i]} fillOpacity={0.18} fillRule="evenodd" />}
+                  {track && <path data-gauge-track="" d={track} fill={colors[i]} fillOpacity={0.2} fillRule="evenodd" className="dark:[fill-opacity:0.3]" />}
                   {fill && <path d={fill} fill={colors[i]} fillRule="evenodd" />}
                 </g>
               );
             })}
           </svg>
-          <div className={cn("pointer-events-none absolute inset-x-0 flex flex-col items-center text-center", arc ? "bottom-0" : "inset-y-0 justify-center")}>
-            <span className={cn("font-semibold leading-none tracking-tight tabular-nums", arc ? "text-[44px]" : "text-[40px]")}>
+          <div
+            data-score=""
+            className={cn("pointer-events-none absolute inset-x-0 flex flex-col items-center text-center", arc ? "justify-end" : "inset-y-0 justify-center")}
+            style={arc ? { bottom: `calc(${(((H - cy) / H) * 100).toFixed(3)}% + ${ARC_TEXT_GAP}px)` } : undefined}
+          >
+            <span data-score-number="" className={cn("font-semibold tracking-tight tabular-nums", arc ? "text-[clamp(24px,13.75cqw,44px)]" : "text-[40px]", "leading-none")}>
               <AnimatedNumber value={score} />
             </span>
-            <span className="mt-1 text-[12px] text-muted-foreground">out of 100</span>
-            {rating && (
-              <span className="mt-1.5 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium">
-                <SwapText value={rating}>{rating}</SwapText>
-              </span>
-            )}
+            <span className="mt-1 text-[12px] leading-4 text-muted-foreground">out of 100</span>
+            {rating && !arc && <RatingPill rating={rating} className="mt-1.5" />}
           </div>
         </div>
+        {rating && arc && (
+          <div aria-hidden="true" className="mt-2 flex justify-center">
+            <RatingPill rating={rating} />
+          </div>
+        )}
       </div>
 
       <ul className="mt-5 flex flex-col gap-1" aria-label="Sub-scores">

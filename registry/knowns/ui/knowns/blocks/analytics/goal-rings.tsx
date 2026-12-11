@@ -2,7 +2,7 @@
 /** @registry name="goal-rings" type="block" title="Goal rings" description="A compact card of progress rings with a stat for each ring: label, value, goal and percent. Pointing at or focusing a ring or its stat brings that ring forward and dims the others; a ring past its goal laps the start." */
 
 import { useId, useState, type ReactNode } from "react";
-import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { AnimatedNumber } from "../../animated-number";
 import { Card } from "../../card";
 import { Chart, VIVID_COLORS } from "../../chart/chart";
@@ -50,17 +50,17 @@ export function GoalRings({ title, description, goals, action, center = "total",
   const data = goals.map((g) => ({ name: g.label, value: g.value, goal: g.goal }));
 
   return (
-    <Card data-slot="goal-rings" className={cn("@container w-full p-5", className)} aria-labelledby={`${id}-t`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 id={`${id}-t`} className="text-[15px] font-semibold tracking-tight">{title}</h3>
-          {description && <p className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>}
+    <Card data-slot="goal-rings" className={cn("@container min-w-0 w-full p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]", className)} aria-labelledby={`${id}-t`}>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <h3 id={`${id}-t`} className="text-[15px] leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h3>
+          {description && <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">{description}</p>}
         </div>
-        {action}
+        {action && <div className="shrink-0">{action}</div>}
       </div>
 
       <div className="mt-4 flex flex-col items-center gap-5 @sm:flex-row @sm:items-center @sm:gap-8">
-        <div className="flex-none" style={{ width: size }}>
+        <div className="max-w-full flex-none tabular-nums" style={{ width: size }}>
           <Chart
             type="rings"
             label={typeof title === "string" ? title : "Goals"}
@@ -91,28 +91,28 @@ export function GoalRings({ title, description, goals, action, center = "total",
                   data-stat={i}
                   data-active={on ? "" : undefined}
                   aria-label={`${g.label}: ${num(g.value)} of ${num(g.goal)}${g.unit ? ` ${g.unit}` : ""}, ${pct(g)}`}
-                  onPointerEnter={() => setFocus(i)}
-                  onPointerLeave={() => setFocus(null)}
+                  onPointerEnter={(e) => { if (e.pointerType !== "touch") setFocus(i); }}
+                  onPointerLeave={(e) => { if (e.pointerType !== "touch") setFocus(null); }}
                   onFocus={() => setFocus(i)}
                   onBlur={() => setFocus(null)}
                   onClick={onSelect ? () => onSelect(i, g) : undefined}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-[opacity,background-color] duration-(--kn-dur-fast) ease-(--kn-ease-out)",
-                    on ? "bg-muted" : "bg-transparent",
+                    "flex w-full min-w-0 items-center gap-3 rounded-[9px] px-2.5 py-2 text-left transition-[opacity,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                    on ? "bg-muted" : "bg-transparent [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/60",
                     dim && "opacity-45",
-                    onSelect ? "cursor-pointer" : "cursor-default",
-                    focusRing,
+                    onSelect ? "cursor-pointer active:scale-[.97]" : "cursor-default",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
                   )}
                 >
                   <span aria-hidden="true" className="size-2.5 flex-none rounded-full" style={{ background: colors[i] }} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-muted-foreground">{g.label}</span>
-                    <span className="block text-[14px] font-medium tabular-nums">
-                      <AnimatedNumber value={g.value} format={num} />
+                    <span className="block truncate text-[13px] text-muted-foreground [overflow-wrap:anywhere]" title={g.label}>{g.label}</span>
+                    <span className="block text-[14px] font-medium tabular-nums [overflow-wrap:anywhere]">
+                      <AnimatedNumber value={g.value} format={num} className="tabular-nums" />
                       <span className="font-normal text-muted-foreground"> / {num(g.goal)}{g.unit ? ` ${g.unit}` : ""}</span>
                     </span>
                   </span>
-                  <span className="flex-none text-[14px] font-semibold tabular-nums">{pct(g)}</span>
+                  <span className="min-w-[3.2ch] flex-none text-right text-[14px] font-semibold tabular-nums">{pct(g)}</span>
                 </button>
               </li>
             );

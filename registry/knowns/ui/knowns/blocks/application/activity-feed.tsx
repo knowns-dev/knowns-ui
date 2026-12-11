@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { Fold, MotionStyle } from "@/registry/knowns/lib/knowns/motion";
 import { Avatar } from "@/registry/knowns/ui/knowns/avatar";
 import { Button } from "@/registry/knowns/ui/knowns/button";
 import { SegmentedControl } from "@/registry/knowns/ui/knowns/segmented-control";
@@ -198,6 +199,8 @@ export function ActivityFeed({
   const tracksRead = !!onMarkAllRead || items.some((i) => i.unread !== undefined);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const [sweep, setSweep] = useState<ReadonlySet<string> | null>(null);
+  const sweepTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(sweepTimer.current), []);
   const unreadN = unreadCount(visible, read);
   const markRead = (ids: string[]) => setRead((r) => new Set([...r, ...ids]));
   const markAll = (instant: boolean) => {
@@ -206,7 +209,8 @@ export function ActivityFeed({
     onMarkAllRead?.(ids);
     if (instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return markRead(ids);
     setSweep(new Set(ids));
-    window.setTimeout(() => {
+    clearTimeout(sweepTimer.current);
+    sweepTimer.current = setTimeout(() => {
       markRead(ids);
       setSweep(null);
     }, sweepDelay(ids.length - 1, SWEEP_STEP) + SWEEP_FADE + 40);
@@ -258,9 +262,8 @@ export function ActivityFeed({
         tabIndex={on || (selected === null && key === "") ? 0 : -1}
         onClick={() => setTypes(key ? [key] : [])}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
-          focusRing,
-          on ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+          "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium transition-[background-color,color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          on ? "bg-muted text-foreground" : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/60 [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
         )}
       >
         {text}
@@ -273,19 +276,33 @@ export function ActivityFeed({
   const interactive = pending > 0 || hasMore || shown.some(interactiveRow);
 
   return (
-    <section aria-label={label} className={cn("flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card", className)}>
+    <section
+      aria-label={label}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[inset_0_1px_0_rgb(255_255_255/0.7),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)]",
+        className,
+      )}
+    >
+      <MotionStyle />
       {tracksRead && (
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex items-center gap-2 border-b border-border/80 px-4 py-2.5">
           <p className="min-w-0 flex-1 truncate text-[14px]">
             <span className="font-medium text-foreground">{label}</span> <span className="text-muted-foreground tabular-nums">{`${unreadN} unread`}</span>
           </p>
-          <Button variant="quiet" size="sm" icon={<CheckMark double={unreadN > 0} />} disabled={unreadN === 0 || sweep !== null} onClick={(e) => markAll(e.detail === 0)}>
+          <Button
+            variant="quiet"
+            size="sm"
+            icon={<CheckMark double={unreadN > 0} />}
+            disabled={unreadN === 0 || sweep !== null}
+            onClick={(e) => markAll(e.detail === 0)}
+            className="min-w-[7.25rem] justify-end not-disabled:active:scale-[.97] motion-reduce:transform-none"
+          >
             {unreadN > 0 ? "Mark all read" : "All caught up"}
           </Button>
         </div>
       )}
       {filters && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/80 px-3 py-2">
           {tabKeys.length > 1 && (
             <div ref={tabs} role="tablist" aria-label="Type" onKeyDown={tabKey} className="-mx-1 flex min-w-0 gap-0.5 overflow-x-auto px-1">
               {tab("", "All", counts.all)}
@@ -314,15 +331,15 @@ export function ActivityFeed({
       <div
         ref={scroller}
         {...(interactive ? {} : { tabIndex: 0, role: "region", "aria-label": `${label} list` })}
-        className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain", !interactive && focusRing)}
+        className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain", !interactive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
       >
         {pending > 0 && (
-          <div className="sticky top-2 z-[2] flex justify-center">
+          <div className="pointer-events-none sticky top-2 z-[2] -mb-8 flex justify-center">
             <button
               type="button"
               onClick={release}
               className={cn(
-                "inline-flex h-8 items-center gap-2 rounded-full bg-card py-0 pr-3 pl-1.5 text-[13px] font-medium text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_14%,transparent),0_4px_12px_-4px_rgb(0_0_0/0.18)] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transform-none",
+                "pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-2 rounded-full bg-card py-0 pr-3 pl-1.5 text-[13px] font-medium tabular-nums text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_14%,transparent),0_4px_12px_-4px_rgb(0_0_0/0.18)] transition-[background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/60 active:scale-[.97] motion-reduce:transform-none",
                 focusRing,
               )}
             >
@@ -338,15 +355,15 @@ export function ActivityFeed({
           </div>
         )}
         {groups.length === 0 ? (
-          <p className="px-6 py-14 text-center text-[13px] text-muted-foreground">{emptyText}</p>
+          <p className="px-6 py-14 text-center text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{emptyText}</p>
         ) : (
           groups.map((g) => (
             <div key={g.key}>
-              <H className="sticky top-0 z-[1] flex gap-1.5 border-b border-border bg-card px-4 py-1.5 text-[12px] text-muted-foreground">
+              <H className="sticky top-0 z-[1] flex gap-1.5 border-b border-border/80 bg-card/95 px-4 py-1.5 text-[12px] text-muted-foreground backdrop-blur-xs">
                 <span className="font-medium">{g.label.split(",")[0]}</span>
-                {(g.label === "Today" || g.label === "Yesterday") && <span>{dateOfKey(g.key)}</span>}
+                {(g.label === "Today" || g.label === "Yesterday") && <span className="tabular-nums">{dateOfKey(g.key)}</span>}
               </H>
-              <ul className="divide-y divide-border">
+              <ul className="divide-y divide-border/75">
                 {g.items.map((it) => (
                   <Event
                     key={it.id}
@@ -367,8 +384,8 @@ export function ActivityFeed({
           ))
         )}
         {hasMore && groups.length > 0 && (
-          <div className="flex justify-center border-t border-border p-3">
-            <Button variant="quiet" size="sm" loading={loadingMore} onClick={() => onLoadMore?.()}>
+          <div className="flex justify-center border-t border-border/80 p-3">
+            <Button variant="quiet" size="sm" loading={loadingMore} onClick={() => onLoadMore?.()} className="not-disabled:active:scale-[.97] motion-reduce:transform-none">
               {loadingMore ? "Loading" : "Show older"}
             </Button>
           </div>
@@ -420,7 +437,7 @@ function Event({
         </span>
       </span>
       <div className="min-w-0">
-        <p className="text-[15px] leading-[22px] text-muted-foreground">
+        <p className="text-[15px] leading-[22px] text-muted-foreground [overflow-wrap:anywhere]">
           {unread && <span className="sr-only">Unread. </span>}
           <span className="font-medium text-foreground">{it.actor.name}</span>
           {agent && <span className="sr-only"> (agent)</span>} {it.verb}
@@ -434,8 +451,8 @@ function Event({
         {metaLine && !open && <p className="mt-0.5 truncate text-[13px] leading-5 text-muted-foreground">{metaLine}</p>}
         {metaLine && open && it.project && <p className="mt-0.5 truncate text-[13px] leading-5 text-muted-foreground">{it.project}</p>}
       </div>
-      <div className="flex items-center gap-2 pt-px">
-        <time dateTime={new Date(it.at).toISOString()} title={fullTime(it.at, timeZone)} className="text-[12px] leading-5 tabular-nums text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-2 pt-0.5">
+        <time dateTime={new Date(it.at).toISOString()} title={fullTime(it.at, timeZone)} className="whitespace-nowrap text-[12px] leading-5 tabular-nums text-muted-foreground">
           {rel === "now" ? "Just now" : rel}
         </time>
         {tracksRead && (
@@ -459,24 +476,28 @@ function Event({
         aria-expanded={open}
         aria-controls={id}
         onClick={onToggle}
-        className={cn("block w-full px-4 py-3 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/40 focus-visible:bg-muted/40", focusRing, "focus-visible:ring-inset")}
+        className="block w-full cursor-pointer px-4 py-3 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {body}
       </button>
-      <div id={id} hidden={!open} className="px-4 pb-3 pl-[60px]">
-        {it.snippet && <p className="rounded-lg bg-muted/50 px-3 py-2 text-[13px] leading-5 text-foreground/90">{it.snippet}</p>}
-        {it.details && (
-          <div className={it.snippet ? "mt-2" : ""}>
-            <Details d={it.details} />
+      <div id={id} aria-hidden={!open || undefined}>
+        <Fold open={open}>
+          <div className="min-w-0 px-4 pt-0.5 pb-3 pl-[60px]">
+            {it.snippet && <p className="rounded-lg bg-muted/50 px-3 py-2 text-[13px] leading-5 text-foreground/90 [overflow-wrap:anywhere]">{it.snippet}</p>}
+            {it.details && (
+              <div className={cn("min-w-0", it.snippet && "mt-2")}>
+                <Details d={it.details} />
+              </div>
+            )}
+            {onOpen && it.object && (
+              <div className="mt-2 min-w-0">
+                <Button variant="quiet" size="sm" onClick={() => onOpen(it)} className="max-w-full not-disabled:active:scale-[.97] motion-reduce:transform-none">
+                  <span className="truncate">Open {it.object}</span>
+                </Button>
+              </div>
+            )}
           </div>
-        )}
-        {onOpen && it.object && (
-          <div className="mt-2">
-            <Button variant="quiet" size="sm" onClick={() => onOpen(it)}>
-              Open {it.object}
-            </Button>
-          </div>
-        )}
+        </Fold>
       </div>
     </li>
   );
@@ -485,36 +506,36 @@ function Event({
 function Details({ d }: { d: ActivityDetails }) {
   if (d.kind === "diff")
     return (
-      <div className="text-[13px]">
+      <div className="min-w-0 text-[13px]">
         <p className="font-mono text-[12px] tabular-nums">
           {d.files} file{d.files === 1 ? "" : "s"}
           {d.added > 0 && <span className="text-emerald-700 dark:text-emerald-400"> +{d.added}</span>}
           {d.removed > 0 && <span className="text-red-700 dark:text-red-400"> -{d.removed}</span>}
           <span className="sr-only">, {diffSummary(d)}</span>
         </p>
-        {d.summary && <p className="mt-1 text-muted-foreground">{d.summary}</p>}
+        {d.summary && <p className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">{d.summary}</p>}
       </div>
     );
   if (d.kind === "tool")
     return (
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[12px] leading-5">
         <dt className="text-muted-foreground">tool</dt>
-        <dd className="min-w-0 break-words">{d.name}</dd>
+        <dd className="min-w-0 [overflow-wrap:anywhere]">{d.name}</dd>
         {d.input && (
           <>
             <dt className="text-muted-foreground">input</dt>
-            <dd className="min-w-0 break-words">{d.input}</dd>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{d.input}</dd>
           </>
         )}
         {d.output && (
           <>
             <dt className="text-muted-foreground">output</dt>
-            <dd className="min-w-0 break-words">{d.output}</dd>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{d.output}</dd>
           </>
         )}
       </dl>
     );
-  return <p className="text-[13px] text-muted-foreground">{d.text}</p>;
+  return <p className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{d.text}</p>;
 }
 
 export default ActivityFeed;

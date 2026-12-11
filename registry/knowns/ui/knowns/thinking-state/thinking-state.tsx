@@ -393,11 +393,13 @@ export function ThinkingState({
           )}
         />
         )}
-        <span className={cn("min-w-0 shrink truncate font-medium max-w-[70%]", running && "text-foreground/85", status === "failed" && "text-red-600 dark:text-red-400")}>
+        {/* The headline keeps its width; the summary after it gives way first. (A max-width in % here measured against
+            the button's own content width and cut short headlines.) */}
+        <span className={cn("min-w-0 shrink truncate font-medium", running && "text-foreground/85", status === "failed" && "text-red-600 dark:text-red-400")}>
           <Shimmer on={running}>{headline}</Shimmer>
         </span>
         {running && seconds !== null && <span className="flex-none text-muted-foreground tabular-nums">{formatDuration(seconds)}</span>}
-        {summary && <span className="min-w-0 truncate text-muted-foreground">· {summary}</span>}
+        {summary && <span className="min-w-0 shrink-[4] truncate text-muted-foreground">· {summary}</span>}
         <Chevron open={open} />
       </button>
 
@@ -410,7 +412,9 @@ export function ThinkingState({
           open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
       >
-        <div className="min-h-0 overflow-hidden">
+        {/* Room for the running step halo (kn-breathe, 6px spread): the clip box reaches 8px past the column on the sides and
+            bottom, and the equal negative margin keeps the layout where it was, open or closed. */}
+        <div className="-mx-2 -mb-2 min-h-0 overflow-hidden px-2 pb-2">
           {steps.length > 0 && (
             <ol aria-label="Steps" className={cn("flex flex-col", compact ? "pt-2 pl-0.5" : "pt-3 pb-1")}>
               {steps.map((step, i) => {

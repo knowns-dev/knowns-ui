@@ -29,7 +29,8 @@ export interface RadialChartProps {
   /** Rings: key of the field that holds each ring's goal. Default "goal". Progress is value / goal. */
   goalKey?: string;
   height?: number | "fill";
-  legend?: boolean;
+  /** true: a row of toggles under the chart. "values" (donut and pie): the chart beside a list of every slice with its value and share, stacked under the chart in a narrow box; each row still toggles its slice. Default true. */
+  legend?: boolean | "values";
   format?: (v: number) => string;
   formatX?: (x: string) => string;
   /** One colour per slice, in data order. Any CSS colour. Default: --chart-1..5, repeating. */
@@ -152,6 +153,8 @@ export function RadialChart({ type, data, x, series, label, thickness = 0.32, ce
   const [active, setActive] = useState<number | null>(null);
   const [kept, setKept] = useState<number | null>(defaultSelected);
   const fill = heightProp === "fill";
+  /** The values legend sits beside the chart, so the chart is a square of `height`. */
+  const side = legend === "values";
   const key = series[0]?.key ?? "";
 
   const partial = Boolean(maxKey);
@@ -258,9 +261,10 @@ export function RadialChart({ type, data, x, series, label, thickness = 0.32, ce
   const hole = inner * 2 * 0.78;
 
   return (
-    <figure className={cn("flex flex-col gap-3", fill && "h-full min-h-0", className)}>
+    <figure className={cn(side ? "@container" : "flex flex-col gap-3", fill && "h-full min-h-0", className)}>
       <style>{STYLE}</style>
-      <div ref={box} className={cn("relative w-full", fill && "min-h-0 flex-1")} style={fill ? { minHeight: FILL_MIN } : { height }}>
+      <div className={side ? "flex flex-col items-center gap-4 @[360px]:flex-row @[360px]:items-center @[360px]:gap-6" : "contents"}>
+      <div ref={box} className={cn("relative", side ? "flex-none" : "w-full", fill && "min-h-0 flex-1")} style={side ? { width: heightProp === "fill" ? 160 : heightProp, height } : fill ? { minHeight: FILL_MIN } : { height }}>
         {!hasData ? (
           <div role="img" aria-label={`${label}: no data`} className="grid size-full place-items-center rounded-xl border border-dashed border-border text-[13px] text-muted-foreground">
             {empty}
@@ -359,7 +363,34 @@ export function RadialChart({ type, data, x, series, label, thickness = 0.32, ce
         {actRow && `${sel === act ? "Selected, " : ""}${actRow.name}: ${format(actRow.v ?? 0)}${partial && actRow.m !== null ? ` of ${format(actRow.m)}` : ""}, ${pct(actRow)}`}
       </div>
 
-      {legend && hasData && (
+      {side && hasData && (
+        <ul className="flex w-full min-w-0 flex-1 flex-col gap-0.5 text-[13px]" aria-label="Slices">
+          {listed.map((r) => {
+            const on = !off.has(r.i);
+            return (
+              <li key={r.i}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  disabled={on && vis.length === 1}
+                  onClick={() => setOff((p) => { const nx = new Set(p); if (on) nx.add(r.i); else nx.delete(r.i); return nx; })}
+                  onPointerEnter={() => on && setActive(r.i)}
+                  onPointerLeave={() => setActive(null)}
+                  className={cn("grid w-full grid-cols-[8px_minmax(0,1fr)_auto_3rem] items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", on ? "text-foreground" : "text-muted-foreground", "enabled:hover:bg-muted", focusRing)}
+                >
+                  <span aria-hidden="true" className="size-2 rounded-[3px]" style={{ background: r.color, opacity: on ? 1 : 0.35 }} />
+                  <span className={cn("truncate", !on && "line-through")}>{r.name}</span>
+                  <span className="tabular-nums">{r.v === null ? "" : format(r.v)}</span>
+                  <span className="text-right text-muted-foreground tabular-nums">{on ? pct(r) : ""}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      </div>
+
+      {legend === true && hasData && (
         <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[12.5px]" aria-label="Slices">
           {listed.map((r) => {
             const on = !off.has(r.i);

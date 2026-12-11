@@ -6,7 +6,7 @@ import { AnimatedNumber } from "../../animated-number";
 import { Chart, type ChartDatum, type ChartSeries } from "../../chart/chart";
 import { SERIES_COLORS, seriesColor, valueAt } from "../../chart/chart-utils";
 import { Dropdown, DropdownButton } from "../../dropdown";
-import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { cn } from "@/registry/knowns/lib/knowns/utils";
 
 export interface AreaTrendPeriod {
   /** Stable id, e.g. "week". */
@@ -117,56 +117,61 @@ export function AreaTrendCard({
   const good = shown === 0 ? null : goodWhen === "up" ? shown > 0 : shown < 0;
   const asText = typeof headlineFormat === "function" ? headlineFormat : (n: number) => new Intl.NumberFormat("en-US", headlineFormat).format(n);
   const text = `${picked ? `${picked.s.label}: ` : ""}${asText(headline)}${unit ? ` ${unit}` : ""}`;
+  const periodMinCh = periods && periods.length > 0 ? Math.min(22, Math.max(8, Math.max(...periods.map((p) => p.label.length)) + 4)) : 0;
 
   return (
-    <section aria-labelledby={`${uid}-title`} className={cn("w-full rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xs", className)}>
-      <div className="flex items-center gap-2.5">
-        {icon && (
-          <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-[9px] bg-muted text-foreground/80 [&_svg]:size-4">
-            {icon}
-          </span>
-        )}
-        <h3 id={`${uid}-title`} className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium">
-          {title}
-        </h3>
+    <section aria-labelledby={`${uid}-title`} className={cn("min-w-0 w-full rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          {icon && (
+            <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-[9px] bg-muted text-foreground/80 shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)] [&_svg]:size-4">
+              {icon}
+            </span>
+          )}
+          <h3 id={`${uid}-title`} className="min-w-0 flex-1 line-clamp-2 text-[14px] leading-snug font-medium [overflow-wrap:anywhere]">
+            {title}
+          </h3>
+        </div>
         {periods && periods.length > 0 && current && (
-          <Dropdown
-            aria-label="Period"
-            align="end"
-            width={176}
-            trigger={<DropdownButton size="sm" label={current.label} />}
-            items={periods.map((p) => ({ id: p.id, label: p.label, kind: "radio" as const, checked: p.id === current.id }))}
-            onSelect={(item) => {
-              if (periodProp === undefined) setKept(item.id);
-              onPeriodChange?.(item.id);
-            }}
-          />
+          <div className="flex-none">
+            <Dropdown
+              aria-label="Period"
+              align="end"
+              width={176}
+              trigger={<DropdownButton size="sm" label={current.label} className="max-w-full justify-between" style={{ minWidth: `${periodMinCh}ch` }} />}
+              items={periods.map((p) => ({ id: p.id, label: p.label, kind: "radio" as const, checked: p.id === current.id }))}
+              onSelect={(item) => {
+                if (periodProp === undefined) setKept(item.id);
+                onPeriodChange?.(item.id);
+              }}
+            />
+          </div>
         )}
       </div>
 
-      <div className="mt-5 flex items-end gap-2.5">
+      <div className="mt-5 flex min-h-[38px] flex-wrap items-end gap-x-2.5 gap-y-1.5">
         <span className="sr-only" aria-live="polite" aria-atomic="true">
           {text}
         </span>
-        <span aria-hidden="true" className="inline-flex items-baseline gap-2">
-          <AnimatedNumber value={headline} format={headlineFormat} className="text-[36px] leading-none font-semibold tracking-tight" />
-          {unit && <span className="text-[13px] text-muted-foreground">{unit}</span>}
+        <span aria-hidden="true" className="inline-flex min-w-0 items-baseline gap-2">
+          <AnimatedNumber value={headline} format={headlineFormat} className="text-[36px] leading-none font-semibold tracking-tight tabular-nums" />
+          {unit && <span className="truncate text-[13px] text-muted-foreground">{unit}</span>}
         </span>
         {delta !== undefined && (
           <span
             className={cn(
-              "mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12.5px] font-medium transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out)",
-              good === null ? "bg-muted text-muted-foreground" : good ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400" : "bg-red-500/12 text-red-700 dark:text-red-400",
+              "mb-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12.5px] font-medium tabular-nums ring-1 ring-inset transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+              good === null ? "bg-muted text-muted-foreground ring-border/60" : good ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/20 dark:text-emerald-400" : "bg-red-500/12 text-red-700 ring-red-500/20 dark:text-red-400",
               picked && "opacity-0",
             )}
             aria-hidden={picked ? true : undefined}
           >
             {good !== null && <Arrow up={shown > 0} />}
-            <AnimatedNumber value={shown} format={PERCENT} />
+            <AnimatedNumber value={shown} format={PERCENT} className="tabular-nums" />
           </span>
         )}
       </div>
-      <p className="mt-1.5 min-h-[18px] text-[12.5px] leading-snug text-muted-foreground">{picked ? `${picked.s.label}${grand > 0 ? `, ${Math.round((picked.total / grand) * 100)}% of the total` : ""}` : "All series"}</p>
+      <p className="mt-1.5 min-h-[18px] truncate text-[12.5px] leading-snug text-muted-foreground tabular-nums">{picked ? `${picked.s.label}${grand > 0 ? `, ${Math.round((picked.total / grand) * 100)}% of the total` : ""}` : "All series"}</p>
 
       <div className="mt-4">
         <Chart
@@ -189,20 +194,24 @@ export function AreaTrendCard({
         />
       </div>
 
-      <ul aria-label="Series" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[12.5px]">
+      <ul aria-label="Series" className="mt-3 flex min-w-0 flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
         {totals.map(({ s, total }, i) => (
-          <li key={s.key}>
+          <li key={s.key} className="min-w-0 max-w-full">
             <button
               type="button"
-              onPointerEnter={() => setFocus(s.key)}
-              onPointerLeave={() => setFocus(null)}
+              onPointerEnter={(e) => { if (e.pointerType !== "touch") setFocus(s.key); }}
+              onPointerLeave={(e) => { if (e.pointerType !== "touch") setFocus(null); }}
               onFocus={() => setFocus(s.key)}
               onBlur={() => setFocus(null)}
-              className={cn("inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground", focus === s.key && "text-foreground", focusRing)}
+              className={cn(
+                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[7px] px-1.5 py-0.5 text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
+                focus === s.key && "bg-muted/80 text-foreground",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+              )}
             >
               <span className="size-2 flex-none rounded-[3px]" style={{ background: seriesColor(s, i) }} />
-              {s.label}
-              <span className="font-medium text-foreground tabular-nums">{format(total)}</span>
+              <span className="min-w-0 truncate">{s.label}</span>
+              <span className="flex-none font-medium text-foreground tabular-nums">{format(total)}</span>
             </button>
           </li>
         ))}

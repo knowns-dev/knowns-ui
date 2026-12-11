@@ -6,7 +6,7 @@
  * social links, a status line, a theme switch and the legal row. Below 640px the columns fold into
  * accordions so the footer stays short.
  */
-import { useId, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { useHomeLink } from "@/registry/knowns/lib/knowns/home";
 import { socialOf, type SocialKind } from "@/registry/knowns/lib/knowns/social";
@@ -15,6 +15,9 @@ import { Input } from "../../input";
 import { SegmentedControl } from "../../segmented-control";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../../accordion";
 import { DitherWave, type DitherWaveProps } from "../backgrounds/dither-wave";
+import { onColorPalette, rgbCss } from "../backgrounds/dither-wave-utils";
+import { resolveRgba, watchTheme } from "../backgrounds/bg-canvas";
+import { tokenColor } from "../backgrounds/bg-utils";
 import type { NavLink } from "./site-utils";
 
 export interface FooterColumn {
@@ -62,8 +65,11 @@ export interface SiteFooterProps {
   legal?: NavLink[];
   onNavigate?: (href: string, e: MouseEvent<HTMLAnchorElement>) => void;
   /**
-   * "default": the footer as it is. "wave": a closing headline and CTA on top (see `closing`), column headings as mono
-   * captions, and a dither-wave band rising under the legal row.
+   * "default": the footer as it is. "wave": a coloured footer whose top edge is a Dither Wave. Above the content a
+   * band of dots rises out of the footer's colour into the page: dense and solid low down, sparse, grainy and fading
+   * to the page colour at the top. Everything else (closing line, columns, legal row, theme switch) sits on the solid
+   * colour below, in white. The colour is the accent by default, shaded until white text passes AA on it; buttons
+   * invert (white with coloured text). It stays coloured in light and dark.
    */
   variant?: "default" | "wave";
   /** The wave variant's closing line: a headline, an optional line under it and up to two actions. */
@@ -73,7 +79,11 @@ export interface SiteFooterProps {
     cta?: { label: string; href?: string; onClick?: () => void };
     secondary?: { label: string; href?: string; onClick?: () => void };
   };
-  /** The wave variant's band: any DitherWave prop (colour, cell, amplitude...), plus its height in px (default 140). */
+  /**
+   * The wave variant's top edge: any DitherWave prop (cell, level, amplitude, grain, speed...). `color` is the
+   * footer's colour (default "primary"), used for the surface and the dots. `height` is the band's height in px
+   * (default: 176 on a phone, growing with the width to 360).
+   */
   wave?: Omit<DitherWaveProps, "children" | "className" | "style" | "direction"> & { height?: number };
   containerClassName?: string;
   className?: string;
@@ -193,7 +203,27 @@ export function SiteFooter({
 }: SiteFooterProps) {
   const home = useHomeLink(brandHref);
   const wave = variant === "wave";
-  const { height: waveHeight = 140, ...waveRest } = waveCfg ?? {};
+  const waveRest = { ...waveCfg };
+  const bandH = waveRest.height ? `${waveRest.height}px` : "clamp(176px, 25vw, 360px)";
+  delete waveRest.height;
+  const accent = tokenColor(waveRest.color, "primary");
+  delete waveRest.color;
+  const root = useRef<HTMLElement>(null);
+  // The surface and dot colours, worked out from the page's accent (read outside the footer, whose own tokens are
+  // turned white below) and kept in step with the theme.
+  const [pal, setPal] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const el = root.current?.parentElement;
+    if (!wave || !el) return;
+    const read = () => {
+      const [r, g, b] = resolveRgba(el, accent);
+      const p = onColorPalette([r, g, b]);
+      setPal(rgbCss(p.surface));
+    };
+    read();
+    return watchTheme(read);
+  }, [wave, accent]);
+  const surface = pal ?? `color-mix(in oklab, ${accent} 40%, black)`;
   // Column headings: a quiet label in the default footer, a mono caption in the wave footer.
   const heading = wave ? "mb-3.5 font-mono text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase" : "mb-3 text-[13px] font-medium";
   const st = status ? STATUS[status.state ?? "operational"] : null;
@@ -206,8 +236,26 @@ export function SiteFooter({
   );
 
   return (
-    <footer data-slot="site-footer" data-variant={wave ? "wave" : undefined} className={cn("border-t bg-background", wave && "relative overflow-hidden", className)}>
-      <div className={cn("mx-auto w-full px-4 py-12 sm:px-6 sm:py-14", wave && "pb-6 sm:pb-8", containerClassName)}>
+    <footer
+      ref={root}
+      data-slot="site-footer"
+      data-variant={wave ? "wave" : undefined}
+      className={cn(wave ? "relative isolate overflow-hidden text-white" : "border-t bg-background", className)}
+      // The page shows through the band; the solid colour starts under it. Until the palette is read (first paint,
+      // SSR), a deep mix of the accent stands in.
+      style={wave ? ({ "--kn-band": bandH, "--kn-on-color": surface, background: `linear-gradient(transparent var(--kn-band), ${surface} var(--kn-band))` } as CSSProperties) : undefined}
+    >
+      {wave && (
+        // The top edge, on the page. Pointer-transparent: the ripple reads the pointer on the document.
+        <div aria-hidden="true" data-slot="site-footer-wave" className="pointer-events-none relative h-(--kn-band)">
+          {/* Fills the gaps between the dots toward the bottom, so the grid melts into the solid colour. */}
+          <div className="absolute inset-0" style={{ background: `linear-gradient(transparent 50%, ${surface} 88%)` }} />
+          {pal && <DitherWave direction="rise" level={0.74} amplitude={0.22} fade={0.55} grain={0.6} cell={4} seed={2} clear={false} {...waveRest} color={pal} className="absolute inset-0 size-full" />}
+          {/* Tints the sparse dots toward the page colour, so the edge fades into the page in light and dark. */}
+          <div className="absolute inset-0" style={{ background: "linear-gradient(color-mix(in oklab, var(--background) 65%, transparent), transparent 72%)" }} />
+        </div>
+      )}
+      <div className={cn("mx-auto w-full px-4 py-12 sm:px-6 sm:py-14", containerClassName)} style={wave ? ON_COLOR : undefined}>
         {wave && closing && (
           <div className="mb-12 flex flex-col gap-5 border-b pb-12 sm:mb-14 sm:pb-14 md:flex-row md:items-end md:justify-between">
             <div className="flex max-w-xl flex-col gap-3">
@@ -335,14 +383,31 @@ export function SiteFooter({
           </div>
         )}
       </div>
-      {wave && (
-        <div aria-hidden="true" data-slot="site-footer-wave" style={{ height: waveHeight }}>
-          <DitherWave direction="rise" level={0.6} amplitude={0.2} fade={0.62} cell={4} seed={2} {...waveRest} className="h-full" />
-        </div>
-      )}
     </footer>
   );
 }
+
+/**
+ * Tokens inside the coloured footer: white text and lines, white primary buttons with the surface colour as their
+ * text (inverted on colour), quiet white fills for hover and the theme switch's thumb.
+ */
+const ON_COLOR = {
+  "--foreground": "#fff",
+  "--muted-foreground": "rgb(255 255 255 / 0.88)",
+  "--border": "rgb(255 255 255 / 0.24)",
+  "--input": "rgb(255 255 255 / 0.32)",
+  "--ring": "#fff",
+  "--primary": "#fff",
+  "--primary-foreground": "var(--kn-on-color, #111)",
+  "--card": "rgb(255 255 255 / 0.12)",
+  "--muted": "rgb(255 255 255 / 0.14)",
+  "--accent": "rgb(255 255 255 / 0.14)",
+  "--accent-foreground": "#fff",
+  // The page colour inside the footer is the surface, so a logo drawn as foreground on background still reads.
+  "--background": "var(--kn-on-color, #111)",
+  "--popover": "#fff",
+  "--popover-foreground": "#111",
+} as CSSProperties;
 
 /** A closing action: a link styled as a button when it has an href, else a Button. */
 function ClosingAction({ action, primary, onNavigate }: { action: { label: string; href?: string; onClick?: () => void }; primary?: boolean; onNavigate?: SiteFooterProps["onNavigate"] }) {

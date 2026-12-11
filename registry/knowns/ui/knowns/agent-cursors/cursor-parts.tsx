@@ -53,17 +53,27 @@ export interface CursorTagProps extends Omit<ComponentProps<"div">, "children"> 
   detail?: ReactNode;
 }
 
-/** The name pill: a dot in the agent's colour, the name, and a status line under it. */
+/** The name pill: a live dot in the agent's colour, the name, and a status line under it. */
 export function CursorTag({ name, status, color, away, trailing, icon, detail, className, ...rest }: CursorTagProps) {
   return (
-    <div className={cn("flex max-w-[190px] flex-col rounded-lg border border-border bg-popover px-2 py-1 text-popover-foreground shadow-[0_4px_12px_-4px_rgb(0_0_0/0.18)]", HAIRLINE, className)} {...rest}>
-      <span className="flex items-center gap-1.5 text-[11.5px] leading-4 font-medium">
-        <span className="size-1.5 flex-none rounded-full" style={{ background: away ? "var(--muted-foreground)" : color }} />
+    <div
+      className={cn(
+        "flex max-w-[196px] flex-col rounded-xl border border-border bg-popover/95 px-2.5 py-1.5 text-popover-foreground shadow-[0_6px_18px_-6px_rgb(0_0_0/.24),inset_0_1px_0_rgb(255_255_255/.14)] backdrop-blur-md",
+        HAIRLINE,
+        className,
+      )}
+      {...rest}
+    >
+      <span className="flex items-center gap-1.5 text-[11.5px] leading-4 font-semibold tracking-[-0.01em]">
+        <span
+          className={cn("size-1.5 flex-none rounded-full", !away && "animate-[kn-breathe_2s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none")}
+          style={{ background: away ? "var(--muted-foreground)" : color }}
+        />
         {icon ? <span className="grid size-3.5 flex-none place-items-center [&>svg]:size-full">{icon}</span> : null}
         <span className="truncate">{name}</span>
       </span>
       {(status || trailing) && (
-        <span className="flex gap-1 pl-3 text-[11px] leading-4 whitespace-nowrap text-muted-foreground">
+        <span className="flex gap-1 pl-3 text-[11px] leading-4 whitespace-nowrap text-muted-foreground tabular-nums">
           <span className="truncate">{status}</span>
           {trailing}
         </span>

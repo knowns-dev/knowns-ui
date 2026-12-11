@@ -111,7 +111,8 @@ export function fileKind(name: string): FileKind {
   return EXT.find(([, re]) => re.test(ext))?.[0] ?? "file";
 }
 
-export type FileStatus = "uploading" | "done" | "failed";
+/** "rejected": the file never started (wrong type, too large, over the count), so it has a reason and no progress. */
+export type FileStatus = "uploading" | "done" | "failed" | "rejected";
 
 /** "1.2 MB of 4 MB" while uploading; the size alone otherwise. */
 export function uploadMeta(size: number | undefined, progress: number | undefined, status: FileStatus): string {

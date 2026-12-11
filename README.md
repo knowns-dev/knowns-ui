@@ -74,13 +74,13 @@ Registry dependencies (the core types, the run store, icons) come along automati
 
 ## What's in Free
 
-187 components and blocks (242 registry items with their dependencies), MIT licensed. Newest first:
+221 components and blocks (278 registry items with their dependencies), MIT licensed. Newest first:
 
-- **Agent views (16):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 4 more.
-- **Chat (8):** Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
-- **Components (77):** Comment, Countdown, Marked Heading, Save State, Secret Field, Action Button, Avatar, Heading Mark, Hold Button, Marquee, Animated Number, Calendar, and 65 more.
-- **Blocks (55):** Bento Section, Deal Pipeline, Transactions List, Category Budget, Subscriptions, Hero, Frame, Display Heading, Open in AI, Record Header, Record Timeline, Booking Card, and 43 more.
-- **Motion and illustrations (31):** ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, Aurora, Node Field, Perspective Grid, and 19 more.
+- **Agent views (17):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 5 more.
+- **Chat (10):** Clarify Choice, File Result, Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
+- **Components (90):** Resolve Entrance, Card Input, Emoji Picker, Issue Chip, Pill Picker, Pixel Wave, Related Links, Role Picker, Scroll Stage, Social Post, Team Switcher, Uploader, and 78 more.
+- **Blocks (72):** Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, Typed Search Demo, Use Case Rail, Funnel Chart, Order Summary, Payment Form, Receipt Card, Release Path, Reply Wall, Analytics Landing, and 60 more.
+- **Motion and illustrations (32):** Leaf Shadow, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, Aurora, Node Field, and 20 more.
 
 Browse them all, with live examples and the install command for each: [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks).
 

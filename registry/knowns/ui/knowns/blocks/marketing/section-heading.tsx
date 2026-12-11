@@ -86,12 +86,12 @@ export function ActionButton({
   const cls = buttonClass(variant, size, false, className);
   if (action.href)
     return (
-      <a href={action.href} onClick={action.onClick} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer" : undefined} className={cls}>
+      <a href={action.href} onClick={action.onClick} target={action.external ? "_blank" : undefined} rel={action.external ? "noreferrer" : undefined} className={cls} {...action.attrs}>
         {action.label}
       </a>
     );
   return (
-    <button type="button" onClick={action.onClick} className={cls}>
+    <button type="button" onClick={action.onClick} className={cls} {...action.attrs}>
       {action.label}
     </button>
   );

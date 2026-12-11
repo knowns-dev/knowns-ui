@@ -17,6 +17,8 @@ export interface PlanGate {
   title?: string;
   /** The action in full: a message, a command, a diff. */
   detail?: string;
+  /** How the detail reads on the approval card: "code" (a command, a diff) or "text" (a reason in sentences). Default "code". */
+  detailAs?: "code" | "text";
 }
 
 export interface PlanStep {
@@ -171,7 +173,7 @@ export const STATUS_LABEL: Record<PlanStepStatus, string> = {
 /** The gate of a step, filled in: undefined when the step has none. */
 export function gateOf(step: PlanStep): PlanGate | undefined {
   if (!step.gate) return undefined;
-  return step.gate === true ? { title: step.title } : { title: step.gate.title ?? step.title, detail: step.gate.detail };
+  return step.gate === true ? { title: step.title } : { title: step.gate.title ?? step.title, detail: step.gate.detail, detailAs: step.gate.detailAs };
 }
 
 /** Whether a step (or one of its sub-steps) is running or waiting: such a step opens by default. */

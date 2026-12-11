@@ -4,37 +4,9 @@
  * and the pointer ripples.
  */
 
-/** Three sine layers per edge: [frequency in waves across the box, drift speed in radians per second, weight]. */
-const LAYERS: readonly (readonly [number, number, number])[] = [
-  [1.15, 0.16, 0.55],
-  [2.6, -0.27, 0.3],
-  [5.3, 0.41, 0.15],
-];
+import { cellNoise, grainThresholds, waveEdge, waveLight } from "./dither-cells";
 
-/**
- * The edge offset at `x` (0 to 1 across the box) and time `t` (seconds), in -1 to 1. Layered sines with
- * different lengths and speeds, so the edge never repeats in a way the eye can follow. `seed` shifts the phases.
- */
-export function waveEdge(x: number, t: number, seed = 0): number {
-  let v = 0;
-  for (let i = 0; i < LAYERS.length; i++) {
-    const [f, s, w] = LAYERS[i]!;
-    v += w * Math.sin(x * f * Math.PI * 2 + t * s * Math.PI * 2 + seed * (i + 1) * 1.7);
-  }
-  return v;
-}
-
-/**
- * Light of a cell `depth` past the edge (in fractions of the box height; negative is outside the band), over a
- * fade of `fade`: 0 outside, rising to 1 at `fade` deep. Eased so the sparse dots near the edge thin out softly
- * instead of in a straight ramp.
- */
-export function waveLight(depth: number, fade: number): number {
-  if (depth <= 0) return 0;
-  const f = Math.max(0.02, fade);
-  const u = Math.min(1, depth / f);
-  return u * u * (3 - 2 * u);
-}
+export { cellNoise, grainThresholds, waveEdge, waveLight };
 
 /** One pointer ripple: where it started (CSS px in the box) and when (ms, performance.now()). */
 export interface Ripple {
@@ -113,16 +85,25 @@ export function waveField(
   seed = 0,
   ripples: readonly { x: number; y: number; age: number }[] = [],
   cellPx = 1,
+  grain = 0,
 ): void {
   const { level, amplitude, fade, direction } = shape;
-  for (let c = 0; c < cols; c++) edge[c] = level + amplitude * waveEdge(cols > 1 ? c / (cols - 1) : 0, t, seed);
+  // Grain breaks the clean sine into a ragged edge: a fixed per-column offset of up to EDGE_GRAIN of the height.
+  const g = grain > 0 ? Math.min(1, grain) * EDGE_GRAIN : 0;
+  for (let c = 0; c < cols; c++) {
+    const x = cols > 1 ? c / (cols - 1) : 0;
+    edge[c] = level + amplitude * waveEdge(x, t, seed) + (g ? g * (cellNoise(c, 0, seed) * 2 - 1) : 0);
+  }
   const rise = direction === "rise";
+  const spray = grain > 0 ? Math.min(1, grain) * SPRAY_LIGHT : 0;
   for (let r = 0; r < rows; r++) {
     // Height of this row measured from the band's side, 0 to 1.
     const h = rows > 1 ? (rise ? (rows - 1 - r) / (rows - 1) : r / (rows - 1)) : 0;
     const base = r * cols;
     for (let c = 0; c < cols; c++) {
-      let v = waveLight((edge[c] ?? 0) - h, fade);
+      const depth = (edge[c] ?? 0) - h;
+      // Grain also sprays a thin tail of light past the edge, so a few loose dots drift above the wave.
+      let v = depth > 0 ? waveLight(depth, fade) : spray > 0 ? spray * Math.exp(depth / SPRAY_REACH) : 0;
       for (let i = 0; i < ripples.length; i++) {
         const q = ripples[i]!;
         const d = Math.hypot(c - q.x, r - q.y) * cellPx;
@@ -133,8 +114,83 @@ export function waveField(
   }
 }
 
+/** The light grain 1 sprays just past the edge, and how fast it falls off (fraction of the height per e-fold). */
+export const SPRAY_LIGHT = 0.14;
+export const SPRAY_REACH = 0.12;
+
+/** How far grain 1 moves a column's edge, as a fraction of the height. */
+export const EDGE_GRAIN = 0.05;
+
 /** Clamps the shape props to ranges that keep the band inside the box. */
 export function waveShape(level = 0.5, amplitude = 0.16, fade = 0.45, direction: WaveDirection = "rise"): WaveShape {
   const clamp = (v: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo);
   return { level: clamp(level, 0.05, 1), amplitude: clamp(amplitude, 0, 0.45), fade: clamp(fade, 0.05, 1), direction };
+}
+
+/* ── A coloured surface for white text ── */
+
+export type Rgb = readonly [number, number, number];
+
+/** WCAG relative luminance of an sRGB colour (0 to 255 per channel). */
+export function luminance([r, g, b]: Rgb): number {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast ratio between two colours, 1 to 21. */
+export function contrast(a: Rgb, b: Rgb): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** The colour scaled toward black until its luminance is at most `target`; unchanged when it already is. Keeps the hue. */
+export function shadeTo(rgb: Rgb, target: number): [number, number, number] {
+  if (luminance(rgb) <= target) return [rgb[0], rgb[1], rgb[2]];
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const k = (lo + hi) / 2;
+    if (luminance([rgb[0] * k, rgb[1] * k, rgb[2] * k]) > target) hi = k;
+    else lo = k;
+  }
+  // Floor, so rounding never lifts it back over the target.
+  return [Math.floor(rgb[0] * lo), Math.floor(rgb[1] * lo), Math.floor(rgb[2] * lo)];
+}
+
+/** The colour mixed toward white until its luminance reaches `target` (for a colour too close to black to shade). */
+export function tintTo(rgb: Rgb, target: number): [number, number, number] {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const k = (lo + hi) / 2;
+    const c: Rgb = [rgb[0] + (255 - rgb[0]) * k, rgb[1] + (255 - rgb[1]) * k, rgb[2] + (255 - rgb[2]) * k];
+    if (luminance(c) < target) lo = k;
+    else hi = k;
+  }
+  return [Math.floor(rgb[0] + (255 - rgb[0]) * lo), Math.floor(rgb[1] + (255 - rgb[1]) * lo), Math.floor(rgb[2] + (255 - rgb[2]) * lo)];
+}
+
+/** Luminance ceiling for a surface under white text and 88% white secondary text: about 7:1 and 5.5:1. */
+export const ON_COLOR_MAX = 0.1;
+
+/**
+ * A surface and a dot colour from one accent, both dark enough for white text at AA or better, so copy can sit on
+ * the surface and on the dots alike. The surface is the accent shaded to ON_COLOR_MAX at most (an accent that is
+ * already deeper keeps its own value). The dots are the same hue, deeper still; on a near-black surface (a neutral
+ * theme's accent) they are a lighter step of it instead, still under the ceiling.
+ */
+export function onColorPalette(accent: Rgb): { surface: [number, number, number]; dots: [number, number, number] } {
+  const surface = shadeTo(accent, ON_COLOR_MAX);
+  const ls = luminance(surface);
+  const dots = ls > 0.035 ? shadeTo(accent, ls * 0.45) : tintTo(surface, Math.min(ON_COLOR_MAX, ls + 0.045));
+  return { surface, dots };
+}
+
+/** A CSS rgb() string for a colour. */
+export function rgbCss([r, g, b]: Rgb): string {
+  return `rgb(${r} ${g} ${b})`;
 }

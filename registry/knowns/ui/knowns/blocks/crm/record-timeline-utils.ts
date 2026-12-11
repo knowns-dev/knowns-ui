@@ -3,10 +3,11 @@
  * filters, and the note draft. No DOM and no clock: `today` and `timeZone` come in as arguments.
  */
 
-export type EventKind = "email" | "call" | "meeting" | "note" | "stage";
+/** The CRM kinds, plus order, payment, refund and shipment for a commerce record (an order or a customer). */
+export type EventKind = "email" | "call" | "meeting" | "note" | "stage" | "order" | "payment" | "refund" | "shipment";
 
-export const KIND_LABEL: Record<EventKind, string> = { email: "Email", call: "Call", meeting: "Meeting", note: "Note", stage: "Stage change" };
-export const KIND_ORDER: EventKind[] = ["email", "call", "meeting", "note", "stage"];
+export const KIND_LABEL: Record<EventKind, string> = { email: "Email", call: "Call", meeting: "Meeting", note: "Note", stage: "Stage change", order: "Order", payment: "Payment", refund: "Refund", shipment: "Shipment" };
+export const KIND_ORDER: EventKind[] = ["email", "call", "meeting", "note", "stage", "order", "payment", "refund", "shipment"];
 
 export interface TimelineEvent {
   id: string;
@@ -104,7 +105,7 @@ export function groupByDay(events: TimelineEvent[], o: { timeZone?: string; toda
 
 /** How many events of each type, for the filter menu. */
 export function kindCounts(events: TimelineEvent[]): Record<EventKind, number> {
-  const out: Record<EventKind, number> = { email: 0, call: 0, meeting: 0, note: 0, stage: 0 };
+  const out: Record<EventKind, number> = { email: 0, call: 0, meeting: 0, note: 0, stage: 0, order: 0, payment: 0, refund: 0, shipment: 0 };
   for (const e of events) if (e.kind in out) out[e.kind] += 1;
   return out;
 }

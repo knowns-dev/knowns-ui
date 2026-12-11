@@ -1,20 +1,24 @@
 "use client";
 /** @registry name="catalog-grid" type="block" title="Catalog grid" description="A catalogue page: category tabs with counts over a grid of thumbnail cards with New and Pro badges, plus a Sketch kit for quiet monochrome thumbnails in one visual language and skeleton placeholders for cards waiting to go live." */
 
-import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { Autopilot, type AutoStep } from "./autopilot";
 import { Toggle } from "../../toggle-group";
 import { SegmentedControl } from "../../segmented-control";
 import { Input } from "../../input";
-import { CATALOG_TIERS, categoryCounts, templateDuration, templateShift, countLabel, effectiveMaxLive, filterCatalog, gridColumns, orderCategories, pickLiveRowGroups, posterFor, posterMode, sampleScale, tierCounts, type CatalogTier, type LiveCard, type PosterMode } from "./catalog-utils";
+import { CATALOG_TIERS, categoryCounts, countLabel, effectiveMaxLive, filterCatalog, gridColumns, orderCategories, pickLiveRowGroups, posterFor, posterMode, sampleScale, tierCounts, type CatalogTier, type LiveCard, type PosterMode } from "./catalog-utils";
 export { CatalogPlaceholder, type CatalogPlaceholderShape } from "./placeholder";
 
 export interface CatalogShot {
   light: string;
   dark?: string;
+  /** Optional smaller first-screen poster for touch and narrow mobile screens. */
+  posterLight?: string;
+  posterDark?: string;
   /** What the page looks like, for the image. */
   alt: string;
-  /** Natural size of the image, so the card reserves its space and knows how far to scroll. */
+  /** Natural size of the image, so the card reserves its space without layout shift. */
   width: number;
   height: number;
 }
@@ -41,37 +45,40 @@ export interface CatalogItem {
   /** The drawing: an <img>, an SVG, or a <Sketch> from ./sketch. */
   thumb?: ReactNode;
   /**
-   * `variant="template"` only: a screenshot of the whole page, as tall as the page is. The card shows its top, and
-   * slowly scrolls it through on hover or focus (not with reduced motion). `dark` is shown when the site is dark.
+   * `variant="template"` only: a 16:10 (1440x900) first-screen hero preview of the template. `dark` is shown when the
+   * site is dark.
    */
   shot?: CatalogShot;
   /**
    * The poster while the card waits to go live or its preview is still loading, instead of `thumb`, e.g. a
-   * <CatalogPlaceholder shape="block" />. Used only where cards go live as they come into view: devices that never go
-   * live (reduced motion, Save-Data, touch on a non-interactive grid), `live={false}` and `liveOn="hover"` keep `thumb`,
-   * so no card stays a skeleton for good. The live preview fades in over it with no layout shift.
+   * <CatalogPlaceholder />. Shown only before a live preview mounts (and on the server render): a device that never goes
+   * live (reduced motion, Save-Data) keeps a real picture, the item's still demo frame when `pausable` makes one, else
+   * `thumb`. The live preview fades in over it with no layout shift.
    */
   placeholder?: ReactNode;
   /**
    * The live preview, mounted when the card comes into view (the thumbnail is the poster until then). Laid out
-   * at `previewWidth` px and scaled down to the card. Inert and hidden from assistive tech.
+   * at `previewWidth` px and scaled to the card's width, top left anchored. A demo taller than the card keeps its size
+   * and is cropped at the bottom, never shrunk to fit. Inert and hidden from assistive tech: a card is one link.
    */
   preview?: (state: { live: boolean; paused?: boolean }) => ReactNode;
   /**
-   * The preview takes `paused` and freezes in place. Without it, Pause (in an `interactive` grid) unmounts the live
-   * preview back to the poster, and Play brings it back: a page-sized demo has no per-card pause of its own.
+   * The preview takes `paused` and renders its still, finished frame. On a device that never goes live the card shows
+   * that frame, inert and motionless, instead of `thumb`; without it, the card shows `thumb` there. It is still never
+   * something to operate. Off on devices that do go live: they run the demo in place.
    */
   pausable?: boolean;
   /**
    * Render `preview` in the card itself, unscaled, instead of as a scaled overlay on the thumbnail. It is called with
-   * `live: false` until the card goes live (and always on touch screens, Save-Data and reduced motion), so it shows its
-   * still, finished state as the poster and plays only when live. For text samples, which must never be scaled.
+   * `live: false` until the card goes live (and always with Save-Data and reduced motion), so it shows its still,
+   * finished state as the poster and plays only when live. For text samples, which must never be scaled.
    */
   inline?: boolean;
   /**
    * Design width of the live preview in px (default 720): it is laid out that wide and scaled to the card, top
-   * anchored. "fit": measure the preview at its own size, then centre it and scale it to the card: down to fit, or up
-   * (at most 1.75x) to fill about 65% of the width (a single small sample, such as a button or an input).
+   * anchored. "fit": measure the preview at its own size and centre it, scaled up (at most 1.75x) to fill about 65% of
+   * the width (a single small sample, such as a button or an input). A sample bigger than the card keeps its own size
+   * and shows its top left corner, cropped.
    */
   previewWidth?: number | "fit";
   /** "top" (default): the preview's top edge sits at the top of the card and the bottom is cropped, like a thumbnail. "center": centred, for small components shown at their natural size. */
@@ -102,25 +109,37 @@ export interface CatalogGridProps {
    */
   size?: "card" | "page";
   /**
-   * Live previews for items that have `preview`. On by default; always off on touch screens, narrow
-   * viewports, Save-Data and reduced motion (the posters stay).
+   * Card columns per breakpoint. Default: today docs behaviour (2 / 3 / 5). A number, never a class string: the grid
+   * is container-query driven, and the mapping lives in gridColumns so callers cannot break the house scale. 2 gives one
+   * column under 950px and two from 950px (a gallery of big previews); 3 is the middle step; 5 is the default.
+   */
+  columns?: 2 | 3 | 5;
+  /**
+   * Live previews for items that have `preview`. On by default; off for good on Save-Data and reduced motion (the
+   * posters stay). A phone gets them too: a coarse pointer and a narrow screen are no reason to freeze a card.
    */
   live?: boolean;
-  /** Most live previews mounted at once; the least recently seen is unmounted first. Default 12. */
+  /**
+   * A script of real input the demo plays by itself, once, when its card comes into view, keyed by item id. A card
+   * no longer takes input, so this is how a still demo shows its effect. Only ids present here move; the rest stay still.
+   */
+  autopilot?: Record<string, AutoStep[]>;
+  /**
+   * Most live previews mounted at once; the least recently seen is unmounted first. Default 12, and 2 at most on a
+   * narrow screen, where the cards take turns as they scroll into view.
+   */
   maxLive?: number;
   /**
-   * Live demos people can use. Default false. A live card hands the pointer to its demo (the title stays the link, and
-   * an Open arrow joins it), shows Pause and Open buttons over the corner of the thumbnail (on hover or focus with a
-   * mouse, always on touch), and runs on touch and narrow screens too (still never with reduced motion or Save-Data).
-   * The grid is one column on phones, where only the card nearest the middle of the screen runs.
+   * @deprecated A card is never interactive: its demo is inert and the whole card is one link to its page. Accepted and
+   * ignored, so existing callers keep compiling.
    */
   interactive?: boolean;
-  /** A line above the tabs. A function gets whether demos run on this device and whether the screen is narrow. */
+  /** A line above the tabs. A function gets whether demos play on this device and whether the screen is narrow. */
   liveNotice?: ReactNode | ((state: { live: boolean; narrow: boolean }) => ReactNode);
   /**
    * When a live preview mounts. "view" (default): when the card scrolls into view, a row at a time. "hover": only
    * while a card is hovered or has focus inside it, and it unmounts on leave or blur; nothing at load, so no demo
-   * code runs until someone points at a card. Both: never on touch, narrow screens, Save-Data or reduced motion.
+   * code runs until someone points at a card. Both: never with Save-Data or reduced motion.
    */
   liveOn?: "view" | "hover";
   /** A search box over the titles. Controlled with `query`, or uncontrolled. */
@@ -149,8 +168,11 @@ export interface CatalogGridProps {
 
 /* ── Live previews ── */
 
-/** Whether this device should run live previews: a fine pointer, room, no Save-Data, motion allowed. */
-function useLiveAllowed(enabled: boolean, interactive = false): { allowed: boolean; known: boolean } {
+/**
+ * Whether this device should play live previews: motion allowed and no Save-Data. A phone is allowed, coarse pointer and
+ * narrow screen included; only calm turns live off, so a device that asks for it keeps the still frame.
+ */
+function useLiveAllowed(enabled: boolean): { allowed: boolean; known: boolean } {
   // null until the device has been checked (the first paint and the server render).
   const [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => {
@@ -158,16 +180,14 @@ function useLiveAllowed(enabled: boolean, interactive = false): { allowed: boole
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const check = () => {
       const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-      setOk((interactive || (matchMedia("(pointer: fine)").matches && innerWidth >= 768)) && !saveData && !motion.matches);
+      setOk(!saveData && !motion.matches);
     };
     check();
     motion.addEventListener("change", check);
-    addEventListener("resize", check);
     return () => {
       motion.removeEventListener("change", check);
-      removeEventListener("resize", check);
     };
-  }, [enabled, interactive]);
+  }, [enabled]);
   return { allowed: enabled && ok === true, known: ok !== null };
 }
 
@@ -184,24 +204,63 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-const Interactive = createContext(false);
 const Poster = createContext<PosterMode>("still");
 
 /** The poster layer: a thumbnail drawing scaled to the card, or a placeholder. */
 const POSTER = "absolute inset-0 grid place-items-center p-3 [&>img]:size-full [&>img]:object-contain [&>svg]:size-full";
 
-type LiveCtx = { mode: "view"; observe: (id: string, el: Element) => () => void; mounted: ReadonlySet<string> } | { mode: "hover" };
+type LiveCtx = { mode: "view"; observe: (id: string, el: Element) => () => void; mounted: ReadonlySet<string>; inView: ReadonlySet<string> } | { mode: "hover" };
 const Live = createContext<LiveCtx | null>(null);
 
-/** One IntersectionObserver for the grid; mounts cards that come near the viewport, at most `max` at once (LRU). */
-function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
+/** Rows of cards mounted as soon as the grid hydrates, before any scroll or observer callback. */
+const EAGER_ROWS = 4;
+
+/** Card columns at a container width, matching the breakpoints in gridColumns. */
+function columnsAt(size: "card" | "page", width: number, columns?: 2 | 3 | 5): number {
+  if (size === "page") return width >= 640 ? 2 : 1;
+  if (columns === 2) return width >= 950 ? 2 : 1;
+  if (columns === 3) return width >= 900 ? 3 : width >= 640 ? 2 : 1;
+  return width >= 1080 ? 5 : width >= 640 ? 3 : 2;
+}
+
+/** The grid's own width, which its container queries read, so the first rows can be counted without a viewport guess. */
+function useColumns(size: "card" | "page", max?: 2 | 3 | 5) {
+  const ref = useRef<HTMLElement>(null);
+  const [columns, setColumns] = useState(() => columnsAt(size, 0, max));
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setColumns(columnsAt(size, el.clientWidth, max));
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, [size, max]);
+  return { ref, columns };
+}
+
+/**
+ * One IntersectionObserver for the grid; mounts cards that come near the viewport, at most `max` at once (LRU).
+ * `eager` holds the ids of the rows at the top of the page: they mount at hydration, in one update, and are never
+ * unmounted, so the first screen is never waiting on an observer callback or on the scroll settle. With
+ * `eagerRotates` they are only the opening set: on a phone the cap is 2, so they take turns with the rows that scroll
+ * into view instead of holding every slot for good.
+ */
+function useLiveManager(allowed: boolean, max: number, eager: readonly string[], eagerRotates = false): LiveCtx | null {
   const [mounted, setMounted] = useState<ReadonlySet<string>>(new Set());
+  // Has the observer reported at all? Until it has, the eager cards are taken as on screen (no flash of posters).
+  const [seen, setSeen] = useState(false);
+  // What the observer can see right now, for cards that are in view but not mounted yet: they show their own still
+  // frame instead of the skeleton, so nothing in view is ever a grey poster.
+  const [inView, setInView] = useState<ReadonlySet<string>>(new Set());
   const visible = useRef(new Set<string>());
   const current = useRef<ReadonlySet<string>>(new Set());
   const ids = useRef(new Map<Element, string>());
   const io = useRef<IntersectionObserver | null>(null);
+  const eagerKey = eager.join("|");
   useEffect(() => {
     if (!allowed) return;
+    const eagerIds = new Set(eagerKey ? eagerKey.split("|") : []);
     const seen = visible.current;
     // Mount and unmount only once scrolling settles, and as a transition, so a fast scroll never pays for
     // mounting previews it is already past and frames keep their budget.
@@ -214,25 +273,37 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
     };
     const commit = () => {
       window.clearTimeout(idle);
-      const wait = 150 - (performance.now() - lastScroll);
-      if (wait > 0) {
-        idle = window.setTimeout(commit, wait);
-        return;
+      const first = lastScroll === 0;
+      if (!first) {
+        const wait = 150 - (performance.now() - lastScroll);
+        if (wait > 0) {
+          idle = window.setTimeout(commit, wait);
+          return;
+        }
       }
       // Mount whole rows: a row never shows some cards live and some posters. Rows nearest the middle of the
-      // viewport go first, and rows are added while they fit under the cap (always at least one row).
+      // viewport go first, and rows are added while they fit under the cap (always at least one row). The eager
+      // rows are already live, so they do not spend the cap and are not counted here (except where `eagerRotates`
+      // says otherwise: then the eager cards on screen do spend it, and nothing more mounts on top of them).
+      const eagerLive = eagerRotates ? [...eagerIds].filter((id) => visible.current.has(id)).length : 0;
+      const budget = Math.max(0, max - eagerLive);
       const cards: LiveCard[] = [];
       for (const [el, id] of ids.current) {
-        if (!visible.current.has(id)) continue;
+        if (!visible.current.has(id) || eagerIds.has(id)) continue;
         const r = el.getBoundingClientRect();
         cards.push({ id, top: Math.round(r.top + scrollY), height: r.height });
       }
-      const groups = pickLiveRowGroups(cards, scrollY + innerHeight / 2, max);
+      const groups = budget > 0 ? pickLiveRowGroups(cards, scrollY + innerHeight / 2, budget) : [];
+      if (first) {
+        // No scroll yet: every row in view goes live in one update, with the eager rows already live, no delay.
+        apply(new Set(groups.flat()));
+        return;
+      }
       // Rows go live whole, one row every 160ms (nearest first), so the mounting work is spread over frames.
-      // Rows that left the set are unmounted at once.
+      // Rows that left the set are unmounted at once; the eager rows stay (unless they take turns).
       stagger.forEach((t) => window.clearTimeout(t));
       stagger = [];
-      const keep = new Set(groups.flat());
+      const keep = new Set([...groups.flat(), ...(eagerRotates ? [] : eagerIds)]);
       const acc = new Set([...current.current].filter((id) => keep.has(id)));
       let step = 0;
       for (const g of groups) {
@@ -260,6 +331,8 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
           if (e.isIntersecting) visible.current.add(id);
           else visible.current.delete(id);
         }
+        setSeen(true);
+        setInView(new Set(visible.current));
         // Out of view: back to the poster. Rows that no longer fit under the cap go too (an evicted card keeps its poster).
         commit();
       },
@@ -275,8 +348,9 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
       seen.clear();
       current.current = new Set();
       setMounted(new Set());
+      setInView(new Set());
     };
-  }, [allowed, max]);
+  }, [allowed, max, eagerKey, eagerRotates]);
   const observe = useCallback((id: string, el: Element) => {
     ids.current.set(el, id);
     io.current?.observe(el);
@@ -285,7 +359,15 @@ function useLiveManager(allowed: boolean, max: number): LiveCtx | null {
       io.current?.unobserve(el);
     };
   }, []);
-  return useMemo(() => (allowed ? ({ mode: "view", observe, mounted } as const) : null), [allowed, observe, mounted]);
+  // The eager rows are live from the first render, before any observer callback: a render-time union, not a setState in
+  // an effect, so nothing cascades. Where they take turns, one that is scrolled away gives its slot back.
+  const live = useMemo(() => {
+    if (!eagerKey) return mounted;
+    const next = new Set(mounted);
+    for (const id of eagerKey.split("|")) if (!eagerRotates || !seen || inView.has(id)) next.add(id);
+    return next;
+  }, [mounted, eagerKey, eagerRotates, seen, inView]);
+  return useMemo(() => (allowed ? ({ mode: "view", observe, mounted: live, inView } as const) : null), [allowed, observe, live, inView]);
 }
 
 /** The live preview layer: laid out at `width`, scaled to the card, faded in over the poster. */
@@ -318,14 +400,18 @@ function contentBox(el: HTMLElement, scale: number): { w: number; h: number; x: 
   return { x: (x0 - o.left) / scale, y: (y0 - o.top) / scale, w: (x1 - x0) / scale, h: (y1 - y0) / scale };
 }
 
-function LivePreview({ width, render, align = "top", onShown, interactive = false }: { width: number | "fit"; render: () => ReactNode; align?: "top" | "center"; onShown?: (shown: boolean) => void; interactive?: boolean }) {
+function LivePreview({ width, render, align = "top", onShown }: { width: number | "fit"; render: () => ReactNode; align?: "top" | "center"; onShown?: (shown: boolean) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   // "fit": the sample's visible content (a tight box around it, not its declared width), measured once rendered.
   const [nat, setNat] = useState<{ w: number; h: number; x: number; y: number } | null>(null);
-  // Big samples shrink to fit; small ones grow (up to 1.75x) so a row of samples reads evenly.
+  // Small samples grow (up to 1.75x) so a row of samples reads evenly; a sample bigger than the card keeps its own size.
   const fitScale = size && nat ? sampleScale(size, nat) : 0;
+  // Too big for the card: a sample shaped taller than the card shrinks to fit (so no row is cut in half), one flatter
+  // or squarer keeps its own size and shows its top left corner, cropped, with the fades softening the edges.
+  const overflow = Boolean(size && nat && ((size.w * 0.84) / nat.w < 1 || (size.h * 0.84) / nat.h < 1));
+  const cropped = Boolean(size && nat && overflow && nat.h / nat.w <= size.h / size.w);
   // The scale now applied, for the measure below; written before it runs in the same commit.
   const applied = useRef(1);
   useLayoutEffect(() => {
@@ -391,9 +477,10 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
   return (
     <span
       ref={box}
-      // A demo people use is neither hidden from assistive tech nor inert; a still one is only a picture.
-      aria-hidden={interactive ? undefined : "true"}
-      inert={interactive ? undefined : true}
+      // A card is one link: its demo is only a picture, so it is out of the tab order and hidden from assistive tech.
+      aria-hidden="true"
+      inert
+      data-cropped={cropped ? "" : undefined}
       data-catalog-live=""
       // A live page inside a card: its headings are not this page's sections (kept out of "On this page" and the page markdown).
       data-toc="false"
@@ -402,7 +489,7 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
         // Same inner padding as the poster (12px). The fade at the bottom edge is a static overlay on the card
         // (a mask here would re-composite the animating preview on every frame).
         // contain: strict keeps each live card's layout, paint and style work inside its own box.
-        interactive ? "pointer-events-auto absolute inset-3 overflow-hidden [contain:strict]" : "pointer-events-none absolute inset-3 overflow-hidden [contain:strict]",
+        "pointer-events-none absolute inset-3 overflow-hidden [contain:strict]",
       )}
     >
       {width === "fit" && (
@@ -410,10 +497,11 @@ function LivePreview({ width, render, align = "top", onShown, interactive = fals
           ref={inner}
           className="absolute block w-max"
           style={{
-            // The content's own centre sits on the card's centre, whatever its place inside the sample's box.
-            left: nat ? `calc(50% - ${nat.x + nat.w / 2}px)` : "50%",
-            top: nat ? `calc(50% - ${nat.y + nat.h / 2}px)` : "50%",
-            transformOrigin: nat ? `${nat.x + nat.w / 2}px ${nat.y + nat.h / 2}px` : "0 0",
+            // The content's own centre sits on the card's centre, whatever its place inside the sample's box. Cropped:
+            // its top left corner sits on the card's top left corner at its own size.
+            left: nat ? (cropped ? `${-nat.x}px` : `calc(50% - ${nat.x + nat.w / 2}px)`) : "50%",
+            top: nat ? (cropped ? `${-nat.y}px` : `calc(50% - ${nat.y + nat.h / 2}px)`) : "50%",
+            transformOrigin: nat ? (cropped ? "0 0" : `${nat.x + nat.w / 2}px ${nat.y + nat.h / 2}px`) : "0 0",
             transform: `scale(${fitScale || 1})`,
             willChange: "transform",
           }}
@@ -453,12 +541,10 @@ function Badge({ children, tone }: { children: ReactNode; tone: "new" | "pro" | 
 }
 
 /** One card: the thumbnail, then the title and count. The whole card is the link. */
-export function CatalogCard({ item, countNoun = "example", onSelect }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void }) {
+export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void; autopilot?: Record<string, AutoStep[]> }) {
   const count = countLabel(item.count, countNoun);
   const live = useContext(Live);
-  const interactive = useContext(Interactive);
   const mode = useContext(Poster);
-  const [paused, setPaused] = useState(false);
   const thumbRef = useRef<HTMLSpanElement>(null);
   const observe = live?.mode === "view" ? live.observe : undefined;
   const hasPreview = Boolean(item.preview);
@@ -473,8 +559,13 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
     return observe(item.id, el);
   }, [observe, hasPreview, item.id]);
   const isLive = Boolean(item.preview && (live?.mode === "hover" ? hot : live?.mode === "view" && live.mounted.has(item.id)));
-  // A paused page preview is taken off the screen; a pausable one stays and freezes itself.
-  const running = isLive && !(paused && !item.pausable);
+  const inline = Boolean(item.inline && item.preview);
+  // A real picture instead of a grey poster, whenever the demo cannot be live here: on a device that never goes live,
+  // and for a card in view that is still waiting its turn under the cap. Uses the item's own still frame when it can
+  // freeze one, else the poster (thumb, then placeholder).
+  const waitingInView = mode === "live" && Boolean(live?.mode === "view" && live.inView.has(item.id)) && !isLive;
+  const stillFrame = (mode === "still" || waitingInView) && Boolean(item.preview) && !inline && Boolean(item.pausable);
+  const running = isLive || stillFrame;
   const [mounted, setMounted] = useState(false);
   if (running && !mounted) setMounted(true);
   useEffect(() => {
@@ -482,8 +573,8 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
     const t = window.setTimeout(() => setMounted(false), 140);
     return () => window.clearTimeout(t);
   }, [running]);
-  const inline = Boolean(item.inline && item.preview);
-  const poster = posterFor(mode, { preview: hasPreview, inline, placeholder: item.placeholder != null });
+  // In view but not live yet: a drawing, never the skeleton (the still frame above covers cards that can freeze).
+  const poster = waitingInView ? (item.thumb ? "thumb" : "placeholder") : posterFor(mode, { preview: hasPreview, inline, placeholder: item.placeholder != null });
   // Extras go in visually hidden text after the visible title, count and description, so the accessible name starts with what is shown (WCAG 2.5.3, label in name).
   const extras = [item.kind ?? null, item.pro ? "Pro" : item.proVariants ? "Pro variants" : null, item.isNew ? "New" : null, count].filter(Boolean).join(", ");
   const body = (
@@ -491,14 +582,14 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
       <span ref={thumbRef} className="relative block aspect-[16/10] w-full overflow-hidden rounded-[12px] bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] text-foreground shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_8%,transparent)] transition-[box-shadow,background-color] duration-(--kn-dur) ease-(--kn-ease-out) group-hover:bg-[color-mix(in_srgb,var(--foreground)_5%,var(--card))] group-hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_16%,transparent)]">
         {inline ? (
           <span className={POSTER}>
-            <span className="block w-full">{item.preview?.({ live: isLive, paused: paused && isLive })}</span>
+            <span inert className="block w-full">{item.preview?.({ live: isLive })}</span>
           </span>
         ) : poster === "either" ? (
           // Not known yet whether this device goes live: paint both and let CSS show the likely one, so the first paint
-          // already matches (motion allowed, and for a non-interactive grid a wide screen with a mouse).
+          // already matches (motion allowed).
           <>
-            <span className={cn(POSTER, "hidden", interactive ? "motion-safe:grid" : "motion-safe:md:pointer-fine:grid")}>{item.placeholder}</span>
-            <span className={cn(POSTER, interactive ? "motion-safe:hidden" : "motion-safe:md:pointer-fine:hidden")}>{item.thumb}</span>
+            <span className={cn(POSTER, "hidden motion-safe:grid")}>{item.placeholder}</span>
+            <span className={cn(POSTER, "motion-safe:hidden")}>{item.thumb}</span>
           </>
         ) : (
           <span className={POSTER}>{poster === "placeholder" ? item.placeholder : item.thumb}</span>
@@ -517,11 +608,16 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
     </>
   );
   const cls = cn("group flex w-full min-w-0 flex-col rounded-[12px] text-left transition-transform duration-(--kn-dur) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100", focusRing);
-  // Outside the link (a preview has links of its own), over the thumbnail, click-through.
+  // Over the thumbnail and click-through: a click lands on the card link underneath.
   const overlay = mounted && item.preview && !inline && (
-    <span className={cn("pointer-events-none absolute inset-x-0 top-0 block aspect-[16/10] overflow-hidden rounded-[12px] bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] text-foreground transition-opacity ease-(--kn-ease-out) motion-reduce:transition-none", "duration-(--kn-dur-fast)", running && shownLive ? "opacity-100" : "opacity-0")}>
-      <LivePreview interactive={interactive} width={item.previewWidth ?? 720} align={item.previewAlign} render={() => item.preview?.({ live: true, paused: paused && item.pausable })} onShown={setShownLive} />
-      {item.previewWidth !== "fit" && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] to-transparent" />}
+    <span className={cn("group/ov pointer-events-none absolute inset-x-0 top-0 block aspect-[16/10] overflow-hidden rounded-[12px] bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] text-foreground transition-opacity ease-(--kn-ease-out) motion-reduce:transition-none", "duration-(--kn-dur-fast)", running && shownLive ? "opacity-100" : "opacity-0")} data-catalog-state={isLive ? "live" : "still"}>
+      <LivePreview width={item.previewWidth ?? 720} align={item.previewAlign} render={() => (
+          <Autopilot steps={autopilot?.[item.id] ?? []}>{item.preview?.({ live: isLive, paused: !isLive })}</Autopilot>
+        )} onShown={setShownLive} />
+      {/* Soft edges, so a sliced demo reads as "more there" instead of a guillotine: a bottom fade, and a narrower one
+          on the right where a demo wider than the frame runs off it. A "fit" sample only fades where it is cropped. */}
+      <span aria-hidden="true" className={cn("absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] to-transparent", item.previewWidth === "fit" && "hidden group-has-[[data-cropped]]/ov:block")} />
+      <span aria-hidden="true" className={cn("absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] to-transparent", item.previewWidth === "fit" && "hidden group-has-[[data-cropped]]/ov:block")} />
       <span aria-hidden="true" className="absolute inset-0 rounded-[12px] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_8%,transparent)]" />
     </span>
   );
@@ -534,10 +630,6 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
       {body}
     </button>
   );
-  const showControls = interactive && isLive && Boolean(item.preview);
-  // The live layer has painted (or the card renders its own preview inline), or the demo was paused by hand.
-  const controlReady = inline || shownLive || paused;
-  const btn = "pointer-events-auto inline-flex size-7 items-center justify-center rounded-[8px] bg-background/90 text-foreground shadow-[0_0_0_1px_var(--border)] backdrop-blur-sm transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted pointer-coarse:size-9 [&_svg]:size-3.5";
   return (
     <div
       className="group/live relative flex w-full min-w-0"
@@ -553,37 +645,6 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
           <Badge tone="kind">{item.kind}</Badge>
         </span>
       )}
-      {showControls && (
-        <span data-slot="catalog-live-controls" className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[16/10] items-end justify-end gap-1 p-2 opacity-100 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) pointer-fine:opacity-0 pointer-fine:group-focus-within/live:opacity-100 pointer-fine:group-hover/live:opacity-100">
-          {/* Pause only once there is something playing: it fades in with the live layer (and stays as Play once paused). */}
-          <button
-            type="button"
-            className={cn(btn, "transition-[opacity,visibility,background-color] duration-(--kn-dur-fast) ease-(--kn-ease-out)", !controlReady && "invisible opacity-0")}
-            aria-label={`${paused ? "Play" : "Pause"} demo: ${item.title}`}
-            aria-hidden={controlReady ? undefined : true}
-            tabIndex={controlReady ? undefined : -1}
-            onClick={() => setPaused((p) => !p)}
-          >
-            {paused ? (
-              <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-                <path d="M5 3.2v9.6a.5.5 0 0 0 .76.43l7.7-4.8a.5.5 0 0 0 0-.86l-7.7-4.8A.5.5 0 0 0 5 3.2Z" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-                <rect x="4" y="3" width="2.8" height="10" rx="0.8" />
-                <rect x="9.2" y="3" width="2.8" height="10" rx="0.8" />
-              </svg>
-            )}
-          </button>
-          {item.href && (
-            <a href={item.href} className={btn} aria-label={`Open ${item.title}`} onClick={onSelect ? () => onSelect(item) : undefined}>
-              <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" />
-              </svg>
-            </a>
-          )}
-        </span>
-      )}
       {/* Above the live preview, so Pro always shows. Click-through: the card link underneath stays the target. */}
       {(item.pro || item.proVariants) && (
         <span className="pointer-events-none absolute top-2 right-2 flex">{item.pro ? <Badge tone="pro">Pro</Badge> : <Badge tone="variants">Pro variants</Badge>}</span>
@@ -593,35 +654,48 @@ export function CatalogCard({ item, countNoun = "example", onSelect }: { item: C
 }
 
 /**
- * A template card: a bright shot of the whole page in a 16:10 window, the page's name with a Free or Pro badge, one
- * line on what it is for and how many screens it has. On hover or focus the shot scrolls slowly through the full page
- * (transform only, never with reduced motion); at rest it shows the top. The whole card is the link.
+ * A template card: a crisp 16:10 (1440x900) first-screen hero preview, the template's name with a Free or Pro badge,
+ * one line on what it is for and how many screens it has. Static preview with subtle hover ring/elevation and tactile
+ * press feedback; no tall full-page hover scroll. The whole card is the link.
  */
-export function TemplateCard({ item, countNoun = "screen", onSelect }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void }) {
+const MOBILE_POSTER_MEDIA = "(hover: none), (max-width: 767px)";
+
+export function TemplateCard({ item, countNoun = "screen", onSelect, eager = false }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void; eager?: boolean }) {
   const count = countLabel(item.count, countNoun);
   const shot = item.shot;
-  const shift = shot ? templateShift(shot.width, shot.height) : 0;
+  const loading = eager ? "eager" : "lazy";
   const body = (
     <>
       <span
         data-slot="template-shot"
-        className="relative block aspect-[16/10] w-full overflow-hidden rounded-2xl bg-card text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_1px_2px_color-mix(in_srgb,var(--foreground)_6%,transparent)]"
+        className="relative block aspect-[16/10] w-full overflow-hidden rounded-2xl bg-card text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_1px_2px_color-mix(in_srgb,var(--foreground)_6%,transparent)] transition-shadow duration-(--kn-dur) ease-(--kn-ease-out) group-hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_10px_28px_-14px_color-mix(in_srgb,var(--foreground)_24%,transparent)] motion-reduce:transition-none"
       >
         {shot ? (
-          <span
-            data-slot="template-scroll"
-            className="knt-scroll absolute inset-x-0 top-0 block w-full will-change-transform"
-            style={{ "--knt-shift": `${shift}%`, "--knt-dur": `${templateDuration(shot.width, shot.height)}ms` } as CSSProperties}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
-            <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading="lazy" decoding="async" className={cn("block h-auto w-full", shot.dark && "dark:hidden")} />
-            {/* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */}
-            {shot.dark && <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading="lazy" decoding="async" className="hidden h-auto w-full dark:block" />}
-          </span>
+          <>
+            {shot.posterLight ? (
+              <picture>
+                <source media={MOBILE_POSTER_MEDIA} srcSet={shot.posterLight} />
+                <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} decoding="async" className={cn("block h-full w-full object-cover object-top", shot.dark && "dark:hidden")} />
+              </picture>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */
+              <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} decoding="async" className={cn("block h-full w-full object-cover object-top", shot.dark && "dark:hidden")} />
+            )}
+            {shot.dark &&
+              (shot.posterDark ? (
+                <picture>
+                  <source media={MOBILE_POSTER_MEDIA} srcSet={shot.posterDark} />
+                  <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} decoding="async" className="hidden h-full w-full object-cover object-top dark:block" />
+                </picture>
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */
+                <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} decoding="async" className="hidden h-full w-full object-cover object-top dark:block" />
+              ))}
+          </>
         ) : (
           <span className={POSTER}>{item.thumb}</span>
         )}
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-2xl shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)]" />
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-2xl shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_6%,transparent)] transition-shadow duration-(--kn-dur) ease-(--kn-ease-out) group-hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_14%,transparent)] motion-reduce:transition-none" />
       </span>
       <span className="mt-3 block min-w-0 px-0.5">
         <span className="flex min-w-0 items-center gap-2">
@@ -633,33 +707,17 @@ export function TemplateCard({ item, countNoun = "screen", onSelect }: { item: C
       </span>
     </>
   );
-  const cls = cn("group flex w-full min-w-0 flex-col rounded-2xl text-left", focusRing);
-  return (
-    <>
-      <style>{TEMPLATE_SCROLL_CSS}</style>
-      {item.href ? (
-        <a href={item.href} className={cls} onClick={onSelect ? () => onSelect(item) : undefined}>
-          {body}
-        </a>
-      ) : (
-        <button type="button" className={cls} onClick={() => onSelect?.(item)}>
-          {body}
-        </button>
-      )}
-    </>
+  const cls = cn("group flex w-full min-w-0 flex-col rounded-2xl text-left transition-transform duration-(--kn-dur) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100", focusRing);
+  return item.href ? (
+    <a href={item.href} className={cls} onClick={onSelect ? () => onSelect(item) : undefined}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" className={cls} onClick={() => onSelect?.(item)}>
+      {body}
+    </button>
   );
 }
-
-/**
- * The hover scroll. Private names (--knt-*), transform only. Out is slow and linear (a page being read, a constant
- * travel); back is the standard 280ms. Reduced motion: the shot stays at the top.
- */
-export const TEMPLATE_SCROLL_CSS = `
-.knt-scroll{transform:translate3d(0,0,0);transition:transform var(--kn-dur-slow,280ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1))}
-@media (hover:hover) and (prefers-reduced-motion:no-preference){
-.group:hover .knt-scroll,.group:focus-visible .knt-scroll{transform:translate3d(0,var(--knt-shift),0);transition:transform var(--knt-dur) linear}
-}
-`;
 
 /**
  * A catalogue page: category tabs with counts over a grid of thumbnail cards (2 columns on phones, 3 on
@@ -678,9 +736,10 @@ export function CatalogGrid({
   onSelect,
   empty,
   size: sizeProp,
+  columns: columnsProp,
   live: liveProp = true,
   maxLive = 12,
-  interactive = false,
+  autopilot,
   liveNotice,
   liveOn = "view",
   search = false,
@@ -697,11 +756,10 @@ export function CatalogGrid({
   const narrow = useNarrow();
   const templates = variant === "template";
   const size = sizeProp ?? (templates ? "page" : "card");
+  const { ref: gridRef, columns } = useColumns(size, columnsProp);
   const wantLive = liveProp && !templates && items.some((i) => i.preview);
-  const { allowed: liveAllowed, known } = useLiveAllowed(wantLive, interactive);
+  const { allowed: liveAllowed, known } = useLiveAllowed(wantLive);
   const mode = posterMode({ enabled: wantLive, hover: liveOn === "hover", known, allowed: liveAllowed });
-  const viewCtx = useLiveManager(liveAllowed && liveOn === "view", effectiveMaxLive(maxLive, narrow, interactive));
-  const liveCtx = useMemo<LiveCtx | null>(() => (liveAllowed && liveOn === "hover" ? { mode: "hover" } : viewCtx), [liveAllowed, liveOn, viewCtx]);
   const noun = countNoun ?? (templates ? "screen" : undefined);
   const [own, setOwn] = useState(defaultCategory);
   const [ownQuery, setOwnQuery] = useState("");
@@ -729,27 +787,56 @@ export function CatalogGrid({
   const base = useMemo(() => filterCatalog(items, "all", query, tier), [items, query, tier]);
   const counts = useMemo(() => categoryCounts(base, cats), [base, cats]);
   const shown = useMemo(() => filterCatalog(base, sections ? "all" : category), [base, sections, category]);
+  // The rows at the top of the page: four rows at the grid's current column count, live at hydration. On a narrow
+  // screen they are the opening set and the cap is 2, so they take turns with the rows that scroll into view: the
+  // page keeps playing further down instead of spending its whole budget on the first screen. They are the cards the
+  // page shows first, so in the sections layout the eager set follows the sections, not the flat list.
+  const liveMax = effectiveMaxLive(maxLive, narrow);
+  const eagerCount = narrow ? liveMax : columns * EAGER_ROWS;
+  const eagerOrder = useMemo(() => (narrow && sections ? cats.flatMap((c) => filterCatalog(base, c)) : shown), [narrow, sections, cats, base, shown]);
+  const eager = useMemo(() => eagerOrder.slice(0, eagerCount).map((i) => i.id), [eagerOrder, eagerCount]);
+  const viewCtx = useLiveManager(liveAllowed && liveOn === "view", liveMax, eager, narrow);
+  const liveCtx = useMemo<LiveCtx | null>(() => (liveAllowed && liveOn === "hover" ? { mode: "hover" } : viewCtx), [liveAllowed, liveOn, viewCtx]);
   const labelOf = (id: string) => (id === "all" ? "All" : (labels[id] ?? id));
-  const gridCls = gridColumns(size, interactive);
+  const gridCls = gridColumns(size, columnsProp);
   // Before the device is checked (first paint, server render) the notice says what most devices will do, matching the
   // placeholders CSS shows then; a device that never goes live switches to its own line once checked.
   const notice = typeof liveNotice === "function" ? liveNotice({ live: mode !== "still", narrow }) : liveNotice;
-  const grid = (list: typeof shown) => (
+  const cardVis =
+    size === "page"
+      ? "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
+      : "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_240px]";
+  const crispCount = templates ? 2 : 4;
+  const grid = (list: typeof shown, offset = 0) => (
     <ul data-size={size} className={gridCls}>
-      {list.map((item) => (
-        <li key={item.id} className="flex min-w-0">
-          {templates ? <TemplateCard item={item} countNoun={noun} onSelect={onSelect} /> : <CatalogCard item={item} countNoun={noun} onSelect={onSelect} />}
-        </li>
-      ))}
+      {list.map((item, idx) => {
+        const globalIdx = offset + idx;
+        return (
+          <li key={item.id} className={cn("flex min-w-0", globalIdx >= crispCount && cardVis)}>
+            {templates ? <TemplateCard item={item} countNoun={noun} onSelect={onSelect} eager={globalIdx < 2} /> : <CatalogCard item={item} countNoun={noun} onSelect={onSelect} autopilot={autopilot} />}
+          </li>
+        );
+      })}
     </ul>
   );
+  const visibleSections = useMemo(() => {
+    if (!sections) return [];
+    let offset = 0;
+    const out: { category: string; list: typeof shown; offset: number }[] = [];
+    for (const c of cats) {
+      const list = filterCatalog(base, c);
+      if (!list.length) continue;
+      out.push({ category: c, list, offset });
+      offset += list.length;
+    }
+    return out;
+  }, [sections, cats, base]);
   const status = [query.trim() || tier !== "all" || (!sections && category !== "all") ? `${shown.length} shown` : ""].filter(Boolean).join("");
 
   return (
     <Live.Provider value={liveCtx}>
-    <Interactive.Provider value={interactive}>
     <Poster.Provider value={mode}>
-    <section aria-label="Catalog" className={cn("@container w-full", className)}>
+    <section aria-label="Catalog" ref={gridRef} className={cn("@container w-full", className)}>
       {notice ? (
         <div data-slot="catalog-live-notice" className="mb-5 text-[13.5px] text-muted-foreground">
           {notice}
@@ -781,9 +868,7 @@ export function CatalogGrid({
       {shown.length ? (
         sections ? (
           <div className="flex flex-col gap-10">
-            {cats.map((c) => {
-              const list = filterCatalog(base, c);
-              if (!list.length) return null;
+            {visibleSections.map(({ category: c, list, offset }) => {
               const href = sectionHref?.(c);
               return (
                 <section key={c} aria-label={labelOf(c)} className="flex flex-col gap-3">
@@ -799,7 +884,7 @@ export function CatalogGrid({
                     </h2>
                     <span className="text-[13px] text-muted-foreground tabular-nums">{list.length}</span>
                   </div>
-                  {grid(list)}
+                  {grid(list, offset)}
                 </section>
               );
             })}
@@ -815,7 +900,6 @@ export function CatalogGrid({
       </p>
     </section>
     </Poster.Provider>
-    </Interactive.Provider>
     </Live.Provider>
   );
 }

@@ -121,7 +121,7 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
     return true;
   };
 
-  const pre = "font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground/85";
+  const pre = "font-mono text-[12px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/85";
 
   return (
     <div data-open-in-ai="" className={cn("flex min-w-0 flex-col gap-3", className)}>
@@ -138,21 +138,35 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
             ]}
             className="w-fit flex-none"
           />
-          <p role={withSecret ? "alert" : undefined} className={cn("text-[12.5px] leading-snug", withSecret ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+          <p role={withSecret ? "alert" : undefined} className={cn("min-w-0 text-[12.5px] leading-snug [overflow-wrap:anywhere]", withSecret ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
             {withSecret ? (words?.secretNote ?? "Your key is in this prompt. Paste it only into a tool you trust, and rotate the key if the chat is shared.") : (words?.safeNote ?? "No key in the prompt.")}
           </p>
         </div>
       )}
 
-      <div className={cn("overflow-hidden rounded-xl border bg-muted/30", withSecret && "border-amber-500/45")}>
-        <div id={`${id}-p`} role="region" aria-label={label} tabIndex={0} className="relative px-3 pt-2.5 pb-2 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <div
+        className={cn(
+          "overflow-hidden rounded-2xl border border-border bg-[color-mix(in_srgb,var(--muted)_30%,var(--card))] shadow-[inset_0_1px_0_rgb(255_255_255/0.7),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)]",
+          withSecret && "border-amber-500/45",
+        )}
+      >
+        <div id={`${id}-p`} role="region" aria-label={label} tabIndex={0} className="relative min-w-0 px-3.5 pt-3 pb-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
           <pre className={pre}>{head}</pre>
           {hidden > 0 && (
             <>
-              <Fold open={open}>
+              <Fold
+                open={open}
+                className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--kn-dur-fast) ease-(--kn-ease-out) data-[open=true]:grid-rows-[1fr] data-[open=true]:opacity-100 data-[open=true]:duration-(--kn-dur-glide) data-[open=true]:ease-(--kn-ease-glide) motion-reduce:transition-none [&>*]:min-h-0 [&>*]:overflow-hidden"
+              >
                 <pre className={pre}>{tail}</pre>
               </Fold>
-              {!open && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-transparent to-[color-mix(in_srgb,var(--muted)_30%,var(--card))]" />}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-transparent to-[color-mix(in_srgb,var(--muted)_30%,var(--card))] transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
+                  open ? "opacity-0" : "opacity-100",
+                )}
+              />
             </>
           )}
         </div>
@@ -162,7 +176,7 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
             aria-expanded={open}
             aria-controls={`${id}-p`}
             onClick={() => setOpen((o) => !o)}
-            className="flex h-8 w-full items-center justify-center gap-1.5 border-t bg-card/60 text-[12.5px] font-medium text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border/80 bg-card/60 text-[12.5px] font-medium tabular-nums text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {open ? "Show less" : `Show all ${linesLabel(hidden + foldLines)}`}
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className={cn("size-3.5 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", open && "rotate-180")}>
@@ -173,7 +187,18 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void doCopy(text, withSecret ? "secret" : "safe")} {...copyButtonProps} className={buttonClass("primary", "sm", false, "gap-1.5")} data-copied={copied || undefined}>
+        <button
+          type="button"
+          onClick={() => void doCopy(text, withSecret ? "secret" : "safe")}
+          {...copyButtonProps}
+          className={buttonClass(
+            "primary",
+            "sm",
+            false,
+            "min-w-[7.75rem] gap-1.5 active:scale-[.97] [@media(hover:none)]:hover:bg-[color:var(--kn-accent,var(--primary))] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color:var(--kn-accent,var(--primary))]/90 motion-reduce:transform-none",
+          )}
+          data-copied={copied || undefined}
+        >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
             {copied ? <path d="m3.5 8.5 3 3 6-7" /> : <path d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" />}
           </svg>
@@ -192,13 +217,31 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
                   onOpen?.(p.id, "copy");
                 }
               }}
-              className={buttonClass("secondary", "sm", false, "gap-1.5")}
+              className={buttonClass(
+                "secondary",
+                "sm",
+                false,
+                "gap-1.5 active:scale-[.97] [@media(hover:none)]:hover:bg-card dark:[@media(hover:none)]:hover:bg-[color-mix(in_srgb,var(--muted)_55%,var(--card))] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--muted)_65%,var(--card))] motion-reduce:transform-none",
+              )}
             >
               {p.icon && <span className="grid size-3.5 place-items-center">{p.icon}</span>}
               {p.label}
             </button>
           ) : (
-            <a key={p.id} href={p.href(prompt)} target="_blank" rel="noopener noreferrer" aria-label={`Open in ${p.label}`} onClick={() => onOpen?.(p.id, "link")} className={buttonClass("secondary", "sm", false, "gap-1.5")}>
+            <a
+              key={p.id}
+              href={p.href(prompt)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open in ${p.label}`}
+              onClick={() => onOpen?.(p.id, "link")}
+              className={buttonClass(
+                "secondary",
+                "sm",
+                false,
+                "gap-1.5 active:scale-[.97] [@media(hover:none)]:hover:bg-card dark:[@media(hover:none)]:hover:bg-[color-mix(in_srgb,var(--muted)_55%,var(--card))] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--muted)_65%,var(--card))] motion-reduce:transform-none",
+              )}
+            >
               {p.icon && <span className="grid size-3.5 place-items-center">{p.icon}</span>}
               {p.label}
             </a>
@@ -207,7 +250,7 @@ export function OpenInAi({ prompt, securePrompt, secret, providers, foldLines = 
       </div>
 
       {list.length > 0 && (
-        <p className="text-[12.5px] leading-snug text-muted-foreground">
+        <p className="text-[12.5px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">
           {tooLong
             ? "This prompt is too long for a link. Open in copies it and starts a new chat: paste it there."
             : (words?.footer ?? (securePrompt ? "Open in always sends the safe prompt, without your key." : "Open in starts a new chat with the prompt filled in."))}

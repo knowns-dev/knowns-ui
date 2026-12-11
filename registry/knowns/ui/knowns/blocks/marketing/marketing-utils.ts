@@ -10,6 +10,13 @@ export interface MarketingAction {
   onClick?: () => void;
   /** Opens in a new tab with rel="noreferrer". */
   external?: boolean;
+  /**
+   * The secondary hero action is a quiet text link by default; "secondary" makes it a real card button
+   * (same look as Button variant="secondary"), e.g. when it carries an offer such as a price.
+   */
+  variant?: "link" | "secondary";
+  /** Extra plain attributes on the element, such as data-track for analytics. */
+  attrs?: Record<string, string>;
 }
 
 /* ── Product shot tilt ── */

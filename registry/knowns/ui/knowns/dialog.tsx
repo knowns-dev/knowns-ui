@@ -43,6 +43,7 @@ export function Dialog({
   className,
   bodyClassName,
   sheet,
+  actions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,6 +58,8 @@ export function Dialog({
   bodyClassName?: string;
   /** Below 640px, open as a bottom sheet: full width, rounded top, slides up. */
   sheet?: boolean;
+  /** Small buttons in the header, before Close (e.g. a Hide that keeps work running). Ghost `size="sm"` buttons fit. */
+  actions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -93,7 +96,7 @@ export function Dialog({
         if (e.target === e.currentTarget) onOpenChange(false);
       }}
       className={cn(
-        "m-auto w-[calc(100%-2rem)] rounded-2xl border bg-popover p-0 text-[13.5px] text-popover-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)]",
+        "m-auto w-[calc(100%-2rem)] overflow-visible rounded-2xl border bg-popover p-0 text-[13.5px] open:flex open:flex-col text-popover-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)]",
         "backdrop:bg-black/40 backdrop:backdrop-blur-[2px]",
         size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-2xl" : "max-w-md",
         sheet && [
@@ -113,6 +116,7 @@ export function Dialog({
             </p>
           )}
         </div>
+        {actions && <div className="-mt-1 flex flex-none items-center gap-0.5">{actions}</div>}
         <Button
           variant="ghost"
           size="sm"
@@ -126,7 +130,10 @@ export function Dialog({
           }
         />
       </div>
-      {children && <div className={bodyClassName ?? "px-5 py-2"}>{children}</div>}
+      {/* Only the body scrolls. The dialog itself stays unclipped: a popover or menu inside it is fixed with the dialog
+          as its containing block, so the dialog's own overflow would cut it off at the edge; the body's does not. Without a footer the body is
+          last and takes the dialog's bottom corners, so nothing inside pokes past them. */}
+      {children && <div className={cn("min-h-0 overflow-y-auto last:rounded-b-[inherit]", bodyClassName ?? "px-5 py-2")}>{children}</div>}
       {footer && <div className={cn("mt-2 flex flex-none justify-end gap-2 rounded-b-2xl border-t bg-muted/30 px-5 py-3", sheet && "max-sm:rounded-b-none")}>{footer}</div>}
     </dialog>
     </>

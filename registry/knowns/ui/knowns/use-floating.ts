@@ -92,6 +92,25 @@ export function computePosition(
   return { x: Math.round(x), y: Math.round(y), placement, maxHeight: Math.floor(maxHeight), maxWidth: Math.floor(maxWidth) };
 }
 
+/**
+ * Cross-axis offset (in px from the panel's start edge) to aim a centered arrow at the trigger.
+ * Returns undefined when the panel has no measured size or is already centered over the trigger.
+ */
+export function computeArrowOffset(
+  trigger: Rect,
+  placed: { x: number; y: number; placement: FloatingSide },
+  size: { width: number; height: number },
+  pad = 10,
+): number | undefined {
+  const vertical = placed.placement === "top" || placed.placement === "bottom";
+  const len = vertical ? size.width : size.height;
+  if (len <= 0) return undefined;
+  const center = vertical ? trigger.x + trigger.width / 2 - placed.x : trigger.y + trigger.height / 2 - placed.y;
+  if (Math.abs(center - len / 2) <= 1) return undefined;
+  const inset = Math.min(pad, len / 2);
+  return Math.round(clamp(center, inset, len - inset));
+}
+
 /** Where floating UI should be portaled: an open modal <dialog> sits in the top layer above <body>, so render inside it. */
 export function portalHostFor(el: Element | null | undefined): HTMLElement {
   return el?.closest<HTMLElement>("dialog[open]") ?? document.body;
@@ -105,7 +124,7 @@ export function setRefs<T>(node: T | null, ...refs: (Ref<T> | undefined)[]) {
   }
 }
 
-type Placed = { width?: number } & Position;
+type Placed = { width?: number; arrowOffset?: number } & Position;
 
 /** How long a closing panel stays mounted: the exit (`--kn-dur-fast`) plus 20ms of room, so the timer never cuts the fade. */
 export const FLOAT_EXIT_MS = MOTION.fast + 20;
@@ -125,6 +144,27 @@ export const FLOAT_SURFACE =
  */
 export const FLOAT_FADE =
   "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) starting:opacity-0 data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0 data-[state=closed]:duration-[calc(var(--kn-dur-fast)*.67)] motion-reduce:transition-none";
+
+/**
+ * The pointer open of a floating panel, on top of FLOAT_FADE: with `data-kn-via="pointer"` the panel grows out of its
+ * trigger, from `scale(.96)` and 4px toward the trigger (`data-side`), on the glide spring, so a click reversed half
+ * way turns back without a jump. Opacity keeps the short fade. The exit shrinks to .98 on the fade's curve and time.
+ * Opened from the keyboard (`data-kn-via="key"`, or no attribute) it stays a fade: keys open menus all day.
+ * Reduced motion: no transition at all.
+ */
+export const FLOAT_SPRING = [
+  "data-[kn-via=pointer]:[transition:opacity_var(--kn-dur-fast)_var(--kn-ease-out),scale_var(--kn-dur-glide)_var(--kn-ease-glide),translate_var(--kn-dur-glide)_var(--kn-ease-glide)]",
+  "data-[kn-via=pointer]:starting:scale-[.96]",
+  "data-[kn-via=pointer]:data-[side=bottom]:origin-top data-[kn-via=pointer]:data-[side=bottom]:starting:-translate-y-1",
+  "data-[kn-via=pointer]:data-[side=top]:origin-bottom data-[kn-via=pointer]:data-[side=top]:starting:translate-y-1",
+  "data-[kn-via=pointer]:data-[side=left]:origin-right data-[kn-via=pointer]:data-[side=left]:starting:translate-x-1",
+  "data-[kn-via=pointer]:data-[side=right]:origin-left data-[kn-via=pointer]:data-[side=right]:starting:-translate-x-1",
+  "data-[kn-via=pointer]:data-[state=closed]:scale-[.98] data-[kn-via=pointer]:data-[state=closed]:[transition:opacity_calc(var(--kn-dur-fast)*.67)_var(--kn-ease-out),scale_calc(var(--kn-dur-fast)*.67)_var(--kn-ease-out)]",
+  "motion-reduce:data-[kn-via=pointer]:[transition:none]",
+].join(" ");
+
+/** How a panel was opened, from the click that opened it: a click the keyboard fired (Enter, Space) has `detail` 0. */
+export const openedBy = (e: { detail?: number } | undefined): "pointer" | "key" => (e && typeof e.detail === "number" && e.detail > 0 ? "pointer" : "key");
 
 /**
  * Viewport point that `position: fixed` coordinates start from for `el`. Normally (0, 0), but an
@@ -215,15 +255,26 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
     f.style.maxHeight = maxHeight;
     f.style.maxWidth = maxWidth;
     const origin = fixedOrigin(f);
-    const placed = computePosition({ x: r.left, y: r.top, width: r.width, height: r.height }, size, { width: window.innerWidth, height: window.innerHeight }, { side, align, offset, margin });
+    const triggerRect = { x: r.left, y: r.top, width: r.width, height: r.height };
+    const placed = computePosition(triggerRect, size, { width: window.innerWidth, height: window.innerHeight }, { side, align, offset, margin });
     const next: Placed = {
       ...placed,
       x: Math.round(placed.x - origin.x),
       y: Math.round(placed.y - origin.y),
       width: matchWidth ? Math.round(r.width) : undefined,
+      arrowOffset: computeArrowOffset(triggerRect, placed, size),
     };
     setPos((p) =>
-      p && p.x === next.x && p.y === next.y && p.placement === next.placement && p.maxHeight === next.maxHeight && p.maxWidth === next.maxWidth && p.width === next.width ? p : next,
+      p &&
+      p.x === next.x &&
+      p.y === next.y &&
+      p.placement === next.placement &&
+      p.maxHeight === next.maxHeight &&
+      p.maxWidth === next.maxWidth &&
+      p.width === next.width &&
+      p.arrowOffset === next.arrowOffset
+        ? p
+        : next,
     );
   }, [side, align, offset, margin, matchWidth]);
 
@@ -263,6 +314,7 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
     floatingRef,
     style,
     placement: pos?.placement ?? (side === "auto" ? "bottom" : side),
+    arrowOffset: pos?.arrowOffset,
     portalHost: open || exiting ? portalHost : null,
     /** True during the exit: the panel is still mounted, set `data-state="closed"` on it. */
     closing: exiting,

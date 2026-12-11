@@ -21,8 +21,8 @@ export interface MarqueeProps {
   vertical?: boolean;
   /** The other way: right to left becomes left to right, bottom to top becomes top to bottom. */
   reverse?: boolean;
-  /** Steady speed in px per second: slow 30, normal 50, fast 80. */
-  speed?: MarqueeSpeed;
+  /** Steady speed in px per second: slow 30, normal 50, fast 80, or a number of px per second (e.g. 18 for a slow drift). */
+  speed?: MarqueeSpeed | number;
   /** Seconds for one loop. Wins over `speed`. */
   duration?: number;
   /** Space between items, in px. Default 32. */

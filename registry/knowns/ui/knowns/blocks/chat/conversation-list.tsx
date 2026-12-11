@@ -2,7 +2,7 @@
 /** @registry name="conversation-list" type="block" title="Conversation list" description="A chat history list: a search box, pinned chats, groups by day, inline rename and a row menu for pin, rename and delete. Arrow keys move between rows; F2 renames, Delete asks to delete." */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { Button } from "../../button";
 import { Input } from "../../input";
 import { Menu } from "../../menu";
@@ -146,9 +146,14 @@ export function ConversationList<T extends Conversation = Conversation>({
 
   const empties = conversations.length === 0;
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[inset_0_1px_0_rgb(255_255_255/0.7),0_1px_2px_rgb(0_0_0/0.04)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_1px_2px_rgb(0_0_0/0.25)]",
+        className,
+      )}
+    >
       {search && !empties && (
-        <div className="px-2 pb-2">
+        <div className="px-2 pt-2 pb-1.5">
           <Input
             size="sm"
             type="search"
@@ -170,25 +175,28 @@ export function ConversationList<T extends Conversation = Conversation>({
           />
         </div>
       )}
-      <div ref={list} role="region" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {empties && <div className="px-2.5 py-6 text-[12.5px] text-muted-foreground">{empty ?? "No chats yet. Start one and it shows up here."}</div>}
+      <div ref={list} role="region" aria-label={ariaLabel} className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2", (!search || empties) && "pt-2")}>
+        {empties && <div className="px-2.5 py-6 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{empty ?? "No chats yet. Start one and it shows up here."}</div>}
         {!empties && groups.length === 0 && (
-          <p role="status" className="px-2.5 py-6 text-[12.5px] text-muted-foreground">
+          <p role="status" className="px-2.5 py-6 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
             No chats match “{query.trim()}”.
           </p>
         )}
         {groups.map((group) => (
           <section key={group.label} aria-labelledby={`${id}-${group.label}`} className="pt-3 first:pt-1">
-            <h3 id={`${id}-${group.label}`} className="flex items-center gap-1.5 px-2.5 pb-1 text-[11.5px] font-medium text-muted-foreground [&>svg]:size-3">
-              {group.label === "Pinned" && <PinGlyph />}
-              {group.label}
+            <h3 id={`${id}-${group.label}`} className="flex items-center justify-between gap-1.5 px-2.5 pb-1 text-[11.5px] font-medium text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1.5 [&>svg]:size-3">
+                {group.label === "Pinned" && <PinGlyph />}
+                {group.label}
+              </span>
+              <span className="text-[11px] font-normal tabular-nums text-muted-foreground/75">{group.items.length}</span>
             </h3>
-            <ul className="flex flex-col gap-px">
+            <ul className="flex flex-col gap-0.5">
               {group.items.map((c) => {
                 const active = c.id === activeId;
                 if (renaming === c.id)
                   return (
-                    <li key={c.id} className="px-0.5 py-0.5">
+                    <li key={c.id} className="min-w-0 px-0.5 py-0.5">
                       <Input
                         size="sm"
                         autoFocus
@@ -215,7 +223,7 @@ export function ConversationList<T extends Conversation = Conversation>({
                   ...(onDelete ? [{ id: "delete", label: "Delete", icon: <TrashGlyph />, danger: true }] : []),
                 ];
                 return (
-                  <li key={c.id} className="group relative">
+                  <li key={c.id} className="group relative min-w-0">
                     <button
                       type="button"
                       data-row={c.id}
@@ -226,16 +234,17 @@ export function ConversationList<T extends Conversation = Conversation>({
                       aria-current={active ? "page" : undefined}
                       title={c.title}
                       className={cn(
-                        "flex h-8 w-full items-center rounded-[9px] pl-2.5 text-left text-[13px] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                        "flex h-8 w-full min-w-0 cursor-pointer items-center rounded-[8px] pl-2.5 text-left text-[13px] transition-[background-color,color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                         menu.length ? "pr-9" : "pr-2.5",
-                        active ? "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] font-medium text-foreground" : "text-foreground/80 hover:bg-[color-mix(in_srgb,var(--foreground)_4.5%,transparent)] hover:text-foreground",
-                        focusRing,
+                        active
+                          ? "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] font-medium text-foreground"
+                          : "text-foreground/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_4.5%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
                       )}
                     >
-                      <span className="truncate">{c.title}</span>
+                      <span className="min-w-0 flex-1 truncate [overflow-wrap:anywhere]">{c.title}</span>
                     </button>
                     {menu.length > 0 && (
-                      <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
+                      <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none group-focus-within:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
                         <Menu
                           aria-label={`Actions for ${c.title}`}
                           align="end"
@@ -248,7 +257,15 @@ export function ConversationList<T extends Conversation = Conversation>({
                               onDelete?.(c);
                             }
                           }}
-                          trigger={<Button variant="ghost" size="xs" icon={<MoreGlyph />} aria-label={`More for ${c.title}`} />}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              icon={<MoreGlyph />}
+                              aria-label={`More for ${c.title}`}
+                              className="active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transform-none"
+                            />
+                          }
                         />
                       </div>
                     )}

@@ -19,8 +19,8 @@ export interface AnnouncementBarProps {
   /** Remembers the dismissal under this id; change it for a new announcement. */
   id: string;
   children: ReactNode;
-  /** A link or button after the message. */
-  action?: { label: string; href?: string; onClick?: () => void };
+  /** A link or button after the message. `attrs` adds plain attributes to it (analytics, a target). */
+  action?: { label: string; href?: string; onClick?: () => void; attrs?: Record<string, string> };
   /** Counts down to `end`. */
   countdown?: { end: number | Date | string; label?: string; onEnd?: () => void; hideWhenDone?: boolean };
   tone?: AnnouncementTone;
@@ -147,7 +147,8 @@ export function AnnouncementBar({
                   <a
                     href={action.href}
                     onClick={(e) => (onNavigate?.(action.href!, e), action.onClick?.())}
-                    className={cn("inline-flex items-center gap-1 rounded-[6px] font-medium underline decoration-current/40 underline-offset-[3px] hover:decoration-current", t.action, focusRing)}
+                    className={cn("inline-flex items-center gap-1 rounded-[6px] -my-1 py-1 font-medium underline decoration-current/40 underline-offset-[3px] hover:decoration-current", t.action, focusRing)}
+                    {...action.attrs}
                   >
                     {action.label}
                     <span aria-hidden="true">→</span>
@@ -156,7 +157,8 @@ export function AnnouncementBar({
                   <button
                     type="button"
                     onClick={action.onClick}
-                    className={cn("inline-flex cursor-pointer items-center gap-1 rounded-[6px] font-medium underline decoration-current/40 underline-offset-[3px] hover:decoration-current", t.action, focusRing)}
+                    className={cn("inline-flex cursor-pointer items-center gap-1 rounded-[6px] -my-1 py-1 font-medium underline decoration-current/40 underline-offset-[3px] hover:decoration-current", t.action, focusRing)}
+                    {...action.attrs}
                   >
                     {action.label}
                   </button>

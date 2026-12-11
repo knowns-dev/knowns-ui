@@ -19,7 +19,7 @@ import { useAgentSnapshot, type AgentRun } from "@/registry/knowns/lib/knowns/ru
 import { STATE_LABEL, actorColors, formatUsd, rootAgent, spanColor } from "@/registry/knowns/lib/knowns/status";
 import { actorIcon } from "@/registry/knowns/lib/knowns/icons/actor-icon";
 import { layoutScale } from "@/registry/knowns/lib/knowns/utils";
-import { EASE, MOTION } from "@/registry/knowns/lib/knowns/motion-utils";
+import { EASE, MOTION, TickNumber } from "@/registry/knowns/lib/knowns/motion";
 import { buildTree } from "./tree";
 import { EMPTY_LAYOUT, layoutCenterStable, layoutFlow, layoutTree, type Layout } from "./layout";
 import { aspectFor, layoutRadial } from "./radial";
@@ -104,6 +104,8 @@ export interface AgentGraphProps {
    * scrolls sideways.
    */
   fit?: "contain" | "none";
+  /** With fit "contain": space kept clear inside the frame's edges, in px, so badges on the outer nodes are not cut. Default 0. */
+  fitPad?: number;
   /**
    * Zoom out / in / fit buttons in a corner of the frame. Default: true ("bottom-right") in a fixed frame.
    * Fitting keeps the graph clear of them.
@@ -131,6 +133,8 @@ export interface AgentGraphProps {
   introSpeed?: number;
   /** Colour-code every agent node: its border and surface take the agent's colour, so a team of agents with the same provider logo can be told apart. Default false (quiet nodes). */
   tintAgents?: boolean;
+  /** The canvas behind the nodes: "grid" (default, dots and a hairline grid) or "plain" (no pattern), for a graph that sits inside its page’s own surface. */
+  canvas?: "grid" | "plain";
   /** Imperative handle: `replayIntro()`. */
   ref?: Ref<AgentGraphHandle>;
   className?: string;
@@ -188,8 +192,10 @@ export function AgentGraph(props: AgentGraphProps) {
     intro = false,
     introSpeed = 180,
     tintAgents = false,
+    canvas = "grid",
     width: frameW,
     fit = "contain",
+    fitPad = 0,
     zoomControls,
     touch = "pan",
     actors: actorsProp,
@@ -455,9 +461,9 @@ export function AgentGraph(props: AgentGraphProps) {
     return { box: contentBox(nodes) ?? { x0: 0, y0: 0, x1: canvasW, y1: stageH }, nodes: nodes.map((n) => nodeBox(n)) };
   }, [geo, byId, leadId, narrow, canvasW, stageH]);
   const fitView = useCallback(
-    () => fitFrame(frameBoxW, frameBoxH, content.box, safeArea, content.nodes),
+    () => fitFrame(frameBoxW, frameBoxH, content.box, safeArea, content.nodes, { pad: fitPad }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [frameBoxW, frameBoxH, content, safeArea?.w, safeArea?.h, safeArea?.corner],
+    [frameBoxW, frameBoxH, content, safeArea?.w, safeArea?.h, safeArea?.corner, fitPad],
   );
   const clampView = useCallback(() => {
     const v = view.current;
@@ -475,7 +481,7 @@ export function AgentGraph(props: AgentGraphProps) {
     if (!layer || !stage) return;
     const v = view.current;
     const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    layer.style.transition = animate && !still ? "transform 450ms var(--kn-ease-inout,cubic-bezier(.65,0,.35,1))" : "none";
+    layer.style.transition = animate && !still ? `transform ${MOTION.travel}ms ${EASE.inOut}` : "none";
     layer.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
     layer.style.setProperty("--kn-s", String(v.s));
     // Semantic zoom: CSS hides sub-labels (and, further out, tool labels); names of agents stay.
@@ -1044,6 +1050,7 @@ export function AgentGraph(props: AgentGraphProps) {
       // Links keep one hairline width; traffic shows only as the streak travelling along them.
       const w = EDGE;
       const dim = focusSet && !(l.a === hot || l.b === hot);
+      const lit = Boolean(focusSet && !dim);
       return (
         <path
           key={k}
@@ -1051,13 +1058,15 @@ export function AgentGraph(props: AgentGraphProps) {
           data-b={l.b}
           data-tree={l.tree || undefined}
           d={roundedPath(pts, CORNER)}
-          strokeWidth={w}
+          strokeWidth={lit ? w + 0.5 : w}
           style={{ ["--hue" as string]: hueFor(l.a, l.b) }}
           className={cn(
             "fill-none [stroke-linecap:round] [stroke-linejoin:round] transition-[stroke,opacity] duration-(--kn-dur) ease-(--kn-ease-out)",
-            l.running
-              ? "[stroke:color-mix(in_srgb,var(--hue)_22%,color-mix(in_srgb,var(--foreground)_12%,transparent))]"
-              : "[stroke:color-mix(in_srgb,var(--foreground)_11%,transparent)]",
+            lit
+              ? "[stroke:color-mix(in_srgb,var(--hue)_58%,var(--foreground))]"
+              : l.running
+                ? "[stroke:color-mix(in_srgb,var(--hue)_22%,color-mix(in_srgb,var(--foreground)_12%,transparent))]"
+                : "[stroke:color-mix(in_srgb,var(--foreground)_11%,transparent)]",
             !l.tree && "[stroke-dasharray:4_5]",
             dim && "opacity-20",
           )}
@@ -1124,11 +1133,27 @@ export function AgentGraph(props: AgentGraphProps) {
       {header !== false && (
         <div className="flex min-h-12 items-center justify-between gap-3 border-b [border-color:color-mix(in_srgb,var(--foreground)_6%,transparent)] px-4 py-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span aria-hidden="true" className="relative size-2 flex-none rounded-full bg-emerald-500">
-            </span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "relative size-2 flex-none rounded-full transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                failed.length > 0
+                  ? "bg-red-500"
+                  : blocked.length > 0
+                    ? "bg-amber-500"
+                    : ordered.some((a) => stateOf(a) === "busy")
+                      ? "bg-emerald-500 animate-[kn-breathe_2.2s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none"
+                      : "bg-muted-foreground/45",
+              )}
+            />
             <div className="truncate font-semibold">{header}</div>
             {!narrow && (
-              <div className="flex-none rounded-full border bg-muted/50 px-1.5 py-px text-[11px] tabular-nums text-muted-foreground">
+              <div
+                className={cn(
+                  "flex-none rounded-full border px-1.5 py-px font-mono text-[11px] tabular-nums transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                  totalPerMin > 0 ? "border-border bg-muted/70 text-foreground" : "border-border/70 bg-muted/40 text-muted-foreground",
+                )}
+              >
                 {totalPerMin}/min
               </div>
             )}
@@ -1152,7 +1177,7 @@ export function AgentGraph(props: AgentGraphProps) {
                 </Badge>
               )}
             </div>
-            {hasSpend && <div className="font-semibold tabular-nums">{formatSpend(totalSpend)}</div>}
+            {hasSpend && <TickNumber value={totalSpend} format={formatSpend} className="font-mono text-[12.5px] font-semibold tabular-nums" />}
           </div>
         </div>
       )}
@@ -1169,7 +1194,8 @@ export function AgentGraph(props: AgentGraphProps) {
         onPointerLeave={() => setOverCanvas(false)}
         style={framed ? { height, touchAction: touch === "scroll" ? "pan-y" : "none" } : undefined}
         className={cn(
-          "group/stage relative min-h-[200px] bg-muted/20 dark:bg-transparent [background-attachment:local] [background-image:radial-gradient(color-mix(in_srgb,var(--foreground)_7%,transparent)_1px,transparent_1.2px),linear-gradient(color-mix(in_srgb,var(--foreground)_3%,transparent)_1px,transparent_1px),linear-gradient(90deg,color-mix(in_srgb,var(--foreground)_3%,transparent)_1px,transparent_1px)] [background-position:9px_9px,0_0,0_0] [background-size:18px_18px,90px_90px,90px_90px]",
+          "group/stage relative min-h-[200px]",
+          canvas !== "plain" && "bg-muted/20 dark:bg-transparent [background-attachment:local] [background-image:radial-gradient(color-mix(in_srgb,var(--foreground)_7%,transparent)_1px,transparent_1.2px),linear-gradient(color-mix(in_srgb,var(--foreground)_3%,transparent)_1px,transparent_1px),linear-gradient(90deg,color-mix(in_srgb,var(--foreground)_3%,transparent)_1px,transparent_1px)] [background-position:9px_9px,0_0,0_0] [background-size:18px_18px,90px_90px,90px_90px]",
           framed ? "cursor-grab select-none overflow-hidden active:cursor-grabbing" : "overflow-x-auto overflow-y-hidden",
         )}
       >
@@ -1277,9 +1303,9 @@ export function AgentGraph(props: AgentGraphProps) {
                       }}
                       className={cn(
                         "absolute left-0 top-0 grid -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center border bg-card text-foreground",
-                        "transition-[border-color,box-shadow] duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                        "transition-[border-color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]",
                         // Quiet by default: a faint hairline, a deeper surface and a thin light on the top edge.
-                        !isLead && !(a.type === "agent" && state === "busy") && !alert && !tinted && "[border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)] hover:[border-color:color-mix(in_srgb,var(--foreground)_18%,transparent)]",
+                        !isLead && !(a.type === "agent" && state === "busy") && !alert && !tinted && "[border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[border-color:color-mix(in_srgb,var(--foreground)_22%,transparent)]",
                         !alert && !tinted && "dark:[background:color-mix(in_srgb,var(--card)_70%,#000)]",
                         tinted && !isLead && "[border-color:color-mix(in_srgb,var(--hue)_55%,var(--border))] [background:color-mix(in_srgb,var(--hue)_10%,var(--card))]",
                         tinted && isLead && "[background:color-mix(in_srgb,var(--hue)_10%,var(--card))]",
@@ -1300,7 +1326,7 @@ export function AgentGraph(props: AgentGraphProps) {
                         aria-hidden="true"
                         className={cn(
                           "pointer-events-none absolute -inset-px rounded-[inherit]",
-                          state === "busy" && "animate-[kn-breathe_2.4s_ease-in-out_infinite] motion-reduce:animate-none",
+                          state === "busy" && "animate-[kn-breathe_2.4s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none",
                         )}
                       />
                       <span data-flare aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[inherit] opacity-0" />
@@ -1408,7 +1434,7 @@ export function AgentGraph(props: AgentGraphProps) {
                     }
                   }}
                   className={cn(
-                    "absolute z-20 overflow-auto overscroll-contain rounded-2xl border border-border bg-popover p-4 pb-3 text-popover-foreground shadow-xl animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)] motion-reduce:animate-none",
+                    "absolute z-20 overflow-auto overscroll-contain rounded-2xl border border-border bg-popover p-4 pb-3 text-popover-foreground shadow-xl animate-[kn-pop_var(--kn-dur-glide)_var(--kn-ease-glide)_both] motion-reduce:animate-none",
                     narrow && "inset-x-2 bottom-2 max-h-[60%]",
                   )}
                 >
@@ -1448,8 +1474,8 @@ export function AgentGraph(props: AgentGraphProps) {
               "absolute z-30 flex items-center gap-px overflow-hidden rounded-[10px] border border-border p-0.5 [border-color:color-mix(in_srgb,var(--foreground)_9%,transparent)]",
               // Translucent, no blur: a node under it (after a manual zoom or pan) still reads through.
               "bg-card/80 shadow-[0_4px_14px_-6px_rgb(0_0_0/0.35)] dark:[background:color-mix(in_srgb,var(--card)_72%,transparent)]",
-              "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
-              overCanvas ? "opacity-40" : "opacity-100",
+              "transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
+              overCanvas ? "opacity-70" : "opacity-100",
               zoomCorner === "bottom-left" ? "bottom-2.5 left-2.5" : zoomCorner === "top-right" ? "right-2.5" : "bottom-2.5 right-2.5",
             )}
           >

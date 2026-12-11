@@ -91,45 +91,58 @@ export function LiveActivity({ leading, title, subtitle, trailing, state, expand
     <>
       {leading && <span className={cn("grid flex-none place-items-center text-foreground [&>svg]:size-[18px]", compact ? "size-6" : leadingSize === "lg" ? "size-11 [&_svg]:size-11" : "size-8")}>{leading}</span>}
       <span className="min-w-0 flex-1">
-        <span className={cn("block truncate leading-tight font-medium", compact ? "text-[13px]" : "text-[14px]")}>{title}</span>
-        {subtitle && !compact && <span className="mt-0.5 block truncate text-[12.5px] leading-tight text-muted-foreground">{subtitle}</span>}
+        <span className={cn("block truncate leading-tight font-semibold tracking-[-0.01em]", compact ? "text-[13px]" : "text-[13.5px]")}>{title}</span>
+        {subtitle && !compact && <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground">{subtitle}</span>}
       </span>
       {trailing !== undefined && (
-        <span className="flex flex-none items-baseline gap-1.5">
-          <span className={cn("font-medium tabular-nums", compact ? "text-[13px] text-muted-foreground" : bigValue ? "text-[26px] leading-none font-semibold tracking-tight" : "text-[14px]")} style={bigValue && !compact ? { color: `color-mix(in srgb, var(--kn-accent, var(--primary)) ${onDark ? 80 : 60}%, var(--foreground))` } : undefined}>
+        <span className="flex flex-none items-baseline gap-1">
+          <span className={cn("font-semibold tabular-nums", compact ? "text-[12.5px] font-medium text-muted-foreground" : bigValue ? "text-[24px] leading-none tracking-[-0.03em]" : "text-[13.5px]")} style={bigValue && !compact ? { color: `color-mix(in srgb, var(--kn-accent, var(--primary)) ${onDark ? 80 : 60}%, var(--foreground))` } : undefined}>
             {trailing}
           </span>
-          {valueLabel && !compact && <span className="text-[12.5px] text-muted-foreground">{valueLabel}</span>}
+          {valueLabel && !compact && <span className="text-[11.5px] font-medium text-muted-foreground">{valueLabel}</span>}
         </span>
       )}
       {state && <StatusDot state={state} pulse={pulse} label={false} className="flex-none" />}
+      {expandable && !compact && (
+        <svg viewBox="0 0 16 16" aria-hidden="true" className={cn("size-3.5 flex-none text-muted-foreground/60 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", expanded && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4.5 6.25 8 9.75l3.5-3.5" />
+        </svg>
+      )}
     </>
   );
   const inner = <span className={cn("flex w-full items-center gap-3 transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", dimmed && "opacity-60")}>{head}</span>;
+  const toneBorder =
+    resolved === "surface"
+      ? state === "failed"
+        ? "border-red-500/30 dark:border-red-400/25"
+        : state === "blocked"
+          ? "border-amber-500/35 dark:border-amber-400/25"
+          : "border-border dark:border-white/8"
+      : undefined;
   return (
-    <section aria-label={name} data-state={state} data-expanded={expanded || undefined} style={accent ? ({ "--kn-accent": accent } as CSSProperties) : undefined} className={cn("w-full max-w-sm overflow-hidden border text-card-foreground", compact ? "w-auto rounded-full" : "rounded-2xl", resolved === "inverse" ? (pageDark ? "knla-light border-black/10 bg-card text-card-foreground shadow-[0_8px_24px_-10px_rgb(0_0_0/.25)]" : "dark border-white/10 bg-card text-card-foreground") : "border-border bg-card shadow-[0_6px_20px_-8px_rgb(0_0_0/.18)] dark:border-white/8 dark:bg-[color-mix(in_srgb,var(--card),white_5%)] dark:shadow-[0_10px_28px_-10px_rgb(0_0_0/.7)]", className)}>
+    <section aria-label={name} data-state={state} data-expanded={expanded || undefined} style={accent ? ({ "--kn-accent": accent } as CSSProperties) : undefined} className={cn("w-full max-w-sm overflow-hidden border text-card-foreground transition-[border-color,box-shadow] duration-(--kn-dur-fast) ease-(--kn-ease-out)", compact ? "w-auto rounded-full" : "rounded-2xl", resolved === "inverse" ? (pageDark ? "knla-light border-black/10 bg-card text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/.06),0_10px_28px_-12px_rgb(0_0_0/.28)]" : "dark border-white/10 bg-card text-card-foreground shadow-[0_10px_28px_-12px_rgb(0_0_0/.45),inset_0_1px_0_rgb(255_255_255/.07)]") : cn(toneBorder, "bg-card shadow-[0_1px_2px_rgb(0_0_0/.04),0_8px_24px_-12px_rgb(0_0_0/.14),inset_0_1px_0_rgb(255_255_255/.7)] dark:bg-[color-mix(in_srgb,var(--card),white_5%)] dark:shadow-[0_12px_28px_-12px_rgb(0_0_0/.7),inset_0_1px_0_rgb(255_255_255/.06)]"), className)}>
       <style href="knla" precedence="default">
         {CSS}
       </style>
       <MotionStyle />
       {expandable ? (
         <div className="flex w-full items-center">
-          <button type="button" aria-expanded={expanded} aria-controls={`${id}-body`} onClick={toggle} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left", compact ? "min-h-10 py-1.5 pl-3" : "min-h-13 py-2 pl-3", rowActions ? "pr-2" : "pr-3", "transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/40", focusRing)}>
+          <button type="button" aria-expanded={expanded} aria-controls={`${id}-body`} onClick={toggle} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none", compact ? "min-h-10 py-1.5 pl-3" : "min-h-14 py-2.5 pl-3.5", rowActions ? "pr-2" : compact ? "pr-3" : "pr-3.5", "transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/45 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70", focusRing && "focus-visible:outline-none")}>
             {inner}
           </button>
           {rowActions && <div className="flex flex-none items-center gap-1.5 py-1.5 pr-3 pl-1">{rowActions}</div>}
         </div>
       ) : (
-        <div className={cn("flex w-full items-center gap-3", compact ? "min-h-10 px-3 py-1.5" : "min-h-13 px-3 py-2")}>
+        <div className={cn("flex w-full items-center gap-3", compact ? "min-h-10 px-3 py-1.5" : "min-h-14 px-3.5 py-2.5")}>
           {inner}
           {rowActions && <div className="flex flex-none items-center gap-1.5">{rowActions}</div>}
         </div>
       )}
       {expandable && (
         <Fold open={expanded}>
-          <div id={`${id}-body`} className={cn("flex flex-col gap-3 px-3 pt-1 pb-3 transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", dimmed && "opacity-60")}>
+          <div id={`${id}-body`} className={cn("flex flex-col gap-3 border-t border-border/55 px-3.5 pt-3 pb-3.5 transition-opacity duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", dimmed && "opacity-60")}>
             {children}
-            {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+            {actions && <div className="flex flex-wrap items-center gap-2 pt-0.5">{actions}</div>}
           </div>
         </Fold>
       )}

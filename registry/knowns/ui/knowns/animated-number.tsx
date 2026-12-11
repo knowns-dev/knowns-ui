@@ -65,20 +65,36 @@ function Wheel({ slot, turn }: { slot: OdometerSlot; turn: number }) {
   useLayoutEffect(() => {
     const el = col.current;
     if (!rolling || !el) return;
+    let alive = true;
     const a = el.animate(odometerFrames(n, slot.dir), { duration: MOTION.travel, delay: slot.delay, easing: "linear", fill: "both" });
-    const done = () => setRolling(false);
-    a.onfinish = done;
+    const settle = () => {
+      if (alive) setRolling(false);
+    };
+    a.onfinish = settle;
     a.finished?.catch(() => {});
-    return () => a.cancel();
+    const mq = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const onReduce = () => {
+      if (!mq?.matches) return;
+      a.onfinish = null;
+      a.cancel();
+      settle();
+    };
+    if (typeof mq?.addEventListener === "function") mq.addEventListener("change", onReduce);
+    return () => {
+      alive = false;
+      a.onfinish = null;
+      a.cancel();
+      if (typeof mq?.removeEventListener === "function") mq.removeEventListener("change", onReduce);
+    };
   }, [rolling, turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <span className="relative inline-block h-[1.15em] overflow-hidden align-bottom leading-[1.15]">
+    <span className="relative inline-block h-[1.15em] shrink-0 overflow-hidden align-bottom leading-[1.15] tabular-nums">
       <span className={rolling ? "invisible" : undefined}>{slot.char}</span>
       {rolling && (
-        <span ref={col} className="absolute inset-x-0 top-0 flex flex-col text-center" aria-hidden="true">
+        <span ref={col} className="pointer-events-none absolute inset-x-0 top-0 flex flex-col text-center select-none will-change-transform" aria-hidden="true">
           {digits.map((d, i) => (
-            <span key={i} className="block h-[1.15em]">
+            <span key={i} className="block h-[1.15em] leading-[1.15]">
               {d}
             </span>
           ))}
@@ -109,12 +125,23 @@ export function AnimatedNumber({ value, format, locale, prefix, suffix, classNam
     setLast(plan);
   }
   const { slots, turn } = plan;
+  const instant = prefersReducedMotion() || !canAnimate();
   return (
     <span className={cn("inline-flex items-baseline tabular-nums", className)}>
       <span className="sr-only">{`${prefix ?? ""}${text}${suffix ?? ""}`}</span>
-      <span aria-hidden="true" className="inline-flex items-baseline whitespace-pre leading-[1.15]">
+      <span aria-hidden="true" className="inline-flex items-baseline whitespace-pre leading-[1.15] tabular-nums">
         {prefix}
-        {slots.map((s) => (s.leave ? <OdometerLeave key={s.key} slot={s} turn={turn} className="leading-[1.15]" /> : s.digit ? <Wheel key={s.key} slot={s} turn={s.path.length > 1 ? turn : 0} /> : <span key={s.key} className="leading-[1.15]">{s.char}</span>))}
+        {slots.map((s) =>
+          s.leave ? (
+            instant ? null : <OdometerLeave key={s.key} slot={s} turn={turn} className="leading-[1.15]" />
+          ) : s.digit ? (
+            <Wheel key={s.key} slot={s} turn={s.path.length > 1 ? turn : 0} />
+          ) : (
+            <span key={s.key} className="shrink-0 leading-[1.15]">
+              {s.char}
+            </span>
+          ),
+        )}
         {suffix}
       </span>
     </span>

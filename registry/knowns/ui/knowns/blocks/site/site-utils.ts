@@ -70,7 +70,8 @@ export function entryHrefs(e: NavEntry): string[] {
 /** Whether `href` is the current page or a parent section of it: "/docs" is active on "/docs/install". */
 export function isActiveHref(href: string, current: string | undefined) {
   if (!current || !href || /^[a-z]+:/i.test(href)) return false;
-  const clean = (s: string) => s.replace(/[?#].*$/, "").replace(/\/+$/, "") || "/";
+  // A hash route ("#/pricing") is a path after its "#"; anywhere else a query or hash is not part of the path.
+  const clean = (s: string) => (s.startsWith("#/") ? s.slice(1) : s).replace(/[?#].*$/, "").replace(/\/+$/, "") || "/";
   const h = clean(href);
   const c = clean(current);
   if (h === "/") return c === "/";
@@ -285,4 +286,36 @@ export function panelX({ kind, triggerLeft, width, container, margin = 16 }: { k
   const want = kind === "mega" ? (container - width) / 2 : triggerLeft;
   const max = Math.max(margin, container - width - margin);
   return Math.round(Math.min(max, Math.max(margin, want)));
+}
+
+/* ── Fitting the top links ── */
+
+export interface NavFit {
+  /** How many top entries show in the bar; the rest go under "More". */
+  count: number;
+  /** Whether the wide search field shrinks to its icon button to make room. */
+  compactSearch: boolean;
+}
+
+/**
+ * How the top links fit the free space between the brand and the actions. `widths` are the entries' own widths,
+ * `gap` the space between them, `avail` the room with the wide search field shown, `more` the More button's width and
+ * `searchShrink` the px freed when the wide search becomes its icon (0 when there is no wide search). In order: all
+ * fit; all fit once search is an icon; the tail folds under More (with search as an icon). Never less than 0 shown.
+ */
+export function fitNav({ widths, gap, avail, more, searchShrink = 0 }: { widths: number[]; gap: number; avail: number; more: number; searchShrink?: number }): NavFit {
+  const n = widths.length;
+  // Sub-pixel widths: half a pixel of slack so an exact fit is not folded by rounding.
+  const fits = (k: number, withMore: boolean, room: number) => {
+    let sum = withMore ? more : 0;
+    for (let i = 0; i < k; i++) sum += widths[i]!;
+    const parts = k + (withMore ? 1 : 0);
+    return sum + gap * Math.max(0, parts - 1) <= room + 0.5;
+  };
+  if (fits(n, false, avail)) return { count: n, compactSearch: false };
+  const compactSearch = searchShrink > 0;
+  const room = avail + searchShrink;
+  if (fits(n, false, room)) return { count: n, compactSearch };
+  for (let k = n - 1; k > 0; k--) if (fits(k, true, room)) return { count: k, compactSearch };
+  return { count: 0, compactSearch };
 }

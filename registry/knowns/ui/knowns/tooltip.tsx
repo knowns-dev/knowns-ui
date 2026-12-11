@@ -22,6 +22,8 @@ export interface TooltipProps {
   closeDelay?: number;
   /** Never show (the trigger keeps working). */
   disabled?: boolean;
+  /** Show a small rotated square pointer on the edge facing the trigger. Default false. */
+  arrow?: boolean;
   /** Classes for the inline wrapper around the trigger. */
   className?: string;
   /** Style of the inline wrapper, for a trigger that has to be placed (a segment over a bar, say). */
@@ -40,6 +42,7 @@ interface GroupEntry {
   description?: ReactNode;
   side: FloatingSide;
   align: FloatingAlign;
+  arrow?: boolean;
 }
 interface GroupApi {
   show: (entry: GroupEntry, now: boolean, delay: number) => void;
@@ -56,6 +59,8 @@ const GroupActiveContext = createContext<string | null>(null);
 /** The trigger under the pointer, for the group's hover highlight, or null once the pointer has left the group. */
 const GroupHotContext = createContext<HTMLElement | null>(null);
 
+/** Joins aria id lists as plain tokens (no class merging), or undefined when there are none. */
+const joinIds = (...ids: unknown[]) => ids.filter((v): v is string => typeof v === "string" && v !== "").join(" ") || undefined;
 const isExpanded = (v: unknown) => v === true || v === "true";
 /** Cancels a WAAPI animation; its `finished` promise rejects on cancel, which nobody here awaits. */
 const stop = (a: Animation | undefined) => {
@@ -63,6 +68,28 @@ const stop = (a: Animation | undefined) => {
   a?.cancel();
 };
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const ARROW_EDGE: Record<FloatingSide, string> = {
+  top: "-bottom-1 -translate-x-1/2",
+  bottom: "-top-1 -translate-x-1/2",
+  left: "-right-1 -translate-y-1/2",
+  right: "-left-1 -translate-y-1/2",
+};
+
+/** Small rotated square pointer on the tooltip edge facing the trigger; inherits the panel's fade. */
+function TooltipArrow({ placement, offset }: { placement: FloatingSide; offset?: number }) {
+  const vertical = placement === "top" || placement === "bottom";
+  const pos: CSSProperties = vertical ? { left: offset ?? "50%" } : { top: offset ?? "50%" };
+  return (
+    <span
+      aria-hidden="true"
+      data-tooltip-arrow=""
+      data-side={placement}
+      style={pos}
+      className={cn("pointer-events-none absolute size-2 rotate-45 bg-foreground", ARROW_EDGE[placement])}
+    />
+  );
+}
 
 /**
  * Short hint on hover or focus. Wraps its child; the child should be focusable (a button, a link) so
@@ -74,7 +101,7 @@ export function Tooltip(props: TooltipProps) {
   return api ? <GroupedTooltip {...props} api={api} /> : <SoloTooltip {...props} />;
 }
 
-function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, className, style: wrapStyle }: TooltipProps) {
+function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, arrow, className, style: wrapStyle }: TooltipProps) {
   const [want, setWant] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const id = useId();
@@ -82,7 +109,7 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
   const child = isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
   const suppressed = disabled || (child ? isExpanded(child.props["aria-expanded"]) : false);
   const open = want && !suppressed;
-  const { triggerRef, floatingRef, style, placement, portalHost, closing } = useFloating<HTMLSpanElement, HTMLDivElement>({ open, side, align, offset: 6 });
+  const { triggerRef, floatingRef, style, placement, arrowOffset, portalHost, closing } = useFloating<HTMLSpanElement, HTMLSpanElement>({ open, side, align, offset: arrow ? 10 : 6 });
   // Shown again right after another tooltip closed: no delay and no fade.
   const [warm, setWarm] = useState(false);
 
@@ -90,7 +117,9 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
     clearTimeout(timer.current);
     const w = Date.now() - lastClosed < WARM_MS;
     setWarm(w);
-    timer.current = setTimeout(() => setWant(true), now || w ? 0 : delay);
+    // Focus opens in the same event, so the child is already described when a screen reader reads it.
+    if (now || w) setWant(true);
+    else timer.current = setTimeout(() => setWant(true), delay);
   };
   const hide = (now = false) => {
     clearTimeout(timer.current);
@@ -102,6 +131,12 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
     else timer.current = setTimeout(close, closeDelay);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
+  // The trigger opened its own popup: forget the hint, so it does not come back when the popup closes.
+  const [wasSuppressed, setWasSuppressed] = useState(suppressed);
+  if (suppressed !== wasSuppressed) {
+    setWasSuppressed(suppressed);
+    if (suppressed) setWant(false);
+  }
 
   // Escape dismisses even when the pointer, not focus, opened it.
   useEffect(() => {
@@ -115,7 +150,7 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
   // Describe the focusable child itself; fall back to the wrapper for plain text children.
   const describedBy = open ? id : undefined;
   const trigger = child
-    ? cloneElement(child, { "aria-describedby": cn(child.props["aria-describedby"], describedBy) || undefined })
+    ? cloneElement(child, { "aria-describedby": joinIds(child.props["aria-describedby"], describedBy) })
     : children;
 
   return (
@@ -126,6 +161,8 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
       onPointerEnter={(e) => e.pointerType !== "touch" && show()}
       onPointerLeave={() => hide()}
       onPointerDown={() => hide(true)}
+      // A press from the keyboard (Enter or Space on a button) closes it too.
+      onClick={() => hide(true)}
       onFocus={(e) => (e.target as HTMLElement).matches?.(":focus-visible") && show(true)}
       onBlur={() => hide(true)}
       aria-describedby={child ? undefined : describedBy}
@@ -133,7 +170,8 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
       {trigger}
       {portalHost &&
         createPortal(
-          <div
+          // Spans, so the hint stays valid phrasing content wherever the trigger sits (a heading, a paragraph).
+          <span
             ref={floatingRef}
             id={id}
             role="tooltip"
@@ -143,15 +181,16 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
             // A side placement hands back the room to the screen edge as maxWidth; keep the tooltip's own 16rem cap too, so a long note wraps.
             style={style.maxWidth == null ? style : { ...style, maxWidth: `min(16rem, ${typeof style.maxWidth === "number" ? `${style.maxWidth}px` : style.maxWidth})` }}
             className={cn(
-              "pointer-events-none z-[70] w-max max-w-64 rounded-[8px] bg-foreground px-2 py-1 text-xs leading-[1.35] font-medium text-background",
+              "pointer-events-none z-[70] block w-max max-w-64 rounded-[8px] bg-foreground px-2 py-1 text-xs leading-[1.35] font-medium text-background",
               "shadow-[0_6px_20px_-8px_rgb(0_0_0/0.35)]",
               FLOAT_FADE,
               "data-[warm=true]:transition-none",
             )}
           >
             {content}
-            {description && <div className="mt-0.5 font-normal text-background/70">{description}</div>}
-          </div>,
+            {description && <span className="mt-0.5 block font-normal text-background/70">{description}</span>}
+            {arrow && <TooltipArrow placement={placement} offset={arrowOffset} />}
+          </span>,
           portalHost,
         )}
     </span>
@@ -159,27 +198,27 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
 }
 
 /** A trigger inside a TooltipGroup: it owns no panel, it tells the group where it is and what to say. */
-function GroupedTooltip({ content, description, children, side = "top", align = "center", delay = 300, disabled, className, style: wrapStyle, api }: TooltipProps & { api: GroupApi }) {
+function GroupedTooltip({ content, description, children, side = "top", align = "center", delay = 300, disabled, arrow, className, style: wrapStyle, api }: TooltipProps & { api: GroupApi }) {
   const id = useId();
   const el = useRef<HTMLSpanElement>(null);
   const activeId = useContext(GroupActiveContext);
   const child = isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
   const suppressed = disabled || (child ? isExpanded(child.props["aria-expanded"]) : false);
-  const entry = (): GroupEntry => ({ id, el: el.current as HTMLElement, content, description, side, align });
+  const entry = (): GroupEntry => ({ id, el: el.current as HTMLElement, content, description, side, align, arrow });
   const mine = activeId === id;
 
   // Text changed while the shared tooltip is on this trigger: hand over the new text.
   useEffect(() => {
     if (mine && el.current) api.sync(entry());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine, content, description, side, align]);
+  }, [mine, content, description, side, align, arrow]);
   useEffect(() => {
     if (suppressed && mine) api.hide(id, true);
   }, [suppressed, mine, api, id]);
   useEffect(() => () => api.hide(id, true), [api, id]);
 
   const describedBy = mine ? api.panelId : undefined;
-  const trigger = child ? cloneElement(child, { "aria-describedby": cn(child.props["aria-describedby"], describedBy) || undefined }) : children;
+  const trigger = child ? cloneElement(child, { "aria-describedby": joinIds(child.props["aria-describedby"], describedBy) }) : children;
   return (
     <span
       ref={el}
@@ -346,11 +385,11 @@ export function TooltipGroupHighlight({ className }: { className?: string }) {
 
 /** The one tooltip of a group: positioned with a translate so it can glide, sized from its content so it can morph. */
 function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open: boolean; panelId: string }) {
-  const { floatingRef, style, placement, portalHost, closing, ready } = useFloating<HTMLElement, HTMLDivElement>({
+  const { floatingRef, style, placement, arrowOffset, portalHost, closing, ready } = useFloating<HTMLElement, HTMLDivElement>({
     open,
     side: active?.side ?? "top",
     align: active?.align ?? "center",
-    offset: 6,
+    offset: active?.arrow ? 10 : 6,
     // The trigger is the active entry's element (the last one stays while the tooltip leaves).
     anchor: () => active?.el ?? null,
   });
@@ -449,7 +488,7 @@ function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open
         ref={panel}
         style={{ position: "absolute", left: 0, top: 0, translate: `${x}px ${y}px`, width: box?.w, height: box?.h, visibility: style.visibility }}
         className={cn(
-          "overflow-hidden rounded-[8px] bg-foreground text-xs leading-[1.35] font-medium text-background",
+          "rounded-[8px] bg-foreground text-xs leading-[1.35] font-medium text-background",
           "shadow-[0_6px_20px_-8px_rgb(0_0_0/0.35)]",
           FLOAT_FADE,
           // First show: a small rise and scale in place. Moving on: the box stretches (size on a short curve, position on a longer one).
@@ -458,15 +497,18 @@ function GroupPanel({ active, open, panelId }: { active: GroupEntry | null; open
           "data-[glide=true]:[transition-duration:var(--kn-dur),var(--kn-dur),var(--kn-dur-fast),var(--kn-dur-fast)]",
         )}
       >
-        {/* Both labels travel the way the tooltip does and are clipped to the box. The old one is mostly gone before the new one passes half. */}
-        {leaving && (
-          <div ref={oldLabel} aria-hidden data-label="old" className="absolute top-0 left-0 w-max max-w-64 px-2 py-1 opacity-0 motion-reduce:hidden">
-            {content(leaving.entry)}
+        {/* Both labels travel the way the tooltip does and are clipped to the box, leaving the arrow outside the clip. */}
+        <div className="relative size-full overflow-hidden rounded-[inherit]">
+          {leaving && (
+            <div ref={oldLabel} aria-hidden data-label="old" className="absolute top-0 left-0 w-max max-w-64 px-2 py-1 opacity-0 motion-reduce:hidden">
+              {content(leaving.entry)}
+            </div>
+          )}
+          <div key={active.id} ref={newLabel} data-label="new" className="w-max max-w-64 px-2 py-1">
+            {content(active)}
           </div>
-        )}
-        <div key={active.id} ref={newLabel} data-label="new" className="w-max max-w-64 px-2 py-1">
-          {content(active)}
         </div>
+        {active.arrow && <TooltipArrow placement={placement} offset={arrowOffset} />}
       </div>
     </div>,
     portalHost,

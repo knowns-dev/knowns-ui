@@ -203,7 +203,7 @@ export function Calendar(props: CalendarProps) {
   const previewEnd = value && !value.to && mode === "range" ? hover : null;
 
   const navBtn = cn(
-    "grid size-7 cursor-pointer place-items-center rounded-[8px] text-muted-foreground transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast) hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
+    "grid size-7 cursor-pointer place-items-center rounded-[8px] text-muted-foreground transition-[color,background-color,transform] ease-(--kn-ease-out) duration-(--kn-dur-fast) active:scale-[.97] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground disabled:pointer-events-none disabled:opacity-35 motion-reduce:transform-none",
     focusRing,
   );
 
@@ -247,7 +247,7 @@ export function Calendar(props: CalendarProps) {
                 {Array.from({ length: days.length / 7 }, (_, w) => (
                   <tr key={w}>
                     {days.slice(w * 7, w * 7 + 7).map((d, di) => {
-                      if (!d) return <td key={di} />;
+                      if (!d) return <td key={di} className="h-9 pointer-coarse:h-10" />;
                       const outside = d.getMonth() !== m.getMonth();
                       const from = value?.from;
                       const to = value?.to ?? previewEnd ?? undefined;
@@ -287,13 +287,14 @@ export function Calendar(props: CalendarProps) {
                             onMouseEnter={() => mode === "range" && value && !value.to && !disabled && setHover(d)}
                             onFocus={() => setFocus(d)}
                             className={cn(
-                              "relative mx-auto grid size-9 cursor-pointer place-items-center rounded-[9px] text-[13px] tabular-nums outline-none transition-[background-color,color,box-shadow] duration-(--kn-dur-fast) ease-(--kn-ease-out) pointer-coarse:size-10",
+                              "relative mx-auto grid size-9 cursor-pointer place-items-center rounded-[9px] text-[13px] tabular-nums outline-none transition-[background-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) pointer-coarse:size-10 motion-reduce:transform-none",
                               "focus-visible:shadow-[0_0_0_2px_var(--background),0_0_0_3.5px_var(--ring)]",
+                              !disabled && "active:scale-[.94]",
                               isStart || isEnd || (mode === "single" && sameDay(d, value?.from)) || inPicked
                                 ? "bg-primary font-medium text-primary-foreground"
-                                : "text-foreground hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]",
+                                : "text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]",
                               outside && !selected && "text-muted-foreground/60",
-                              disabled && "cursor-not-allowed text-muted-foreground/45 hover:bg-transparent",
+                              disabled && "cursor-not-allowed text-muted-foreground/45 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-transparent",
                               // Inside a range band a blocked day keeps the band whole: muted number, no strike.
                               disabled && !band && "line-through decoration-muted-foreground/30",
                             )}

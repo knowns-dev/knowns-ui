@@ -144,7 +144,7 @@ export async function transitionTheme(apply: () => void, o: TransitionOptions = 
 
 /* ── Icon ── */
 
-/** Sun when light, moon when dark: the rays turn away and shrink, the core grows, and a mask slides in for the crescent. */
+/** Sun when light, moon when dark: the rays turn away and shrink, the core grows, and a mask slides in for the crescent. The moon fills about the same 21 of 24 units as a brand mark (the GitHub icon beside it), so the two read as one size. */
 export function SunMoonIcon({ dark, className }: { dark: boolean; className?: string }) {
   const id = `kn-sm-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const ease = "transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-out) motion-reduce:transition-none";
@@ -154,7 +154,7 @@ export function SunMoonIcon({ dark, className }: { dark: boolean; className?: st
         <rect width="24" height="24" fill="#fff" />
         <circle cx="17" cy="7" r="5.5" fill="#000" className={ease} style={{ transform: dark ? "translate(0,0)" : "translate(9px,-9px)" }} />
       </mask>
-      <circle cx="12" cy="12" r="4.5" fill="currentColor" mask={`url(#${id})`} className={ease} style={{ transformBox: "fill-box", transformOrigin: "center", transform: dark ? "scale(1.55)" : "scale(1)" }} />
+      <circle cx="12" cy="12" r="4.5" fill="currentColor" mask={`url(#${id})`} className={ease} style={{ transformBox: "fill-box", transformOrigin: "center", transform: dark ? "scale(2.3)" : "scale(1)" }} />
       <g
         stroke="currentColor"
         strokeWidth="2"

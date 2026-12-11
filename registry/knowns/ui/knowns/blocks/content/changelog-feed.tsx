@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="changelog-feed" type="block" title="Changelog feed" description="Dated version entries tagged New / Improved / Fixed / Breaking with rich content, media and links, a tag filter, an RSS link, and a compact What's new list with unread dots." */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Toggle } from "../../toggle-group";
 import { formatDate } from "./content-utils";
@@ -275,6 +275,20 @@ export interface ChangelogReleasesProps {
   rssHref?: string;
   /** Anything else for the chip row's end. */
   actions?: ReactNode;
+  /**
+   * "stack" (default): every change in full under each release. "timeline": built to be skimmed. A version rail
+   * beside the releases (a select on narrow containers), a line with a dot per release, each release's new parts as
+   * chips, and the full list of changes behind a disclosure.
+   */
+  layout?: "stack" | "timeline";
+  /** Timeline: a one-line summary under the description, e.g. [{ value: 412, label: "components" }]. */
+  stats?: { value: ReactNode; label: ReactNode }[];
+  /** Timeline: height in px of a sticky header above the page. The phone select and the rail sit under it. Default 0. */
+  stickyTop?: number;
+  /** Timeline: how many part chips a release shows before "Show all N". Default 10. */
+  maxParts?: number;
+  /** Timeline: a line under a release's chips about its new parts, e.g. "3 Free, 9 Pro". */
+  partsNote?: (parts: ReleasePart[]) => ReactNode;
   locale?: string;
   className?: string;
 }
@@ -314,7 +328,7 @@ function NameList({ links, max }: { links: { label: string; href: string }[]; ma
 
 function ReleaseEntryRow({ e, maxLinks }: { e: ChangelogEntry; maxLinks: number }) {
   return (
-    <li id={e.id} className="scroll-mt-24">
+    <li id={e.id} className="scroll-mt-[calc(var(--kn-cl-top,0px)+88px)]">
       <h4 className="text-[15px] leading-snug font-semibold text-foreground">
         {e.title}
         {e.badge && <span className="ml-1.5 inline-flex translate-y-[-0.06em] align-middle">{e.badge}</span>}
@@ -342,7 +356,12 @@ function ReleaseEntryRow({ e, maxLinks }: { e: ChangelogEntry; maxLinks: number 
  * changes grouped by type under small headings, each a compact row. On wide containers the release header is a
  * sticky rail beside its changes, so it stays in view while you scroll that release.
  */
-export function ChangelogReleases({ releases, title = "Changelog", description, filter = true, flags = [], maxLinks = 6, rssHref, actions, locale, className }: ChangelogReleasesProps) {
+export function ChangelogReleases(props: ChangelogReleasesProps) {
+  return props.layout === "timeline" ? <ReleasesTimeline {...props} /> : <ReleasesStack {...props} />;
+}
+
+/** The filter chips shared by both layouts: All, the tags in use, then the flags in use. */
+function useReleaseFilter(releases: ChangelogRelease[], flags: { flag: string; label: string }[], filter: boolean) {
   const [pick, setPick] = useState<ChipPick>(null);
   const all = releases.flatMap((r) => r.entries);
   const usedTags = GROUP_ORDER.filter((t) => all.some((e) => e.tags[0] === t));
@@ -356,31 +375,18 @@ export function ChangelogReleases({ releases, title = "Changelog", description, 
       {text}
     </Toggle>
   );
+  const chips =
+    filter && usedTags.length + usedFlags.length > 1
+      ? [chip(null, "All"), ...usedTags.map((t) => chip({ kind: "tag", value: t }, TAG[t].label)), ...usedFlags.map((f) => chip({ kind: "flag", value: f.flag }, f.label))]
+      : null;
+  return { pick, shown, count, label, chips };
+}
+
+function ReleasesStack({ releases, title = "Changelog", description, filter = true, flags = [], maxLinks = 6, rssHref, actions, locale, className }: ChangelogReleasesProps) {
+  const { pick, shown, count, label, chips } = useReleaseFilter(releases, flags, filter);
   return (
     <section aria-label={typeof title === "string" ? title : "Changelog"} className={cn("@container w-full", className)}>
-      <header className="mb-14">
-        {title && <h1 className="text-[32px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{title}</h1>}
-        {description && <p className="mt-2 max-w-[60ch] text-[15px] leading-relaxed text-muted-foreground">{description}</p>}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          {filter && usedTags.length + usedFlags.length > 1 ? (
-            <div role="group" aria-label="Filter changes" className="flex flex-wrap gap-1.5">
-              {chip(null, "All")}
-              {usedTags.map((t) => chip({ kind: "tag", value: t }, TAG[t].label))}
-              {usedFlags.map((f) => chip({ kind: "flag", value: f.flag }, f.label))}
-            </div>
-          ) : (
-            <span />
-          )}
-          <div className="flex items-center gap-2">
-            {actions}
-            {rssHref && (
-              <a href={rssHref} className={cn("inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[13px] text-muted-foreground hover:text-foreground", focusRing)}>
-                <RssGlyph /> RSS
-              </a>
-            )}
-          </div>
-        </div>
-      </header>
+      <ReleasesHeader title={title} description={description} rssHref={rssHref} actions={actions} chips={chips} />
       <div className="flex flex-col gap-24">
         {shown.map((r) => {
           const id = `v${r.version}`;
@@ -417,6 +423,323 @@ export function ChangelogReleases({ releases, title = "Changelog", description, 
             </section>
           );
         })}
+      </div>
+      {count === 0 && <p className="py-10 text-center text-[14px] text-muted-foreground">No {label?.toLowerCase()} changes yet.</p>}
+      <p className="sr-only" aria-live="polite">
+        {pick ? `${count} ${label} ${count === 1 ? "change" : "changes"}` : ""}
+      </p>
+    </section>
+  );
+}
+
+function ReleasesHeader({ title, description, stats, chips, actions, rssHref }: { title?: ReactNode; description?: ReactNode; stats?: ChangelogReleasesProps["stats"]; chips: ReactNode[] | null; actions?: ReactNode; rssHref?: string }) {
+  return (
+    <header className="mb-14">
+      {title && <h1 className="text-[32px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{title}</h1>}
+      {description && <p className="mt-2 max-w-[60ch] text-[15px] leading-relaxed text-muted-foreground">{description}</p>}
+      {stats && stats.length > 0 && (
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[13.5px] text-muted-foreground">
+          {stats.map((s, i) => (
+            <span key={i}>
+              <span className="font-semibold text-foreground tabular-nums">{s.value}</span> {s.label}
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        {chips ? (
+          <div role="group" aria-label="Filter changes" className="flex flex-wrap gap-1.5">
+            {chips}
+          </div>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          {actions}
+          {rssHref && (
+            <a href={rssHref} className={cn("inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[13px] text-muted-foreground hover:text-foreground", focusRing)}>
+              <RssGlyph /> RSS
+            </a>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/* ── Timeline: built to be skimmed ── */
+
+/**
+ * A release's lede for the timeline: a summary string cut to its first sentence, so the title stays the loudest
+ * thing. A summary of one sentence, or one that is not a string, comes back as it is.
+ */
+export function leadSentence<T extends ReactNode>(summary: T): T | string {
+  if (typeof summary !== "string") return summary;
+  const m = summary.match(/^[\s\S]*?[.!?](?=\s|$)/);
+  return m ? m[0].trim() : summary;
+}
+
+/** One new part of a release: a name that links to its page, with its entry's badge and flags. */
+export interface ReleasePart {
+  label: string;
+  href: string;
+  badge?: ReactNode;
+  flags?: string[];
+}
+
+/** A release's new parts: the names an entry tagged New links to, once each, in order. Entries without links add none. */
+export function releaseParts(entries: ChangelogEntry[]): ReleasePart[] {
+  const out: ReleasePart[] = [];
+  for (const e of entries) {
+    if (e.tags[0] !== "new") continue;
+    for (const l of e.links ?? []) if (!out.some((p) => p.href === l.href)) out.push({ label: l.label, href: l.href, badge: e.badge, flags: e.flags });
+  }
+  return out;
+}
+
+/** "12 new, 4 improved, 2 fixed": a release's changes counted by type, in group order. */
+export function changeCounts(entries: ChangelogEntry[]): string {
+  return GROUP_ORDER.map((t) => [t, entries.filter((e) => e.tags[0] === t).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => `${n} ${TAG[t].label.toLowerCase()}`)
+    .join(", ");
+}
+
+/** The release the reader is in: the last one whose top has reached `offset`; before the first does, the first. */
+export function currentRelease(tops: { id: string; top: number }[], offset: number): string | undefined {
+  let current = tops[0]?.id;
+  for (const t of tops) {
+    if (t.top <= offset + 1) current = t.id;
+    else break;
+  }
+  return current;
+}
+
+/** The release that holds an entry id (from a #link), if any. */
+export const releaseOf = (releases: ChangelogRelease[], entryId: string) => releases.find((r) => r.entries.some((e) => e.id === entryId));
+
+const shortDate = (date: ChangelogRelease["date"], locale = "en-US") => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(date));
+const isoDay = (date: ChangelogRelease["date"]) => new Date(date).toISOString().slice(0, 10);
+
+const ACCENT = "var(--kn-accent,var(--primary))";
+
+/** A timeline dot: filled when the release brought new parts, hollow when it only changed or fixed things. */
+function ReleaseDot({ filled, className }: { filled: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("block size-[11px] rounded-full", filled ? "bg-[color:var(--kn-dot)]" : "bg-background shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--foreground)_30%,transparent)]", className)}
+      style={{ ["--kn-dot" as string]: ACCENT }}
+    />
+  );
+}
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={cn("size-3.5 transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", open && "rotate-90")}>
+    <path d="M6 4l4 4-4 4" />
+  </svg>
+);
+
+const CHIP = "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-none shadow-[0_0_0_1px_var(--border)]";
+
+/** A release's new parts as chips that link to their pages; past `max`, a "Show all N" chip. */
+function PartChips({ parts, max, id }: { parts: ReleasePart[]; max: number; id: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? parts : parts.slice(0, max);
+  return (
+    <ul id={id} aria-label="New parts" className="flex flex-wrap gap-1.5">
+      {shown.map((p) => (
+        <li key={p.href}>
+          <a href={p.href} className={cn(CHIP, "text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)]", focusRing)}>
+            {p.label}
+            {p.badge && <span className="inline-flex">{p.badge}</span>}
+          </a>
+        </li>
+      ))}
+      {parts.length > max && (
+        <li>
+          <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll((v) => !v)} className={cn(CHIP, "text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:text-foreground", focusRing)}>
+            {all ? "Show fewer" : `Show all ${parts.length}`}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function ReleasesTimeline({ releases, title = "Changelog", description, filter = true, flags = [], maxLinks = 6, maxParts = 10, stickyTop = 0, partsNote, stats, rssHref, actions, locale, className }: ChangelogReleasesProps) {
+  const { pick, shown, count, label, chips } = useReleaseFilter(releases, flags, filter);
+  const ids = shown.map((r) => `v${r.version}`);
+  const [active, setActive] = useState<string | undefined>(ids[0]);
+  // Per filter and release: opened or closed by hand. Unset follows the filter: closed for All, open when one is on.
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const pickKey = pick ? `${pick.kind}:${pick.value}` : "all";
+  const key = ids.join(" ");
+
+  // The rail follows the scroll.
+  useEffect(() => {
+    let raf = 0;
+    const run = () => {
+      raf = 0;
+      const tops = key.split(" ").map((id) => ({ id, top: document.getElementById(id)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY }));
+      setActive(currentRelease(tops, stickyTop + 100));
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(run);
+    };
+    on();
+    addEventListener("scroll", on, { passive: true });
+    addEventListener("resize", on);
+    return () => {
+      removeEventListener("scroll", on);
+      removeEventListener("resize", on);
+      cancelAnimationFrame(raf);
+    };
+  }, [key, stickyTop]);
+
+  // A link to one change (#0.9.0-some-entry, as the RSS feed gives) opens its release and scrolls to it.
+  useEffect(() => {
+    const go = () => {
+      const hash = decodeURIComponent(location.hash.slice(1));
+      const r = hash && !hash.startsWith("v") ? releaseOf(releases, hash) : undefined;
+      if (!r) return;
+      setOpen((o) => ({ ...o, [`all|${r.version}`]: true }));
+      requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
+    };
+    const raf = requestAnimationFrame(go);
+    addEventListener("hashchange", go);
+    return () => {
+      cancelAnimationFrame(raf);
+      removeEventListener("hashchange", go);
+    };
+  }, [releases]);
+
+  const jump = (id: string) => {
+    setActive(id);
+    const el = document.getElementById(id);
+    if (!el) return;
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    history.replaceState(null, "", `#${id}`);
+  };
+
+  return (
+    <section aria-label={typeof title === "string" ? title : "Changelog"} className={cn("@container w-full", className)} style={{ ["--kn-cl-top" as string]: `${stickyTop}px` }}>
+      <ReleasesHeader title={title} description={description} stats={stats} rssHref={rssHref} actions={actions} chips={chips} />
+      {shown.length > 0 && (
+        <label className="sticky top-(--kn-cl-top) z-10 mb-6 block bg-background py-2 @[880px]:hidden">
+          <span className="sr-only">Jump to a release</span>
+          <select
+            value={active}
+            onChange={(ev) => jump(ev.target.value)}
+            className={cn("h-9 w-full rounded-[8px] bg-background px-3 text-[13.5px] text-foreground shadow-[0_0_0_1px_var(--border)]", focusRing)}
+          >
+            {shown.map((r) => (
+              <option key={r.version} value={`v${r.version}`}>
+                {`${r.version}, ${shortDate(r.date, locale)}${r.title ? `: ${r.title}` : ""}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="grid gap-8 @[880px]:grid-cols-[176px_minmax(0,1fr)] @[880px]:gap-14">
+        {shown.length > 0 && (
+          <>
+            <nav aria-label="Releases" className="hidden @[880px]:sticky @[880px]:top-[calc(var(--kn-cl-top)+32px)] @[880px]:block @[880px]:self-start">
+              <ol className="relative flex flex-col gap-0.5">
+                <span aria-hidden="true" className="absolute top-3 bottom-3 left-[15px] w-px bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)]" />
+                {shown.map((r) => {
+                  const id = `v${r.version}`;
+                  const on = active === id;
+                  return (
+                    <li key={id} className="relative">
+                      <a
+                        href={`#${id}`}
+                        aria-current={on ? "true" : undefined}
+                        onClick={(ev) => {
+                          ev.preventDefault();
+                          jump(id);
+                        }}
+                        className={cn(
+                          "flex h-8 items-center gap-3 rounded-[8px] px-2.5 text-[13px] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)",
+                          on ? "bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] text-foreground" : "text-muted-foreground hover:text-foreground",
+                          focusRing,
+                        )}
+                      >
+                        <ReleaseDot filled={releaseParts(r.entries).length > 0} />
+                        <span className="font-mono text-[12.5px] tabular-nums">{r.version}</span>
+                        <time dateTime={isoDay(r.date)} className="ml-auto text-[12px] tabular-nums text-muted-foreground">
+                          {shortDate(r.date, locale)}
+                        </time>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+          </>
+        )}
+        <ol className="relative min-w-0">
+          <span aria-hidden="true" className="absolute top-2 bottom-0 left-[5px] w-px bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)]" />
+          {shown.map((r) => {
+            const id = `v${r.version}`;
+            const parts = releaseParts(r.entries);
+            const isOpen = open[`${pickKey}|${r.version}`] ?? pick !== null;
+            const note = parts.length ? partsNote?.(parts) : null;
+            return (
+              <li key={r.version} className="relative pb-20 pl-9 last:pb-0">
+                <ReleaseDot filled={parts.length > 0} className="absolute top-[4px] left-0" />
+                <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-[calc(var(--kn-cl-top)+88px)]">
+                  <p className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-muted-foreground">
+                    <span className="font-mono text-[12.5px] text-foreground/80 tabular-nums">{`v${r.version}`}</span>
+                    <span aria-hidden="true" className="text-foreground/25">·</span>
+                    <time dateTime={isoDay(r.date)}>{formatDate(r.date, locale)}</time>
+                  </p>
+                  <h2 id={`${id}-h`} className="mt-2 max-w-[38ch] text-[26px] leading-[1.15] font-semibold tracking-[-0.02em] text-balance text-foreground">
+                    {r.title ?? r.version}
+                  </h2>
+                  {r.summary && <p className="mt-3 line-clamp-2 max-w-[65ch] text-[15px] leading-relaxed text-pretty text-muted-foreground">{leadSentence(r.summary)}</p>}
+                  {parts.length > 0 && (
+                    <div className="mt-6">
+                      <PartChips parts={parts} max={maxParts} id={`${id}-parts`} />
+                      {note && <p className="mt-3 text-[12.5px] text-muted-foreground">{note}</p>}
+                    </div>
+                  )}
+                  <div className="mt-6">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`${id}-changes`}
+                      onClick={() => setOpen((o) => ({ ...o, [`${pickKey}|${r.version}`]: !isOpen }))}
+                      className={cn("-ml-2 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)]", focusRing)}
+                    >
+                      <Chevron open={isOpen} />
+                      <span className="font-semibold">{`${r.entries.length} ${r.entries.length === 1 ? "change" : "changes"}`}</span>
+                      <span className="text-muted-foreground">{changeCounts(r.entries)}</span>
+                    </button>
+                    <div id={`${id}-changes`} hidden={!isOpen} className="mt-5 flex flex-col gap-10 border-t border-[color-mix(in_srgb,var(--foreground)_8%,transparent)] pt-6">
+                      {r.summary && leadSentence(r.summary) !== r.summary && <p className="max-w-[65ch] text-[15px] leading-relaxed text-pretty text-foreground/85">{r.summary}</p>}
+                      {GROUP_ORDER.map((t) => {
+                        const list = r.entries.filter((e) => e.tags[0] === t);
+                        if (!list.length) return null;
+                        return (
+                          <div key={t}>
+                            <h3 className="mb-4 text-[13px] text-muted-foreground">{TAG[t].label}</h3>
+                            <ul className="flex flex-col gap-6">
+                              {list.map((e) => (
+                                <ReleaseEntryRow key={e.id} e={e} maxLinks={maxLinks} />
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              </li>
+            );
+          })}
+        </ol>
       </div>
       {count === 0 && <p className="py-10 text-center text-[14px] text-muted-foreground">No {label?.toLowerCase()} changes yet.</p>}
       <p className="sr-only" aria-live="polite">

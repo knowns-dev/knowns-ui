@@ -84,7 +84,7 @@ const ICONS = {
 };
 
 const tool =
-  "grid size-7 place-items-center rounded-[8px] text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-muted aria-pressed:text-foreground";
+  "grid size-7 place-items-center rounded-[8px] text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-muted aria-pressed:text-foreground pointer-coarse:size-9";
 
 function Tool({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: ReactNode }) {
   return (
@@ -207,7 +207,7 @@ function CopyCode({ text }: { text: string }) {
         setDone(true);
         setTimeout(() => setDone(false), 1400);
       }}
-      className="h-7 rounded-[8px] px-2 text-[12px] font-medium text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring"
+      className="h-7 rounded-[8px] px-2 text-[12px] font-medium text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:h-9 pointer-coarse:px-2.5"
     >
       <span aria-live="polite">{done ? "Copied" : "Copy"}</span>
     </button>
@@ -416,12 +416,13 @@ export function DocsPreview({
           ? {
               ...(zoom !== 1 ? { zoom } : {}),
               ...(full
-                ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, flush ? 0 : 32, panelH, zoom) } as CSSProperties)
+                ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, 0, panelH, zoom) } as CSSProperties)
                 : {}),
             }
           : undefined
       }
-      className={cn(!flush && (full ? "p-4" : "p-3 sm:p-4"))}>
+      // Full screen: no inset, so a stage demo's pattern reaches the window edges. Inline keeps its padding.
+      className={cn(!flush && (full ? "p-0" : "p-3 sm:p-4"))}>
       <div key={run} style={minHeight ? { minHeight } : undefined}>
         {children}
       </div>
@@ -484,7 +485,7 @@ export function DocsPreview({
                 <div className="hidden items-center sm:flex">
                   {zooms.map((z) => (
                     <Tooltip key={z} content={`Zoom ${Math.round(z * 100)}%`}>
-                      <button type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)} className={cn(tool, "w-auto px-1.5 font-mono text-[11.5px] tabular-nums")}>
+                      <button type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)} className={cn(tool, "w-auto px-1.5 font-mono text-[11.5px] tabular-nums pointer-coarse:w-auto pointer-coarse:px-2")}>
                         {Math.round(z * 100)}%
                       </button>
                     </Tooltip>
@@ -527,7 +528,7 @@ export function DocsPreview({
         {/* The preview stays mounted on the Code tab (live demos keep their state); the code mounts on first use. */}
         <div
           data-kn-m=""
-          className={cn("grid", full && "min-h-0 flex-1", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
+          className={cn("grid", full && "min-h-0 flex-1 overflow-auto", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
           style={fitRows ? { gridTemplateRows: fitRows } : undefined}
         >
           <div
@@ -541,7 +542,8 @@ export function DocsPreview({
             inert={tab !== "preview"}
             className={cn("col-start-1 row-start-1 min-w-0", full ? "flex flex-col" : "self-start", swap(tab === "preview"))}
           >
-            {body}
+            {/* The example fills the space above the controls, so a stage demo's own pattern reaches the edges. */}
+            <div className={cn(full && "flex min-h-0 flex-1 flex-col [&>*]:h-full")}>{body}</div>
             {panel && !framed && (
               <div ref={panelRef} data-docs-preview-panel="" className={cn("border-t px-3 py-3 sm:px-4", full && "sticky bottom-0 mt-auto bg-background")}>
                 {panel}

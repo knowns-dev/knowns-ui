@@ -11,6 +11,7 @@ import { Avatar } from "../avatar";
 import { Button, type ButtonProps } from "../button";
 import { Tooltip } from "../tooltip";
 import { Menu, type MenuItem } from "../menu";
+import { EmojiPickerPopover } from "../emoji-picker/emoji-picker";
 import { balancedWidth, canSend, formatBytes, insertSkill, isSubmitKey, toggleId, useControllable, waveHeights } from "./composer-utils";
 import { useAutosize } from "./use-autosize";
 
@@ -127,6 +128,8 @@ export interface ChatComposerProps {
    * placeholder (a voice mode that says "Thinking" or "Speaking"); `keep` leaves the transcript shown when not listening.
    */
   dictation?: { listening: boolean; transcript?: string; onToggle: () => void; status?: string; keep?: boolean };
+  /** An emoji button before the mic: the picker opens above it and puts the emoji at the caret. Default false. */
+  emoji?: boolean;
   /** Extra toolbar buttons, after the mic and before send (a close button for a voice mode). */
   actions?: ReactNode;
   /** The send button. "auto" shows it only once there is something to send and dictation is off. Stop still shows while busy. Default true. */
@@ -182,6 +185,7 @@ const S = { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWi
 const Plus = () => <svg {...S}><path d="M8 3v10M3 8h10" /></svg>;
 const ArrowUp = () => <svg {...S} strokeWidth={1.8}><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25" /></svg>;
 const StopGlyph = () => <svg viewBox="0 0 16 16" aria-hidden><rect x="4" y="4" width="8" height="8" rx="1.75" fill="currentColor" /></svg>;
+const Smile = () => <svg {...S}><circle cx="8" cy="8" r="6" /><path d="M5.75 9.5c.5.75 1.3 1.25 2.25 1.25s1.75-.5 2.25-1.25M6 6.5v.25M10 6.5v.25" /></svg>;
 const Mic = () => <svg {...S}><rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" /><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.25" /></svg>;
 const Chevron = () => <svg {...S} className="size-3! opacity-60"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>;
 const Close = () => <svg {...S}><path d="m4.5 4.5 7 7m0-7-7 7" /></svg>;
@@ -268,26 +272,21 @@ function Waveform({ className }: { className?: string }) {
 /* ── Working glow ── */
 
 /**
- * While the agent runs, one light band travels around the border (a rotating conic gradient from --kn-accent, clipped to
- * a ring) with a soft bloom just inside it. It fades in and out with `busy`, so the card lights up instead of swapping.
- * Only transform and opacity move. Reduced motion shows a still accent ring.
+ * While the agent runs, a whisper-thin 1.5px highlight traces the card's border with a symmetric,
+ * soft-feathered gradient (no harsh inner bloom band). Only transform and opacity move.
+ * Reduced motion shows a calm static accent hairline.
  */
 const GLOW_CSS = `
 @keyframes kncc-orbit { to { transform: translate(-50%, -50%) rotate(360deg); } }
-.kncc-glow { --kncc-c: var(--kn-accent, var(--color-indigo-500, #6366f1)); position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--kn-dur-slow, ${MOTION.slow}ms) var(--kn-ease-out, ${EASE.out}); }
-.dark .kncc-glow, [data-theme="dark"] .kncc-glow { --kncc-c: var(--kn-accent, var(--color-indigo-400, #818cf8)); }
+.kncc-glow { --kncc-c: var(--kn-accent, var(--foreground)); position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--kn-dur-slow, ${MOTION.slow}ms) var(--kn-ease-out, ${EASE.out}); }
 .kncc-glow[data-on] { opacity: 1; }
 .kncc-glow:not([data-on]) { transition-duration: var(--kn-dur, ${MOTION.base}ms); }
-.kncc-ring, .kncc-bloom { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.kncc-ring { padding: 2px; }
-.kncc-bloom { padding: 14px; opacity: .6; }
-.kncc-band { position: absolute; left: 50%; top: 50%; width: 240%; aspect-ratio: 1; transform: translate(-50%, -50%); background: conic-gradient(from 0deg, transparent 0deg, transparent 236deg, color-mix(in srgb, var(--kncc-c) 28%, transparent) 280deg, color-mix(in srgb, var(--kncc-c) 75%, transparent) 330deg, var(--kncc-c) 352deg, color-mix(in srgb, var(--kncc-c) 55%, white) 358deg, transparent 360deg); animation: kncc-orbit 3.2s linear infinite; }
-.kncc-bloom .kncc-band { filter: blur(12px); }
+.kncc-ring { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.kncc-band { position: absolute; left: 50%; top: 50%; width: 240%; aspect-ratio: 1; transform: translate(-50%, -50%); background: conic-gradient(from 0deg, transparent 0deg, transparent 215deg, color-mix(in srgb, var(--kncc-c) 14%, transparent) 250deg, color-mix(in srgb, var(--kncc-c) 46%, transparent) 295deg, color-mix(in srgb, var(--kncc-c) 68%, transparent) 325deg, color-mix(in srgb, var(--kncc-c) 38%, transparent) 345deg, transparent 360deg); animation: kncc-orbit 2.8s linear infinite; }
+.dark .kncc-band, [data-theme="dark"] .kncc-band { background: conic-gradient(from 0deg, transparent 0deg, transparent 215deg, color-mix(in srgb, var(--kncc-c) 18%, transparent) 250deg, color-mix(in srgb, var(--kncc-c) 56%, transparent) 295deg, color-mix(in srgb, var(--kncc-c) 82%, transparent) 325deg, color-mix(in srgb, var(--kncc-c) 44%, transparent) 345deg, transparent 360deg); }
 .kncc-glow:not([data-on]) .kncc-band { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  .kncc-band { animation: none !important; transform: translate(-50%, -50%); background: var(--kncc-c); }
-  .kncc-ring { opacity: .6; }
-  .kncc-bloom { display: none; }
+  .kncc-band { animation: none !important; transform: translate(-50%, -50%); background: color-mix(in srgb, var(--kncc-c) 45%, transparent); }
   .kncc-glow { transition: none; }
 }`;
 
@@ -298,9 +297,6 @@ function WorkingGlow({ on }: { on: boolean }) {
       <style href="kncc-glow" precedence="default">
         {GLOW_CSS}
       </style>
-      <span className="kncc-bloom">
-        <span className="kncc-band" />
-      </span>
       <span className="kncc-ring">
         <span className="kncc-band" />
       </span>
@@ -373,18 +369,18 @@ export function ComposerSkills({ skills, label = "Run a skill or ask anything", 
       {label !== null && <p className="text-[14px] leading-6 text-muted-foreground">{label}</p>}
       <ul ref={list} aria-label="Skills" style={balance ? { maxWidth } : undefined} className="flex flex-wrap gap-2 @max-[419px]:gap-1.5">
         {skills.map((k) => (
-          <li key={k.id}>
+          <li key={k.id} className="max-w-full min-w-0">
             <button
               type="button"
               disabled={disabled}
               title={k.description}
               onClick={() => onPick(k.id)}
-              className="inline-flex h-8 items-center gap-2 rounded-xl bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-3 text-[13.5px] @max-[419px]:gap-1.5 @max-[419px]:px-2 @max-[419px]:text-[13px] text-foreground/85 transition-[background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) outline-none hover:bg-[color-mix(in_srgb,var(--foreground)_11%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/70 active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+              className="inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-xl bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-3 text-[13.5px] @max-[419px]:gap-1.5 @max-[419px]:px-2 @max-[419px]:text-[13px] text-foreground/85 transition-[background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_11%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/70 active:scale-[.94] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
             >
-              <span aria-hidden className="grid text-muted-foreground [&_svg]:size-3.5 @max-[419px]:[&_svg]:size-3">
+              <span aria-hidden className="grid shrink-0 text-muted-foreground [&_svg]:size-3.5 @max-[419px]:[&_svg]:size-3">
                 <CodeGlyph />
               </span>
-              /{k.id}
+              <span className="min-w-0 truncate">/{k.id}</span>
             </button>
           </li>
         ))}
@@ -436,6 +432,7 @@ export function ChatComposer({
   defaultFolder = null,
   onFolderChange,
   dictation,
+  emoji = false,
   actions,
   send = true,
   fill,
@@ -753,7 +750,7 @@ export function ChatComposer({
                   aria-hidden={exiting || undefined}
                   style={{ "--kncc-delay": `${slot * 40}ms` } as CSSProperties}
                 >
-                  <div className="group relative flex h-7 max-w-[240px] items-center gap-1.5 overflow-hidden rounded-[8px] bg-muted/60 pr-0.5 pl-2 text-[12.5px] shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_8%,transparent)]">
+                  <div className="group relative flex h-7 max-w-[min(240px,100%)] items-center gap-1.5 overflow-hidden rounded-[8px] bg-muted/60 pr-0.5 pl-2 text-[12.5px] shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_8%,transparent)]">
                     <span aria-hidden className="grid flex-none text-muted-foreground [&_svg]:size-3.5">
                       <Icon />
                     </span>
@@ -797,7 +794,7 @@ export function ChatComposer({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
           className={cn(
-            "block w-full resize-none bg-transparent px-1 text-foreground outline-none",
+            "block w-full resize-none bg-transparent px-1 text-foreground outline-none [overflow-wrap:anywhere]",
             size === "lg" ? "py-2 text-[clamp(20px,4.6cqw,28px)] leading-[1.35] tracking-[-0.01em]" : "py-1 text-[14px] leading-6",
             "placeholder:text-muted-foreground disabled:cursor-not-allowed",
           )}
@@ -807,7 +804,7 @@ export function ChatComposer({
         </span>
 
         {words.length > 0 && (
-          <p aria-hidden className="px-1 pb-1 text-[14px] leading-6 text-muted-foreground">
+          <p aria-hidden className="px-1 pb-1 text-[14px] leading-6 text-muted-foreground [overflow-wrap:anywhere]">
             {words.map((w, i) => (
               <span key={i} className="animate-[kn-word_var(--kn-dur-slow)_var(--kn-ease-out)_both] motion-reduce:animate-none">
                 {w}{" "}
@@ -903,6 +900,25 @@ export function ChatComposer({
 
           {!withAgents && modelMenu}
 
+          {emoji && (
+            <EmojiPickerPopover
+              side="top"
+              align="end"
+              onSelect={(p) => {
+                // Put the emoji at the caret (or over the selection) and keep typing after it.
+                const el = area.current;
+                const from = el?.selectionStart ?? text.length;
+                const to = el?.selectionEnd ?? from;
+                setText(text.slice(0, from) + p.emoji + text.slice(to));
+                requestAnimationFrame(() => {
+                  el?.focus();
+                  el?.setSelectionRange(from + p.emoji.length, from + p.emoji.length);
+                });
+              }}
+              trigger={<TipButton tip="Emoji" variant="ghost" size="sm" disabled={disabled} aria-label="Add emoji" icon={<Smile />} />}
+            />
+          )}
+
           {dictation && (
             <TipButton
               tip={listening ? "Stop dictation (Esc)" : "Dictate"}
@@ -923,7 +939,7 @@ export function ChatComposer({
           {actions}
 
           {busy ? (
-            <TipButton tip="Stop" data-send="" variant="primary" size="sm" aria-label="Stop" icon={<StopGlyph />} onClick={onStop} className="rounded-full! animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none" />
+            <TipButton tip="Stop" data-send="" variant="primary" size="sm" aria-label="Stop" icon={<StopGlyph />} onClick={onStop} className="flex-none rounded-full! shadow-[0_0_0_3px_color-mix(in_srgb,var(--foreground)_10%,transparent)] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none" />
           ) : send === false || (send === "auto" && (!sendable || listening)) ? null : (
             <TipButton
               tip="Send"
@@ -935,7 +951,7 @@ export function ChatComposer({
               disabled={disabled || !sendable}
               onClick={submit}
               data-pressed={sendPressed || undefined}
-              className={cn("rounded-full! data-[pressed=true]:scale-[.97]", send === "auto" && "animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none")}
+              className={cn("flex-none rounded-full! transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] data-[pressed=true]:scale-[.97]", send === "auto" && "animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none")}
             />
           )}
         </div>

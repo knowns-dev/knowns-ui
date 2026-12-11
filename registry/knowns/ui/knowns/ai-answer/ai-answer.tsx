@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn, focusRing, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
+import { Fold, MotionStyle, stagger } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
 import { Spinner } from "../spinner";
 import { Tooltip } from "../tooltip";
@@ -18,6 +19,8 @@ export interface AnswerSource {
   icon?: ReactNode;
   /** A line or two from the source, shown in the preview. */
   excerpt?: string;
+  /** A small mark after the title (a tier star, a status dot), on the source pill and in the citation preview. */
+  badge?: ReactNode;
 }
 
 export interface AnswerStep {
@@ -52,6 +55,10 @@ export interface AiAnswerProps {
   onCopy?: (plainText: string) => void;
   onFeedback?: (rating: "good" | "bad", reason?: string) => void;
   feedbackReasons?: string[];
+  /** A source pill or a citation preview's link was followed (for click tracking). */
+  onSourceClick?: (source: AnswerSource, n: number) => void;
+  /** Where source links open. Default "_blank"; "_self" for links into your own app. */
+  sourceTarget?: "_blank" | "_self";
   /** Small text at the end of the action row, e.g. "Answered in 3.4s". */
   meta?: ReactNode;
   /** Put the answer on its own card. Off, it blends into the thread around it. Default true. */
@@ -122,6 +129,8 @@ export function AiAnswer({
   onCopy,
   onFeedback,
   feedbackReasons = DEFAULT_REASONS,
+  onSourceClick,
+  sourceTarget = "_blank",
   meta,
   card = true,
   error,
@@ -221,17 +230,20 @@ export function AiAnswer({
   const renderInline = (parts: Inline[], keyBase: string, last = false) => [
     ...parts.map((p, i) => {
       if (p.kind === "cite") {
+        // A number with no source behind it is not shown: a citation must point somewhere.
+        const refs = p.refs.filter((n) => sources[n - 1]);
+        if (!refs.length) return null;
         return (
           <span key={`${keyBase}-c${i}`} className="mx-0.5 inline-flex translate-y-[-1px] gap-0.5 align-middle">
-            {p.refs.map((n) => (
-              <Citation key={n} n={n} source={sources[n - 1]} hot={hot.includes(n)} onHot={(on) => setHot(on ? [n] : [])} animate={animate} />
+            {refs.map((n) => (
+              <Citation key={n} n={n} source={sources[n - 1]} hot={hot.includes(n)} onHot={(on) => setHot(on ? [n] : [])} animate={animate} target={sourceTarget} onOpen={() => onSourceClick?.(sources[n - 1]!, n)} />
             ))}
           </span>
         );
       }
       if (p.kind === "code")
         return (
-          <code key={`${keyBase}-k${i}`} className="rounded-[5px] bg-muted px-1 py-px font-mono text-[0.9em]">
+          <code key={`${keyBase}-k${i}`} className="rounded-[5px] bg-muted px-1 py-px font-mono text-[0.9em] [overflow-wrap:anywhere]">
             {p.text}
           </code>
         );
@@ -249,13 +261,18 @@ export function AiAnswer({
   return (
     <article
       aria-label={question ? `Answer: ${question}` : "Answer"}
-      className={cn("@container text-[14px] text-foreground", card && "rounded-2xl border bg-card p-5 shadow-xs", className)}
+      className={cn(
+        "@container min-w-0 text-[14px] text-foreground",
+        card && "rounded-2xl border bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]",
+        className,
+      )}
     >
+      <MotionStyle />
       <div aria-live="polite" className="sr-only">
         {announce}
       </div>
 
-      {question && <h3 className="text-[16px] font-semibold leading-snug tracking-tight">{question}</h3>}
+      {question && <h3 className="text-[16px] font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]">{question}</h3>}
 
       {/* Steps */}
       {steps && steps.length > 0 && (
@@ -264,20 +281,20 @@ export function AiAnswer({
             type="button"
             aria-expanded={stepsOpen}
             onClick={() => setStepsOpen((o) => !o)}
-            className={cn("inline-flex items-center gap-1.5 rounded-md py-0.5 text-[12.5px] text-muted-foreground hover:text-foreground", focusRing)}
+            className={cn("inline-flex max-w-full items-center gap-1.5 rounded-md py-0.5 text-left text-[12.5px] text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground", focusRing)}
           >
-            {steps.some((s) => s.state === "active") ? <Spinner className="size-3" label="" /> : <span className="size-3 text-emerald-600 dark:text-emerald-400 [&>svg]:size-full">{icon.check}</span>}
-            {steps.find((s) => s.state === "active")?.label ?? steps.filter((s) => s.state === "done").map((s) => s.label).join(" · ")}
-            <span className={cn("size-3 transition-transform duration-(--kn-dur) ease-(--kn-ease-out) [&>svg]:size-full", stepsOpen && "rotate-90")}>{icon.chevron}</span>
+            {steps.some((s) => s.state === "active") ? <Spinner className="size-3 shrink-0" label="" /> : <span className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400 [&>svg]:size-full">{icon.check}</span>}
+            <span className="min-w-0 truncate">{steps.find((s) => s.state === "active")?.label ?? steps.filter((s) => s.state === "done").map((s) => s.label).join(" · ")}</span>
+            <span className={cn("size-3 shrink-0 transition-transform duration-(--kn-dur) ease-(--kn-ease-out) [&>svg]:size-full", stepsOpen && "rotate-90")}>{icon.chevron}</span>
           </button>
-          {stepsOpen && (
+          <Fold open={stepsOpen}>
             <ol className="mt-1.5 ml-1.5 flex flex-col gap-1 border-l pl-3.5 text-[12.5px]">
               {steps.map((s, i) => (
-                <li key={i} className={cn("flex items-center gap-2", s.state === "pending" ? "text-muted-foreground" : s.state === "active" ? "text-foreground" : "text-muted-foreground")}>
+                <li key={i} className={cn("flex items-center gap-2 [overflow-wrap:anywhere]", s.state === "pending" ? "text-muted-foreground" : s.state === "active" ? "text-foreground" : "text-muted-foreground")}>
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "-ml-[19px] size-2 rounded-full ring-2 ring-card",
+                      "-ml-[19px] size-2 shrink-0 rounded-full ring-2 ring-card",
                       s.state === "done" ? "bg-emerald-500" : s.state === "active" ? "bg-[color:var(--kn-accent,var(--primary))] motion-safe:animate-pulse" : "bg-muted-foreground/30",
                     )}
                   />
@@ -285,7 +302,7 @@ export function AiAnswer({
                 </li>
               ))}
             </ol>
-          )}
+          </Fold>
         </div>
       )}
 
@@ -312,20 +329,23 @@ export function AiAnswer({
                     <span className="truncate">{s.site}</span>
                     <span className="ml-auto tabular-nums">{n}</span>
                   </span>
-                  <span className="mt-1 line-clamp-2 text-[12.5px] font-medium leading-snug text-foreground">{s.title}</span>
+                  <span className="mt-1 line-clamp-2 text-[12.5px] font-medium leading-snug text-foreground">
+                    {s.title}
+                    {s.badge && <span className="ml-1 inline-flex translate-y-[-1px] align-middle">{s.badge}</span>}
+                  </span>
                 </>
               );
               const cls = cn(
                 "flex h-full flex-col rounded-xl px-3 py-2.5 text-left transition-[box-shadow,background-color] ease-(--kn-ease-out) duration-(--kn-dur)",
-                "shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)] hover:bg-muted/40",
+                "shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/40",
                 lit && "bg-[color-mix(in_srgb,var(--kn-accent,var(--primary))_6%,transparent)] shadow-[0_0_0_1.5px_color-mix(in_srgb,var(--kn-accent,var(--primary))_55%,transparent)]",
                 status === "thinking" && animate && "animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)_both]",
                 focusRing,
               );
               return (
-                <li key={n} style={status === "thinking" && animate ? { animationDelay: `${i * 90}ms` } : undefined} onPointerEnter={() => setHot([n])} onPointerLeave={() => setHot([])}>
+                <li key={n} style={status === "thinking" && animate ? { animationDelay: `${stagger(pills.length)[i]}ms` } : undefined} onPointerEnter={() => setHot([n])} onPointerLeave={() => setHot([])}>
                   {s.url ? (
-                    <a href={s.url} target="_blank" rel="noreferrer" className={cls} onFocus={() => setHot([n])} onBlur={() => setHot([])}>
+                    <a href={s.url} target={sourceTarget} rel={sourceTarget === "_blank" ? "noreferrer" : undefined} className={cls} onFocus={() => setHot([n])} onBlur={() => setHot([])} onClick={() => onSourceClick?.(s, n)}>
                       {body}
                     </a>
                   ) : (
@@ -383,13 +403,13 @@ export function AiAnswer({
               blocks.map((b, bi) => {
                 const lastBlock = bi === blocks.length - 1;
                 return b.kind === "p" ? (
-                  <p key={bi}>{renderInline(b.inline, `p${bi}`, lastBlock)}</p>
+                  <p key={bi} className="[overflow-wrap:anywhere]">{renderInline(b.inline, `p${bi}`, lastBlock)}</p>
                 ) : (
                   <ul key={bi} className="flex flex-col gap-1.5 pl-1">
                     {b.items.map((it, ii) => (
                       <li key={ii} className="flex gap-2.5">
                         <span aria-hidden="true" className="mt-[0.7em] size-1 flex-none rounded-full bg-muted-foreground/60" />
-                        <span>{renderInline(it, `l${bi}-${ii}`, lastBlock && ii === b.items.length - 1)}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{renderInline(it, `l${bi}-${ii}`, lastBlock && ii === b.items.length - 1)}</span>
                       </li>
                     ))}
                   </ul>
@@ -424,7 +444,7 @@ export function AiAnswer({
       )}
 
       {/* Actions */}
-      <div className={cn("mt-3 flex flex-wrap items-center gap-1", card && "-mx-1.5")}>
+      <div className={cn("mt-3.5 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2.5", card && "-mx-1.5 px-1.5")}>
         {(status === "thinking" || writing) && onStop ? (
           <Button size="sm" variant="secondary" icon={icon.stop} onClick={onStop}>
             Stop
@@ -472,8 +492,8 @@ export function AiAnswer({
         {meta && !writing && <span className="ml-auto pr-1.5 text-[12px] tabular-nums text-muted-foreground">{meta}</span>}
       </div>
 
-      {rating === "bad" && finished && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)_both]" role="group" aria-label="What was wrong?">
+      <Fold open={rating === "bad" && finished}>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="What was wrong?">
           <span className="mr-1 text-[12.5px] text-muted-foreground">{reason ? "Thanks - noted." : "What was wrong?"}</span>
           {!reason &&
             feedbackReasons.map((r) => (
@@ -481,6 +501,7 @@ export function AiAnswer({
                 key={r}
                 size="xs"
                 variant="secondary"
+                className="transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]"
                 onClick={() => {
                   setReason(r);
                   onFeedback?.("bad", r);
@@ -491,13 +512,13 @@ export function AiAnswer({
               </Button>
             ))}
         </div>
-      )}
+      </Fold>
     </article>
   );
 }
 
 /** Numbered citation chip; hovering or focusing it previews the source. */
-function Citation({ n, source, hot, onHot, animate }: { n: number; source?: AnswerSource; hot: boolean; onHot: (on: boolean) => void; animate: boolean }) {
+function Citation({ n, source, hot, onHot, animate, target = "_blank", onOpen }: { n: number; source?: AnswerSource; hot: boolean; onHot: (on: boolean) => void; animate: boolean; target?: "_blank" | "_self"; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number; below: boolean } | null>(null);
   const chip = useRef<HTMLButtonElement>(null);
@@ -540,7 +561,7 @@ function Citation({ n, source, hot, onHot, animate }: { n: number; source?: Answ
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         className={cn(
           "inline-flex h-[19px] min-w-[19px] items-center justify-center gap-1 rounded-[5px] px-1 text-[11px] font-semibold tabular-nums leading-none",
-          "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:text-foreground",
+          "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] text-muted-foreground transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.94] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
           hot && "bg-[color-mix(in_srgb,var(--kn-accent,var(--primary))_15%,transparent)] text-[color:var(--kn-accent,var(--primary))]",
           animate && "animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both]",
           focusRing,
@@ -563,7 +584,7 @@ function Citation({ n, source, hot, onHot, animate }: { n: number; source?: Answ
           role="tooltip"
           style={{ left: at.x, top: at.y }}
           className={cn(
-            "fixed z-[60] w-64 -translate-x-1/2 rounded-xl border border-border bg-popover p-3 text-left text-[12.5px] leading-snug text-popover-foreground",
+            "fixed z-[60] w-[min(16rem,calc(100dvw-1rem))] -translate-x-1/2 rounded-xl border border-border/85 bg-popover/95 p-3 text-left text-[12.5px] leading-snug text-popover-foreground backdrop-blur-md [overflow-wrap:anywhere]",
             "shadow-[0_12px_32px_-12px_rgb(0_0_0/0.3)] animate-[kn-rise_var(--kn-dur-fast)_var(--kn-ease-out)_both]",
             !at.below && "-translate-y-full",
           )}
@@ -572,11 +593,14 @@ function Citation({ n, source, hot, onHot, animate }: { n: number; source?: Answ
             {source.icon && <span className="grid size-3.5 place-items-center [&>svg]:size-full [&>span]:size-full">{source.icon}</span>}
             {source.site}
           </span>
-          <span className="mt-1 block font-medium">{source.title}</span>
+          <span className="mt-1 flex items-center gap-1 font-medium">
+            {source.title}
+            {source.badge && <span className="inline-flex flex-none">{source.badge}</span>}
+          </span>
           {source.excerpt && <span className="mt-1 block text-muted-foreground">{source.excerpt}</span>}
           {source.url && (
-            <a href={source.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[12px] font-medium text-[color:var(--kn-accent,var(--primary))] hover:underline">
-              Open source ↗
+            <a href={source.url} target={target} rel={target === "_blank" ? "noreferrer" : undefined} onClick={onOpen} className="mt-2 inline-block text-[12px] font-medium text-[color:var(--kn-accent,var(--primary))] hover:underline">
+              {target === "_blank" ? "Open source ↗" : "Open"}
             </a>
           )}
         </span>,

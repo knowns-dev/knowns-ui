@@ -22,13 +22,13 @@ export function safeRect(frameW: number, frameH: number, safe: SafeArea): Rect {
   };
 }
 
-/** Scale (at most 1) and offset that centre `content` (canvas coordinates) in `region` (frame coordinates). */
-function fitInto(region: Rect, content: Rect): View {
+/** Scale (at most `max`, default 1) and offset that centre `content` (canvas coordinates) in `region` (frame coordinates). */
+function fitInto(region: Rect, content: Rect, max = 1): View {
   const cw = Math.max(1, content.x1 - content.x0);
   const ch = Math.max(1, content.y1 - content.y0);
   const rw = Math.max(1, region.x1 - region.x0);
   const rh = Math.max(1, region.y1 - region.y0);
-  const s = Math.min(1, rw / cw, rh / ch);
+  const s = Math.min(max, rw / cw, rh / ch);
   return { s, x: region.x0 + (rw - cw * s) / 2 - content.x0 * s, y: region.y0 + (rh - ch * s) / 2 - content.y0 * s };
 }
 
@@ -51,9 +51,11 @@ const meets = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &&
  * - the frame minus a band as tall as the cluster (above or below it);
  * - the frame minus a band as wide as the cluster (beside it).
  */
-export function fitFrame(frameW: number, frameH: number, content: Rect, safe?: SafeArea | null, nodes?: Rect[]): View {
-  const full: Rect = { x0: 0, y0: 0, x1: frameW, y1: frameH };
-  const plain = fitInto(full, content);
+export function fitFrame(frameW: number, frameH: number, content: Rect, safe?: SafeArea | null, nodes?: Rect[], opts: { pad?: number } = {}): View {
+  const max = 1;
+  const pad = Math.max(0, Math.min(opts.pad ?? 0, frameW / 4, frameH / 4));
+  const full: Rect = { x0: pad, y0: pad, x1: frameW - pad, y1: frameH - pad };
+  const plain = fitInto(full, content, max);
   if (!safe || safe.w <= 0 || safe.h <= 0) return plain;
   const r = safeRect(frameW, frameH, safe);
   const keepOut: Rect = { x0: r.x0 - SAFE_GAP, y0: r.y0 - SAFE_GAP, x1: r.x1 + SAFE_GAP, y1: r.y1 + SAFE_GAP };
@@ -62,8 +64,8 @@ export function fitFrame(frameW: number, frameH: number, content: Rect, safe?: S
   if (clear(plain)) return plain;
   const band = safe.corner === "top-right" ? { ...full, y0: r.y1 + SAFE_GAP } : { ...full, y1: r.y0 - SAFE_GAP };
   const side = safe.corner === "bottom-left" ? { ...full, x0: r.x1 + SAFE_GAP } : { ...full, x1: r.x0 - SAFE_GAP };
-  let best = fitInto(band, content);
-  const b = fitInto(side, content);
+  let best = fitInto(band, content, max);
+  const b = fitInto(side, content, max);
   if (b.s > best.s) best = b;
   // Shrink around the frame's centre (1% steps) while that still beats both bands.
   const cx = frameW / 2;

@@ -1,13 +1,23 @@
 "use client";
-/** @registry name="logo-cloud" type="block" title="Logo cloud" description="A grid of logos, grey until hover or focus, with light and dark variants and a wordmark fallback when there is no logo." deps="marketing-core" */
+/** @registry name="logo-cloud" type="block" title="Logo cloud" description="A grid of logos, grey until hover or focus, with light and dark variants and a wordmark fallback when there is no logo. With cycle, more logos than cells take turns: one cell at a time dissolves into the next logo." deps="marketing-core" */
 
 /**
  * LogoCloud: a calm grid of logos, grey until hovered. Each logo can have a dark-theme version; without
  * an image the name is set as a wordmark. Keep the claim honest: say "Works with" for integrations and
  * only call companies customers when they are.
+ *
+ * Cycle: give more logos than cells and `cycle`, and the cells take turns. Every few seconds one cell (never the
+ * one beside the last) breaks into grey dots and the next logo from the queue forms behind them (PixelWave, from
+ * the cell's centre, 720ms). The swap is a content change, not a decoration: it pauses on hover and focus, off
+ * screen and in a hidden tab, and a Pause button is always shown while it runs (WCAG 2.2.2). Reduced motion keeps
+ * the first set still. Screen readers hear the logos on the grid and, once, the names waiting in the queue.
  */
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
+import { useLive } from "../../illustrations/use-in-view";
+import { MarqueeToggle } from "../../marquee/marquee";
+import { PixelWave } from "../../pixel-wave/pixel-wave";
+import { canCycle, cycleInit, cycleStep } from "./logo-cloud-utils";
 
 export interface Logo {
   /** Company or product name: the accessible name, and the wordmark when there is no logo. */
@@ -32,8 +42,18 @@ export interface LogoCloudProps {
   columns?: 4 | 5 | 6 | 8;
   /** Keep colour instead of grey until hover. */
   color?: boolean;
+  /**
+   * Show `cells` logos at a time and swap one cell at a time with the logos left over, every `every` ms (default
+   * 2600). `true` fills one row of `columns` twice over. Needs more logos than cells.
+   */
+  cycle?: boolean | { cells?: number; every?: number };
+  /** Stop the cycle (it holds the current logos). */
+  paused?: boolean;
   className?: string;
 }
+
+/** Grey dots for a logo swap: the page's own muted tones, not the accent. */
+const SWAP_TONE = ["color-mix(in oklab, var(--muted-foreground) 25%, var(--background))", "color-mix(in oklab, var(--muted-foreground) 60%, var(--background))", "var(--muted-foreground)"] as const;
 
 /**
  * 4 columns stay at 2 until 1024px, then 4: a 3-column step would leave an orphan row. 8 is one row at
@@ -85,7 +105,13 @@ export function LogoMark({ logo, color, dense, className }: { logo: Logo; color?
   );
 }
 
-export function LogoCloud({ logos, title, columns = 6, color, className }: LogoCloudProps) {
+export function LogoCloud({ logos, title, columns = 6, color, cycle, paused, className }: LogoCloudProps) {
+  const cells = cycle ? (typeof cycle === "object" && cycle.cells ? cycle.cells : columns * 2) : 0;
+  if (cycle && canCycle(logos.length, cells)) {
+    const every = typeof cycle === "object" && cycle.every ? cycle.every : 2600;
+    // A new list (or cell count) starts over from the first set: the key remounts the cycle with fresh state.
+    return <CyclingCloud key={`${cells}:${logos.map((l) => l.name).join("|")}`} logos={logos} title={title} columns={columns} color={color} cells={cells} every={every} paused={paused} className={className} />;
+  }
   return (
     <section data-slot="logo-cloud" aria-label={typeof title === "string" ? title : "Logos"} className={cn("mx-auto w-full max-w-6xl px-4 py-16 sm:px-6", className)}>
       {title && <p className="mb-8 text-center text-[14px] text-muted-foreground">{title}</p>}
@@ -96,6 +122,56 @@ export function LogoCloud({ logos, title, columns = 6, color, className }: LogoC
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function CyclingCloud({ logos, title, columns, color, cells, every, paused, className }: Required<Pick<LogoCloudProps, "logos" | "columns">> & Pick<LogoCloudProps, "title" | "color" | "paused" | "className"> & { cells: number; every: number }) {
+  const root = useRef<HTMLElement>(null);
+  const [held, setHeld] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const { live, reduced } = useLive(root, paused || userPaused || held);
+  const [state, setState] = useState(() => cycleInit(logos.length, cells));
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => setState(cycleStep), every);
+    return () => window.clearInterval(id);
+  }, [live, every]);
+  const waiting = useMemo(() => logos.slice(cells).map((l) => l.name), [logos, cells]);
+  return (
+    <section
+      ref={root}
+      data-slot="logo-cloud"
+      data-cycle=""
+      aria-label={typeof title === "string" ? title : "Logos"}
+      className={cn("mx-auto w-full max-w-6xl px-4 py-16 sm:px-6", className)}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
+      }}
+    >
+      {title && <p className="mb-8 text-center text-[14px] text-muted-foreground">{title}</p>}
+      <ul className={cn("grid grid-cols-2 gap-x-3 sm:gap-x-8", columns === 8 ? "gap-y-1 sm:grid-cols-4 sm:gap-y-6 lg:grid-cols-8" : "gap-y-6", columns !== 4 && columns !== 8 && "sm:grid-cols-3", columns !== 8 && COLS[columns])}>
+        {state.shown.map((index, cell) => {
+          const logo = logos[index];
+          if (!logo) return null;
+          return (
+            <li key={cell}>
+              <PixelWave view={logo.name} origin="center" cell={4} tone={SWAP_TONE} disabled={reduced}>
+                <LogoMark logo={logo} color={color} dense={columns === 8} />
+              </PixelWave>
+            </li>
+          );
+        })}
+        {waiting.length > 0 && <li className="sr-only">Also: {waiting.join(", ")}</li>}
+      </ul>
+      {!reduced && !paused && (
+        <div className="mt-6 flex justify-center">
+          <MarqueeToggle playing={!userPaused} onToggle={() => setUserPaused((p) => !p)} label="logo swaps" />
+        </div>
+      )}
     </section>
   );
 }

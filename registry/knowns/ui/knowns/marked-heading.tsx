@@ -224,7 +224,7 @@ export function HandNote({ children, corner = "top-right", className }: HandNote
   const p = notePlacement(corner);
   return (
     <div className={cn("flex", p.align === "end" ? "justify-end pr-[8%]" : "justify-start pl-[8%]", p.side === "top" ? "mb-3" : "mt-3", className)}>
-      <p className="kn-mh-note relative max-w-[18em] -rotate-2 font-[family-name:var(--kn-hand-font,'Segoe_Print','Bradley_Hand','Noteworthy','Chalkboard_SE',cursive)] text-[17px] leading-[1.15] text-muted-foreground sm:text-[20px]">
+      <p className="kn-mh-note relative max-w-[18em] -rotate-2 font-[family-name:var(--kn-hand-font,'Segoe_Print','Bradley_Hand','Noteworthy','Chalkboard_SE',cursive)] [font-feature-settings:'calt','liga'] text-[17px] leading-[1.15] text-muted-foreground sm:text-[20px]">
         {children}
         <svg
           aria-hidden

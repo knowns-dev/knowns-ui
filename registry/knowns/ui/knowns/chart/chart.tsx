@@ -30,6 +30,8 @@ import { RadialChart, RingsChart } from "./chart-radial";
 export { Sparkline, type SparklineProps } from "./sparkline";
 export type { ChartAnnotation, ChartDatum, ChartSeries } from "./chart-utils";
 export { VIVID_COLORS } from "./chart-utils";
+/** A series key as part of an element id: a key with a space or a symbol ("Web store") would break url(#...). */
+const idPart = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, "_");
 
 export interface ChartProps {
   type?: "line" | "bar" | "area" | "donut" | "pie" | "rings";
@@ -47,8 +49,8 @@ export interface ChartProps {
   curve?: "smooth" | "linear";
   /** Plot height in px. Default 240. */
   height?: number | "fill";
-  /** Show the legend, which also toggles series. Default true when there is more than one series. */
-  legend?: boolean;
+  /** Show the legend, which also toggles series. Default true when there is more than one series. Donut and pie: "values" puts a list of the slices with value and share beside the chart (under it in a narrow box). */
+  legend?: boolean | "values";
   /** Format a value for the axis and the tooltip. Default: compact numbers. */
   format?: (v: number) => string;
   /** Format a category for the axis and the tooltip header. */
@@ -461,7 +463,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
   const flip = tipLeft > width * 0.6;
 
   return (
-    <figure className={cn("flex flex-col gap-3", fill && "h-full min-h-0", className)}>
+    <figure className={cn("flex min-w-0 flex-col gap-3", fill && "h-full min-h-0", className)}>
       <style>{STYLE}</style>
       <div ref={box} className={cn("relative w-full", fill && "min-h-0 flex-1")} style={fill ? { minHeight: FILL_MIN } : { height }}>
         {!hasData ? (
@@ -480,7 +482,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                 aria-label={`${label}. ${type} chart, ${n} points. Arrow keys read each point${onSelect ? ", Enter selects it" : ""}; the data table follows.${sel !== null ? ` Selected: ${labelAt(sel)}.` : ""}`}
                 tabIndex={0}
                 aria-describedby={`${id}-live`}
-                className={cn("block rounded-md text-muted-foreground", onSelect && "cursor-pointer", focusRing)}
+                className={cn("block rounded-md text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70", onSelect && "cursor-pointer")}
                 onPointerMove={move}
                 onClick={onSelect ? (e) => {
                   const r = e.currentTarget.getBoundingClientRect();
@@ -567,7 +569,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                     if (!old) return null;
                     return (
                       <g key={`fade-${s.key}`} className="knch-leave" style={{ color: c }}>
-                        {type === "area" && <path d={areaPath(old.pts, y(Math.max(lo, Math.min(0, hi))), smooth)} fill={gradient && !stack ? `url(#${gid}-${s.key})` : "currentColor"} opacity={gradient && !stack ? 1 : 0.14} />}
+                        {type === "area" && <path d={areaPath(old.pts, y(Math.max(lo, Math.min(0, hi))), smooth)} fill={gradient && !stack ? `url(#${gid}-${idPart(s.key)})` : "currentColor"} opacity={gradient && !stack ? 1 : 0.14} />}
                         <path d={linePath(old.pts, smooth)} fill="none" stroke="currentColor" strokeWidth={gradient ? 1.5 : 1.75} strokeLinecap="round" strokeLinejoin="round" />
                       </g>
                     );
@@ -578,7 +580,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                     <g key={s.key} style={{ color: c, opacity: dim(s.key) }} className={cn(HOVER, fade && "knch-tip")}>
                       {gradient && (
                         <defs>
-                          <linearGradient id={`${gid}-${s.key}`} x1="0" x2="0" y1="0" y2="1">
+                          <linearGradient id={`${gid}-${idPart(s.key)}`} x1="0" x2="0" y1="0" y2="1">
                             <stop offset="0" stopColor="currentColor" stopOpacity={topA} />
                             <stop offset="1" stopColor="currentColor" stopOpacity={stack ? topA * 0.45 : 0} />
                           </linearGradient>
@@ -586,9 +588,9 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                       )}
                       {type === "area" &&
                         (!base ? (
-                          <path d={areaPath(pts, y(Math.max(lo, Math.min(0, hi))), smooth)} fill={gradient ? `url(#${gid}-${s.key})` : "currentColor"} opacity={gradient ? 1 : stack ? 0.5 : 0.14} />
+                          <path d={areaPath(pts, y(Math.max(lo, Math.min(0, hi))), smooth)} fill={gradient ? `url(#${gid}-${idPart(s.key)})` : "currentColor"} opacity={gradient ? 1 : stack ? 0.5 : 0.14} />
                         ) : (
-                          <path d={bandOf(pts, base) ?? `${linePath(pts, smooth)}L${[...base].reverse().map((p) => `${p.x},${p.y}`).join("L")}Z`} fill={gradient ? `url(#${gid}-${s.key})` : "currentColor"} opacity={gradient ? 1 : 0.5} />
+                          <path d={bandOf(pts, base) ?? `${linePath(pts, smooth)}L${[...base].reverse().map((p) => `${p.x},${p.y}`).join("L")}Z`} fill={gradient ? `url(#${gid}-${idPart(s.key)})` : "currentColor"} opacity={gradient ? 1 : 0.5} />
                         ))}
                       <path data-line={s.key} d={linePath(pts, smooth)} fill="none" stroke="currentColor" strokeWidth={gradient ? 1.5 : 1.75} strokeLinecap={s.dashed ? "butt" : "round"} strokeLinejoin="round" strokeDasharray={s.dashed ? "5 4" : undefined} />
                       {endDot && (() => {
@@ -608,11 +610,11 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                   type="button"
                   data-annotation={a.x}
                   aria-label={a.label}
-                  onPointerEnter={() => setAnnAt(k)}
-                  onPointerLeave={() => setAnnAt(null)}
+                  onPointerEnter={(e) => { if (e.pointerType !== "touch") setAnnAt(k); }}
+                  onPointerLeave={(e) => { if (e.pointerType !== "touch") setAnnAt(null); }}
                   onFocus={() => setAnnAt(k)}
                   onBlur={() => setAnnAt(null)}
-                  className={cn("absolute z-10 grid size-4 place-items-center rounded-full bg-popover text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent)]", focusRing)}
+                  className={cn("absolute z-10 grid size-4 cursor-pointer place-items-center rounded-full bg-popover text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent)] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.94]", focusRing)}
                   style={{ left: px(a.i) - 8, top: Math.max(0, m.top - 8) }}
                 >
                   <span aria-hidden="true" className="size-1.5 rotate-45 bg-current" />
@@ -635,7 +637,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                 <div
                   data-annotation-tip=""
                   role="tooltip"
-                  className="knch-tip pointer-events-none absolute z-20 w-max max-w-56 rounded-xl border border-border bg-popover px-3 py-2 text-[12.5px] text-popover-foreground shadow-md"
+                  className="knch-tip pointer-events-none absolute z-20 w-max max-w-56 rounded-xl border border-border/80 bg-popover/95 px-3 py-2 text-[12.5px] text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/0.12),inset_0_1px_0_color-mix(in_srgb,white_6%,transparent)] backdrop-blur-md tabular-nums [overflow-wrap:anywhere]"
                   style={{ left: px(marks[annAt].i), top: m.top + 14, transform: px(marks[annAt].i) > width / 2 ? "translateX(calc(-100% + 12px))" : "translateX(-12px)" }}
                 >
                   <div className="font-medium">{marks[annAt].label}</div>
@@ -680,7 +682,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
               {act !== null && (
                 <div
                   aria-hidden="true"
-                  className={cn("knch-tip pointer-events-none absolute z-10 min-w-36 rounded-xl border border-border bg-popover px-3 py-2 text-[12.5px] text-popover-foreground shadow-md", bare ? "-top-1.5" : "top-1")}
+                  className={cn("knch-tip pointer-events-none absolute z-10 min-w-36 max-w-64 rounded-xl border border-border/80 bg-popover/95 px-3 py-2 text-[12.5px] text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/0.12),inset_0_1px_0_color-mix(in_srgb,white_6%,transparent)] backdrop-blur-md tabular-nums [overflow-wrap:anywhere]", bare ? "-top-1.5" : "top-1")}
                   style={{ left: tipLeft, transform: bare ? `translate(${flip ? "calc(-100% - 12px)" : "12px"}, -100%)` : `translateX(${flip ? "calc(-100% - 12px)" : "12px"})` }}
                 >
                   <div className="mb-1.5 font-medium">{labelAt(act)}</div>
@@ -688,8 +690,8 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                     {tipRows.map((r) => (
                       <li key={r.s.key} className="flex items-center gap-2">
                         <span className="size-2 flex-none rounded-[3px]" style={{ background: seriesColor(r.s, r.i) }} />
-                        <span className="text-muted-foreground">{r.s.label}</span>
-                        <span className="ml-auto pl-3 font-medium tabular-nums">
+                        <span className="min-w-0 truncate text-muted-foreground">{r.s.label}</span>
+                        <span className="ml-auto flex-none pl-3 font-medium tabular-nums">
                           {r.v === null ? "-" : fmtOf(r.s.key)(r.v)}
                           {pct && r.raw !== null && <span className="ml-1.5 font-normal text-muted-foreground">{formatProp(r.raw)}</span>}
                         </span>
@@ -698,7 +700,7 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
                     {total !== null && tipRows.length > 1 && (
                       <li className="mt-0.5 flex items-center gap-2 border-t border-border pt-1.5">
                         <span className="text-muted-foreground">Total</span>
-                        <span className="ml-auto pl-3 font-medium tabular-nums">{formatProp(total)}</span>
+                        <span className="ml-auto flex-none pl-3 font-medium tabular-nums">{formatProp(total)}</span>
                       </li>
                     )}
                   </ul>
@@ -715,22 +717,29 @@ function LineBarChart({ type = "line", data: rawData, x, series, label, stacked 
       </div>
 
       {showLegend && hasData && (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]" aria-label="Series">
+        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1.5 text-[12.5px]" aria-label="Series">
           {series.map((s, i) => {
             const on = !off.has(s.key);
             return (
-              <li key={s.key}>
+              <li key={s.key} className="min-w-0 max-w-full">
                 <button
                   type="button"
                   aria-pressed={on}
-                  onPointerEnter={() => focusSeries && on && setFocus(s.key)}
-                  onPointerLeave={() => focusSeries && setFocus(null)}
+                  onPointerEnter={(e) => focusSeries && on && e.pointerType !== "touch" && setFocus(s.key)}
+                  onPointerLeave={(e) => focusSeries && e.pointerType !== "touch" && setFocus(null)}
+                  onFocus={() => focusSeries && on && setFocus(s.key)}
+                  onBlur={() => focusSeries && setFocus(null)}
                   disabled={on && shown.length === 1}
                   onClick={() => setOff((p) => { const nx = new Set(p); if (on) nx.add(s.key); else nx.delete(s.key); return nx; })}
-                  className={cn("inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", on ? "text-foreground" : "text-muted-foreground line-through", "enabled:hover:bg-muted", focusRing)}
+                  className={cn(
+                    "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[7px] px-1.5 py-0.5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) enabled:cursor-pointer enabled:active:scale-[.94]",
+                    on ? "text-foreground" : "text-muted-foreground line-through",
+                    "enabled:[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                  )}
                 >
                   <span className="size-2 flex-none rounded-[3px]" style={{ background: seriesColor(s, i), opacity: on ? 1 : 0.35 }} />
-                  {s.label}
+                  <span className="min-w-0 max-w-full truncate">{s.label}</span>
                 </button>
               </li>
             );

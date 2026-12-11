@@ -71,11 +71,23 @@ export interface FileDropProps {
   /** Files that passed validation (never called with an empty list). */
   onFiles: (files: File[]) => void;
   onReject?: (rejections: FileRejection[]) => void;
-  /** Main line. Default "Drop files here or browse". */
-  label?: ReactNode;
+  /** Main line. Default "Drop files here or browse". A function gets the drag state, e.g. to say "Drop 3 files". */
+  label?: ReactNode | ((drag: FileDropDrag) => ReactNode);
+  /** Replaces the upload tile above the label. A function gets the drag state. */
+  icon?: ReactNode | ((drag: FileDropDrag) => ReactNode);
+  /** Show the "Added 2 files" line under the zone, a polite live region. Default true; turn it off when the caller announces. */
+  announce?: boolean;
+  /** Paint the drag-over look as if this many files were held over the zone (true: an unknown count), e.g. for a demo that plays by itself. */
+  dragPreview?: number | boolean;
   /** Second line. Default from accept / maxSize / maxFiles, e.g. "PDF, PNG up to 10 MB". */
   hint?: ReactNode;
   className?: string;
+}
+
+/** While files are held over the zone: `over`, and how many when the browser says (0 when it does not). */
+export interface FileDropDrag {
+  over: boolean;
+  count: number;
 }
 
 /**
@@ -91,12 +103,19 @@ export function FileDrop({
   onFiles,
   onReject,
   label,
+  icon,
+  announce = true,
+  dragPreview,
   hint,
   className,
 }: FileDropProps) {
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
-  const [over, setOver] = useState(false);
+  const [held, setHeld] = useState<FileDropDrag>({ over: false, count: 0 });
+  const preview = dragPreview !== undefined && dragPreview !== false;
+  const drag: FileDropDrag = preview ? { over: true, count: typeof dragPreview === "number" ? dragPreview : 0 } : held;
+  const over = drag.over;
+  const setOver = (on: boolean, count = 0) => setHeld(on ? { over: true, count } : { over: false, count: 0 });
   const [note, setNote] = useState<{ text: string; error: boolean; n: number } | null>(null);
   const hintId = useId();
   const limit = multiple ? maxFiles : 1;
@@ -128,7 +147,8 @@ export function FileDrop({
           if (disabled || !hasFiles(e)) return;
           e.preventDefault();
           depth.current++;
-          setOver(true);
+          // The number of files is readable on enter in most browsers; the names are not until the drop.
+          if (depth.current === 1) setOver(true, [...e.dataTransfer.items].filter((i) => i.kind === "file").length);
         }}
         onDragOver={(e) => {
           if (disabled || !hasFiles(e)) return;
@@ -155,6 +175,11 @@ export function FileDrop({
           focusRing,
         )}
       >
+        {icon !== undefined ? (
+          <span aria-hidden className="contents">
+            {typeof icon === "function" ? icon(drag) : icon}
+          </span>
+        ) : (
         <span
           aria-hidden
           className={cn(
@@ -165,8 +190,9 @@ export function FileDrop({
         >
           <UploadGlyph />
         </span>
+        )}
         <span className="text-[13.5px] text-foreground">
-          {label ?? (
+          {typeof label === "function" ? label(drag) : label ?? (
             <>
               {over ? "Drop to add" : "Drop files here or"} {!over && <span className="font-medium underline decoration-[color-mix(in_srgb,var(--foreground)_30%,transparent)] underline-offset-[3px]">browse</span>}
             </>
@@ -190,6 +216,7 @@ export function FileDrop({
           e.target.value = ""; // so picking the same file again still fires
         }}
       />
+      {announce && (
       <p aria-live="polite" className={cn("text-[12px]", !note && "-mt-2", note?.error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
         {note && (
           <span key={note.n} className="animate-[kn-rise_var(--kn-dur)_var(--kn-ease-out)_both] motion-reduce:animate-none">
@@ -197,6 +224,7 @@ export function FileDrop({
           </span>
         )}
       </p>
+      )}
     </div>
   );
 }
@@ -217,6 +245,12 @@ export interface FileItemProps {
   onRemove?: () => void;
   /** Replaces the kind icon guessed from the extension. */
   icon?: ReactNode;
+  /** Replaces the whole leading tile (icon and its background), e.g. with a coloured type badge. */
+  leading?: ReactNode;
+  /** While uploading, shown after the size on the meta line, e.g. "12s left". */
+  timeLeft?: ReactNode;
+  /** Announce the status in a polite live region. Default true; turn it off when a parent list announces. */
+  announce?: boolean;
   className?: string;
 }
 
@@ -238,10 +272,12 @@ const CheckGlyph = () => (
 );
 
 /** One uploaded (or uploading) file: kind icon, name, progress, retry and remove. */
-export function FileItem({ name, size, progress, status = "done", error, onRetry, onRemove, icon, className }: FileItemProps) {
+export function FileItem({ name, size, progress, status = "done", error, onRetry, onRemove, icon, leading, timeLeft, announce: speak = true, className }: FileItemProps) {
   const failed = status === "failed";
+  const rejected = status === "rejected";
   const meta = uploadMeta(size, progress, status);
-  const announce = status === "done" ? `${name} uploaded` : failed ? `${name} failed to upload. ${error ?? ""}`.trim() : `Uploading ${name}`;
+  const announce =
+    status === "done" ? `${name} uploaded` : failed ? `${name} failed to upload. ${error ?? ""}`.trim() : rejected ? `${name} not added. ${error ?? ""}`.trim() : `Uploading ${name}`;
 
   return (
     <div
@@ -253,24 +289,38 @@ export function FileItem({ name, size, progress, status = "done", error, onRetry
         className,
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-9 flex-none place-items-center rounded-[10px] [&_svg]:size-4.5",
-          failed ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-muted text-muted-foreground",
-        )}
-      >
-        {icon ?? KIND_ICON[fileKind(name)]}
-      </span>
+      {leading ?? (
+        <span
+          aria-hidden
+          className={cn(
+            "grid size-9 flex-none place-items-center rounded-[10px] [&_svg]:size-4.5",
+            failed ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-muted text-muted-foreground",
+          )}
+        >
+          {icon ?? KIND_ICON[fileKind(name)]}
+        </span>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 pt-px">
         <div className="truncate text-[13.5px] leading-5 font-medium text-foreground">{name}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted-foreground tabular-nums">
           {failed ? (
-            <span className="truncate text-red-600 dark:text-red-400">{error ?? "Upload failed"}</span>
+            <span className="min-w-0 text-red-600 dark:text-red-400">{error ?? "Upload failed"}</span>
+          ) : rejected ? (
+            // Plain text, so a long reason wraps under the size instead of beside it.
+            <span className="min-w-0">
+              {meta && <>{meta} <span aria-hidden>·</span> </>}
+              <span className="text-amber-700 dark:text-amber-300">{error ?? "Not added"}</span>
+            </span>
           ) : (
             <>
               {meta && <span className="flex-none">{meta}</span>}
+              {status === "uploading" && timeLeft ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="truncate">{timeLeft}</span>
+                </>
+              ) : null}
               {status === "done" && (
                 <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 [&_svg]:size-3.5">
                   {meta && <span aria-hidden className="text-muted-foreground">·</span>}
@@ -307,9 +357,11 @@ export function FileItem({ name, size, progress, status = "done", error, onRetry
       </div>
 
       {/* Status only (not every percent), so screen readers hear the moments that matter. */}
-      <span aria-live="polite" className="sr-only">
-        {announce}
-      </span>
+      {speak && (
+        <span aria-live="polite" className="sr-only">
+          {announce}
+        </span>
+      )}
     </div>
   );
 }

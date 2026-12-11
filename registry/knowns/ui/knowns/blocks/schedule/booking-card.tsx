@@ -3,6 +3,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
+import { MotionStyle } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../../button";
 import { Calendar } from "../../calendar/calendar";
 import { localZone, wallTime, zoneLabel } from "../../calendar/calendar-zone";
@@ -80,7 +81,7 @@ const Glyph = {
   cal: <svg {...S}><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4" /></svg>,
   where: <svg {...S}><path d="M4 7h11v10H4zM15 10l5-3v10l-5-3" /></svg>,
   back: <svg {...S}><path d="M15 6l-6 6 6 6" /></svg>,
-  check: <svg {...S} strokeWidth={2}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>,
+  check: <svg {...S} strokeWidth={2}><path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} className="kn-m-stroke" /></svg>,
 };
 
 const today = () => {
@@ -91,12 +92,12 @@ const today = () => {
 /** One row of the confirm step's summary. */
 function Row({ icon, label, value, detail }: { icon: ReactNode; label: string; value: ReactNode; detail?: ReactNode }) {
   return (
-    <div className="flex gap-3 border-b py-3 last:border-b-0">
+    <div className="flex gap-3 border-b border-border/75 py-3 last:border-b-0">
       <span className="grid size-8 flex-none place-items-center rounded-[10px] bg-muted text-foreground [&_svg]:size-4">{icon}</span>
       <div className="flex min-w-0 flex-col gap-px">
         <span className="text-[11.5px] font-medium text-muted-foreground">{label}</span>
-        <span className="text-[13px] font-medium">{value}</span>
-        {detail && <span className="text-[12.5px] text-muted-foreground">{detail}</span>}
+        <span className="text-[13px] font-medium tabular-nums [overflow-wrap:anywhere]">{value}</span>
+        {detail && <span className="text-[12.5px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{detail}</span>}
       </div>
     </div>
   );
@@ -176,14 +177,22 @@ export function BookingCard({
   };
 
   const header = (heading: ReactNode, sub?: ReactNode) => (
-    <div className="flex flex-col gap-0.5 border-b px-4 pt-4 pb-3 @[560px]/booking:px-5 @[560px]/booking:pt-[18px] @[560px]/booking:pb-3.5">
-      <h3 className="text-[15px] font-semibold tracking-[-0.01em]">{heading}</h3>
-      {sub && <p className="text-[12.5px] text-muted-foreground">{sub}</p>}
+    <div className="flex flex-col gap-0.5 border-b border-border/80 px-4 pt-4 pb-3 @[560px]/booking:px-5 @[560px]/booking:pt-[18px] @[560px]/booking:pb-3.5">
+      <h3 className="text-[15px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{heading}</h3>
+      {sub && <p className="text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{sub}</p>}
     </div>
   );
 
   return (
-    <section aria-label={typeof title === "string" ? title : "Booking"} className={cn("@container/booking w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xs", className)}>
+    <section
+      aria-label={typeof title === "string" ? title : "Booking"}
+      className={cn(
+        "@container/booking w-full overflow-hidden rounded-2xl border border-border bg-card text-card-foreground",
+        "shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]",
+        className,
+      )}
+    >
+      <MotionStyle />
       {step === "pick" && (
         <>
           {header(title, description)}
@@ -251,21 +260,21 @@ export function BookingCard({
               {Glyph.globe}
               <span>Times in {zoneLabel(tz, slots[0]?.start ?? day, locale)}</span>
               {onChangeTimeZone && (
-                <button type="button" onClick={onChangeTimeZone} className="cursor-pointer rounded-[4px] font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <button type="button" onClick={onChangeTimeZone} className="cursor-pointer rounded-[4px] font-medium text-foreground underline-offset-2 [@media(hover:hover)_and_(pointer:fine)]:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   Change
                 </button>
               )}
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 border-t p-4 @[560px]/booking:flex-row @[560px]/booking:items-center @[560px]/booking:justify-between @[560px]/booking:px-5 @[560px]/booking:py-3.5">
-            <div aria-live="polite" className="flex min-w-0 flex-col gap-px">
+          <div className="flex flex-col gap-3 border-t border-border/80 bg-muted/20 p-4 @[560px]/booking:flex-row @[560px]/booking:items-center @[560px]/booking:justify-between @[560px]/booking:px-5 @[560px]/booking:py-3.5">
+            <div aria-live="polite" className="flex min-h-[2.375rem] min-w-0 flex-col justify-center gap-px">
               {slot ? (
                 <>
-                  <span className="text-[13px] font-medium">
+                  <span className="text-[13px] font-medium tabular-nums">
                     {dayLabel(day, { locale, short: true })}, {range}
                   </span>
-                  <span className="text-[12.5px] text-muted-foreground">
+                  <span className="text-[12.5px] text-muted-foreground tabular-nums">
                     {formatDuration(duration)}
                     {repeatText}
                   </span>
@@ -276,11 +285,11 @@ export function BookingCard({
             </div>
             <div className="flex gap-2 [&>button]:flex-1 @[560px]/booking:[&>button]:flex-none">
               {onCancel && (
-                <Button variant="secondary" onClick={onCancel}>
+                <Button variant="secondary" onClick={onCancel} className="transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
                   Cancel
                 </Button>
               )}
-              <Button disabled={!slot} onClick={() => setStep("confirm")}>
+              <Button disabled={!slot} onClick={() => setStep("confirm")} className="min-w-[5.75rem] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
                 Continue
               </Button>
             </div>
@@ -305,11 +314,11 @@ export function BookingCard({
               <Textarea id={noteId} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={notePlaceholder} />
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 border-t p-4 @[560px]/booking:px-5 @[560px]/booking:py-3.5">
-            <Button variant="ghost" icon={Glyph.back} onClick={() => setStep("pick")} disabled={busy}>
+          <div className="flex items-center justify-between gap-2 border-t border-border/80 bg-muted/20 p-4 @[560px]/booking:px-5 @[560px]/booking:py-3.5">
+            <Button variant="ghost" icon={Glyph.back} onClick={() => setStep("pick")} disabled={busy} className="transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
               Back
             </Button>
-            <Button loading={busy} onClick={confirm}>
+            <Button loading={busy} onClick={confirm} className="min-w-[8.5rem] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
               {confirmLabel}
             </Button>
           </div>
@@ -318,16 +327,16 @@ export function BookingCard({
 
       {step === "done" && slot && (
         <div role="status" className="flex flex-col items-center gap-1.5 px-6 py-10 text-center">
-          <span className="mb-1 grid size-9 place-items-center rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 [&_svg]:size-[18px]">{Glyph.check}</span>
+          <span data-kn-m="draw" className="mb-1 grid size-9 place-items-center rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 [&_svg]:size-[18px]">{Glyph.check}</span>
           <h3 className="text-[15px] font-semibold">You&apos;re booked</h3>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground tabular-nums">
             {dayLabel(day, { locale })}, {range}
             {repeatText}
           </p>
           <Button
             variant="secondary"
             size="sm"
-            className="mt-3"
+            className="mt-3 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]"
             onClick={() => {
               setStep("pick");
               setStart(null);

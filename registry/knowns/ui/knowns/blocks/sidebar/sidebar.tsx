@@ -27,13 +27,12 @@ import {
 } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { EASE, MOTION as DUR } from "@/registry/knowns/lib/knowns/motion-utils";
-import { Avatar } from "../../avatar";
 import { Kbd } from "../../kbd";
-import { Menu, type MenuItem } from "../../menu";
 import { Popover } from "../../popover";
 import { Sheet } from "../../sheet";
 import { Tooltip } from "../../tooltip";
-import { BOOT_ATTR, ancestorsOf, initialOpen, pathTo, isToggleKey, loadJSON, pillFrames, pillTransform, saveJSON, treeKey, visibleRows, workspaceInitials, type PillBox, type SidebarNode } from "./sidebar-utils";
+import { TeamSwitcher, type Team, type TeamSwitcherProps } from "../../team-switcher/team-switcher";
+import { BOOT_ATTR, ancestorsOf, initialOpen, pathTo, isToggleKey, loadJSON, pillFrames, pillTransform, saveJSON, treeKey, visibleRows, type PillBox, type SidebarNode } from "./sidebar-utils";
 
 export { sidebarBootScript } from "./sidebar-utils";
 
@@ -299,7 +298,7 @@ function SidebarSheet({ children, label, header, className }: { children: ReactN
       type="button"
       onClick={() => setMobileOpen(false)}
       aria-label="Close"
-      className="grid size-11 shrink-0 place-items-center rounded-[10px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="grid size-11 shrink-0 place-items-center rounded-[10px] text-muted-foreground outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97]"
     >
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" className="size-4">
         <path d="M4 4l8 8M12 4l-8 8" />
@@ -318,13 +317,13 @@ function SidebarSheet({ children, label, header, className }: { children: ReactN
       id={sheetId}
       className={cn(
         // Sheet pins it to both edges: the visible height, so a mobile URL bar never pushes the bottom off-screen.
-        "group/sb w-[min(18rem,calc(100vw-3rem))] bg-background text-foreground shadow-xl",
+        "group/sb w-[min(18rem,calc(100dvw-3rem))] overscroll-contain bg-background text-foreground shadow-xl",
         className,
       )}
     >
       {header ? (
-        <div className="flex h-14 shrink-0 items-center gap-2 pr-2 pl-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2 font-semibold tracking-tight">{header}</div>
+        <div className="flex h-14 min-w-0 shrink-0 items-center gap-2 pr-2 pl-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2 truncate font-semibold tracking-tight [overflow-wrap:anywhere]">{header}</div>
           {close}
         </div>
       ) : (
@@ -370,7 +369,7 @@ export function SidebarContent({ children, className }: { children: ReactNode; c
 
 /** Bottom of the sidebar: the account, an upgrade card. */
 export function SidebarFooter({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex shrink-0 flex-col gap-2 border-t p-2", className)}>{children}</div>;
+  return <div className={cn("flex min-w-0 shrink-0 flex-col gap-2 border-t border-border/80 p-2 [overflow-wrap:anywhere]", className)}>{children}</div>;
 }
 
 /** The main column beside the sidebar. */
@@ -415,7 +414,7 @@ export function SidebarReveal({ label = "Show sidebar", className }: { label?: s
           aria-label={label}
           aria-expanded={false}
           className={cn(
-            "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11",
+            "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97] pointer-coarse:size-11",
             className,
           )}
         >
@@ -450,12 +449,12 @@ export function SidebarTrigger({ className, label = "Toggle sidebar", labels, lo
           aria-expanded={s.isMobile ? s.mobileOpen : !s.collapsed}
           aria-controls={s.isMobile ? s.sheetId : undefined}
           className={cn(
-            "grid shrink-0 place-items-center outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-11",
+            "grid shrink-0 place-items-center outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97] pointer-coarse:size-11",
             look === "field"
-              ? "size-9 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] text-foreground/70 hover:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] hover:text-foreground"
+              ? "size-9 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] text-foreground/70 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
               : look === "float"
-                ? "size-9 rounded-[10px] border border-border bg-card text-foreground/70 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.12)] hover:bg-muted hover:text-foreground"
-                : "size-8 rounded-[9px] text-muted-foreground hover:bg-muted hover:text-foreground",
+                ? "size-9 rounded-[10px] border border-border bg-card text-foreground/70 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-4px_rgb(0_0_0/0.12)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
+                : "size-8 rounded-[9px] text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground",
           )}
         >
           <PanelGlyph chevron={(s.isMobile ? !s.mobileOpen : s.collapsed) ? "open" : "close"} />
@@ -477,7 +476,7 @@ function Fade({ children, className }: { children: ReactNode; className?: string
 }
 
 function Count({ n }: { n: number }) {
-  return <span className="h-4.5 rounded-md bg-muted px-1.5 text-[10.5px] font-medium tabular-nums leading-[18px] text-muted-foreground">{n.toLocaleString("en-US")}</span>;
+  return <span className="h-4.5 shrink-0 rounded-md bg-muted px-1.5 text-[10.5px] font-medium tabular-nums leading-[18px] text-muted-foreground">{n.toLocaleString("en-US")}</span>;
 }
 
 function Chevron({ open, className }: { open: boolean; className?: string }) {
@@ -537,7 +536,7 @@ export function SidebarGroup({
               aria-expanded={open}
               aria-controls={id}
               onClick={() => setOpen((o) => !o)}
-              className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-md text-left font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50", type)}
+              className={cn("flex min-w-0 flex-1 items-center gap-1 rounded-md text-left font-medium text-muted-foreground outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50", type)}
               tabIndex={rail ? -1 : undefined}
             >
               <Fade className="truncate">{label}</Fade>
@@ -580,8 +579,8 @@ function Collapse({ id, open, children }: { id?: string; open: boolean; children
 type LinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; "aria-current"?: "page"; tabIndex?: number; onClick?: () => void; "data-kn-sidebar-row"?: string; onKeyDown?: (e: ReactKeyboardEvent) => void; onFocus?: () => void }>;
 
 const ROW = cn(
-  "relative flex h-8 w-full min-w-0 items-center gap-2.5 rounded-[9px] px-3 text-left text-[13px] text-muted-foreground outline-none",
-  "hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+  "relative flex h-8 w-full min-w-0 items-center gap-2.5 rounded-[9px] px-3 text-left text-[13px] text-muted-foreground outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
+  "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/60 [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
   "aria-[current=page]:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] aria-[current=page]:font-medium aria-[current=page]:text-foreground",
   "aria-disabled:pointer-events-none aria-disabled:opacity-50",
   "pointer-coarse:h-10 forced-colors:aria-[current=page]:outline forced-colors:aria-[current=page]:outline-1",
@@ -628,8 +627,8 @@ function ItemRow({
     <>
       {/* A nested row has no icon and no spacer, so its label lines up with its parent's label. */}
       {icon ? <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4">{icon}</span> : !nested && <span aria-hidden="true" className="size-4 shrink-0" />}
-      <Fade className="flex-1 truncate">{label}</Fade>
-      {badge && <Fade className="shrink-0">{badge}</Fade>}
+      <Fade className="flex-1 truncate [overflow-wrap:anywhere]">{label}</Fade>
+      {badge && <Fade className="shrink-0 tabular-nums">{badge}</Fade>}
       {count != null && (
         <Fade className="shrink-0">
           <Count n={count} />
@@ -838,8 +837,8 @@ export function SidebarNav({ items, active, onSelect, linkAs, storageKey, label 
             {...rowProps(n.id)}
           >
             {n.icon ? <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4">{n.icon}</span> : <span aria-hidden="true" className="size-4 shrink-0" />}
-            <Fade className="flex-1 truncate">{n.label}</Fade>
-            {n.badge && <Fade className="shrink-0">{n.badge}</Fade>}
+            <Fade className="flex-1 truncate [overflow-wrap:anywhere]">{n.label}</Fade>
+            {n.badge && <Fade className="shrink-0 tabular-nums">{n.badge}</Fade>}
             {n.count != null && (
               <Fade className="shrink-0">
                 <Count n={n.count} />
@@ -925,15 +924,15 @@ function Flyout({
             pressing.current = true;
             setTimeout(() => (pressing.current = false), 0);
           }}
-          className={cn(ROW, inside && "bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] text-foreground")}
+          className={cn(ROW, "transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none active:scale-[.97]", inside && "bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] text-foreground")}
           {...rowProps}
         >
           {node.icon ? <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4">{node.icon}</span> : <span aria-hidden="true" className="size-4 shrink-0" />}
         </button>
       }
     >
-      <div onPointerEnter={stay} onPointerLeave={leave}>
-      <p className="px-2 pt-1 pb-1.5 text-[11.5px] font-medium text-muted-foreground">{node.label}</p>
+      <div onPointerEnter={stay} onPointerLeave={leave} className="max-h-[min(24rem,calc(100dvh-2rem))] overflow-y-auto overscroll-contain">
+      <p className="truncate px-2 pt-1 pb-1.5 text-[11.5px] font-medium text-muted-foreground [overflow-wrap:anywhere]">{node.label}</p>
       <ul className="flex flex-col gap-px">
         {leaves(node.children ?? []).map((c) => (
           <li key={c.id}>
@@ -994,7 +993,7 @@ export function SidebarSearch({ onOpen, label = "Search", shortcut = "K", classN
         onClick={onOpen}
         aria-label={rail ? label : undefined}
         className={cn(
-          "flex h-8 w-full items-center gap-2.5 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-3 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10",
+          "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-[10px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-3 text-[13px] text-muted-foreground outline-none transition-[color,background-color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 active:scale-[.97] pointer-coarse:h-10",
           className,
         )}
       >
@@ -1011,158 +1010,31 @@ export function SidebarSearch({ onOpen, label = "Search", shortcut = "K", classN
   );
 }
 
-export interface SidebarWorkspace {
-  id: string;
-  name: string;
-  /** Second line, e.g. the plan. */
-  description?: string;
-  /** Logo or avatar URL. */
-  src?: string;
-  icon?: ReactNode;
-  /** A CSS background for a plain square avatar (a gradient or an image), used instead of initials when there is no `src` or `icon`. */
-  swatch?: string;
-}
+/** A workspace in SidebarSwitcher: a TeamSwitcher team (id, name, description or plan and members, src, icon, swatch). */
+export type SidebarWorkspace = Team;
 
-/** The avatar of a workspace: its swatch when it has one, otherwise the Avatar. */
-function WorkspaceAvatar({ w, size }: { w: SidebarWorkspace; size: "xs" | "md" }) {
-  if (w.swatch && !w.src && !w.icon) {
-    return <span aria-hidden="true" className={cn("block flex-none", size === "md" ? "size-8 rounded-[9px]" : "size-5 rounded-md")} style={{ background: w.swatch }} />;
-  }
-  return <Avatar label={w.name} initials={workspaceInitials(w.name)} src={w.src} icon={w.icon} size={size} shape="square" decorative />;
-}
+export type SidebarSwitcherProps = Omit<TeamSwitcherProps, "teams" | "collapsed" | "textWrap"> & { workspaces: SidebarWorkspace[] };
 
-/** A workspace or team switcher: the current one, and a menu to pick another or create one. `expanded` shows that list open in the flow, as a card, instead of in a popover. */
-export function SidebarSwitcher({
-  workspaces,
-  value,
-  onChange,
-  onCreate,
-  createLabel = "Create workspace",
-  label = "Switch workspace",
-  expanded = false,
-  className,
-}: {
-  workspaces: SidebarWorkspace[];
-  value: string;
-  onChange?: (id: string) => void;
-  onCreate?: () => void;
-  createLabel?: string;
-  label?: string;
-  /** Show the list open in the flow, as a card under the current workspace, instead of in a popover. */
-  expanded?: boolean;
-  className?: string;
-}) {
+/**
+ * A workspace or team switcher: the current one, and a menu to pick another or create one. `expanded` shows that
+ * list open in the flow, as a card, instead of in a popover. It is TeamSwitcher, folded with the rail: in the rail
+ * only the mark shows and the text fades like every other row. Search and the Cmd or Ctrl + 1..9 shortcuts are
+ * off by default here; pass `searchThreshold` and `shortcuts` to turn them on, and `invites` with `onAcceptInvite`.
+ */
+export function SidebarSwitcher({ workspaces, createLabel = "Create workspace", label = "Switch workspace", groupLabel = "Workspaces", searchThreshold = false, shortcuts = false, side = "auto", ...rest }: SidebarSwitcherProps) {
   const { rail } = useContext(SurfaceCtx);
-  const current = workspaces.find((w) => w.id === value) ?? workspaces[0];
-  const items: MenuItem[] = workspaces.map((w) => ({
-    id: w.id,
-    label: w.name,
-    description: w.description,
-    icon: <WorkspaceAvatar w={w} size="xs" />,
-    kind: "radio",
-    checked: w.id === current?.id,
-  }));
-  const sections = onCreate
-    ? [
-        { id: "ws", label: "Workspaces", items },
-        {
-          id: "new",
-          items: [
-            {
-              id: "__create",
-              label: createLabel,
-              icon: (
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                  <path d="M8 3.5v9M3.5 8h9" />
-                </svg>
-              ),
-            },
-          ],
-        },
-      ]
-    : [{ id: "ws", label: "Workspaces", items }];
-  if (!current) return null;
-  const chevron = (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5 text-muted-foreground">
-      <path d="M5 6l3-3 3 3M5 10l3 3 3-3" />
-    </svg>
-  );
-  if (expanded) {
-    return (
-      <div className={cn("flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm", className)}>
-        <div className="flex h-12 items-center gap-2.5 border-b px-2.5">
-          <WorkspaceAvatar w={current} size="md" />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{current.name}</span>
-          {chevron}
-        </div>
-        <div
-          role="radiogroup"
-          aria-label={label}
-          className="flex flex-col gap-0.5 p-1.5"
-          onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
-            // Radio semantics: the arrows move to the next workspace and pick it; Home and End jump to the ends.
-            const keys = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"];
-            if (!keys.includes(e.key)) return;
-            const ids = workspaces.map((w) => w.id);
-            const at = ids.indexOf(current.id);
-            const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length;
-            e.preventDefault();
-            const next = ids[to];
-            if (next !== undefined) onChange?.(next);
-            e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
-          }}
-        >
-          {workspaces.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              role="radio"
-              aria-checked={w.id === current.id}
-              tabIndex={w.id === current.id ? 0 : -1}
-              onClick={() => onChange?.(w.id)}
-              className={cn("flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50", w.id === current.id ? "bg-muted" : "hover:bg-muted/60")}
-            >
-              <WorkspaceAvatar w={w} size="md" />
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-[13px] font-medium text-foreground">{w.name}</span>
-                {w.description && <span className="truncate text-[11.5px] text-muted-foreground">{w.description}</span>}
-              </span>
-            </button>
-          ))}
-          {onCreate && (
-            <button type="button" onClick={onCreate} className="flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50">
-              <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-[9px] bg-muted text-foreground">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="size-4">
-                  <path d="M8 3.5v9M3.5 8h9" />
-                </svg>
-              </span>
-              <span className="truncate text-[13px] font-medium text-foreground">{createLabel}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
   return (
-    <Menu
-      aria-label={label}
-      items={sections}
-      width={240}
-      onSelect={(item) => (item.id === "__create" ? onCreate?.() : onChange?.(item.id))}
-      trigger={
-        <button
-          type="button"
-          aria-label={rail ? `${current.name}, ${label}` : undefined}
-          className={cn("flex h-11 w-full min-w-0 items-center gap-2.5 rounded-[10px] px-1.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50", className)}
-        >
-          <WorkspaceAvatar w={current} size="md" />
-          <Fade className="flex flex-1 flex-col leading-tight">
-            <span className="truncate text-[13px] font-semibold text-foreground">{current.name}</span>
-            {current.description && <span className="truncate text-[11.5px] text-muted-foreground">{current.description}</span>}
-          </Fade>
-          <Fade className="flex">{chevron}</Fade>
-        </button>
-      }
+    <TeamSwitcher
+      {...rest}
+      teams={workspaces}
+      createLabel={createLabel}
+      label={label}
+      groupLabel={groupLabel}
+      searchThreshold={searchThreshold}
+      shortcuts={shortcuts}
+      side={side}
+      collapsed={rail}
+      textWrap={Fade}
     />
   );
 }

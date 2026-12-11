@@ -66,12 +66,18 @@ const startOfToday = () => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
+const CARD_FRAME = "shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]";
+const ACTION_MOTION = "transition-[background-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transform-none";
+
 /** Pick a day and a time, confirm, see it on the day. */
 export function BookAMeetingFlow({ getSlots, title, description, durations, defaultDuration, recurrences, defaultRecurrence, defaultDay, defaultTime, defaultConfirm = false, min, max, isDateDisabled, timeZone, host, where, onConfirm, onRequestTime, requestHours = { min: 7 * 60, max: 21 * 60 }, events, eventTitle = "New meeting", people, onEventClick, locale, hourCycle, stage: stageProp, defaultStage = "book", onStageChange, className }: BookAMeetingFlowProps) {
   const tz = timeZone ?? localZone();
   const [own, setOwn] = useState<BookAMeetingStage>(defaultStage);
   const stage = stageProp ?? own;
+  const [requesting, setRequesting] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const go = (s: BookAMeetingStage) => {
+    setRequestError(null);
     setOwn(s);
     onStageChange?.(s);
   };
@@ -92,6 +98,8 @@ export function BookAMeetingFlow({ getSlots, title, description, durations, defa
   };
   const at = (d: Date, minutes: number) => zonedInstant(tz, d.getFullYear(), d.getMonth() + 1, d.getDate(), Math.floor(minutes / 60), minutes % 60);
   const dayText = new Intl.DateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric" }).format(day);
+  const reqMin = Number.isFinite(requestHours.min) ? Math.max(0, Math.min(1410, requestHours.min)) : 7 * 60;
+  const reqMax = Number.isFinite(requestHours.max) ? Math.max(reqMin + 30, Math.min(1440, requestHours.max)) : 21 * 60;
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
@@ -116,6 +124,7 @@ export function BookAMeetingFlow({ getSlots, title, description, durations, defa
             where={where}
             locale={locale}
             hourCycle={hourCycle}
+            className={CARD_FRAME}
             onConfirm={async (b) => {
               await onConfirm?.(b);
               setAdded((a) => [...a, { id: `booked-${b.start.getTime()}`, title: eventTitle, start: b.start, end: b.end, people, mine: true, link: where ? { label: where.label } : undefined }]);
@@ -124,43 +133,86 @@ export function BookAMeetingFlow({ getSlots, title, description, durations, defa
             }}
           />
           {onRequestTime && (
-            <Button
-              variant="ghost"
-              className="self-start"
-              onClick={() => {
-                setDay(shownDay.current);
-                go("request");
-              }}
-            >
-              None of these work? Ask for a time
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/75 pt-3">
+              <span className="min-w-0 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">None of these times work?</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                className={cn("min-w-[7.5rem]", ACTION_MOTION)}
+                onClick={() => {
+                  setDay(shownDay.current);
+                  go("request");
+                }}
+              >
+                Ask for a time
+              </Button>
+            </div>
           )}
         </>
       )}
 
       {stage === "request" && (
-        <TimeRangeCard
-          title="Ask for a time"
-          description={`${dayText}. ${host ? `${host.name} gets the request.` : "The request goes out to accept or decline."}`}
-          min={requestHours.min}
-          max={requestHours.max}
-          hourCycle={hourCycle}
-          applyLabel="Send request"
-          onCancel={() => go("book")}
-          onApply={async (r) => {
-            await onRequestTime?.(day, r);
-            setAdded((a) => [...a, { id: `asked-${day.getTime()}-${r.start}`, title: eventTitle, start: at(day, r.start), end: at(day, r.end), status: "proposed", people, mine: true }]);
-            go("agenda");
-          }}
-        />
+        <>
+          <TimeRangeCard
+            title="Ask for a time"
+            description={
+              <span className="tabular-nums [overflow-wrap:anywhere]">
+                {dayText}. {host ? `${host.name} gets the request.` : "The request goes out to accept or decline."}
+              </span>
+            }
+            min={reqMin}
+            max={reqMax}
+            hourCycle={hourCycle}
+            applyLabel={requesting ? "Sending..." : "Send request"}
+            className={cn(CARD_FRAME, "[&_h3]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]")}
+            onCancel={() => go("book")}
+            onApply={async (r) => {
+              if (requesting) return;
+              setRequesting(true);
+              setRequestError(null);
+              try {
+                await onRequestTime?.(day, r);
+                setAdded((a) => [...a, { id: `asked-${day.getTime()}-${r.start}`, title: eventTitle, start: at(day, r.start), end: at(day, r.end), status: "proposed", people, mine: true }]);
+                go("agenda");
+              } catch (err) {
+                setRequestError(err instanceof Error ? err.message : "Could not send request. Try again.");
+              } finally {
+                setRequesting(false);
+              }
+            }}
+          />
+          {requestError && (
+            <p role="alert" className="min-h-5 text-[12.5px] text-red-600 dark:text-red-400 [overflow-wrap:anywhere]">
+              {requestError}
+            </p>
+          )}
+        </>
       )}
 
       {stage === "agenda" && (
         <>
-          <DayAgenda key={day.getTime()} events={[...events, ...added]} defaultValue={day} onEventClick={onEventClick} timeZone={tz} locale={locale} hourCycle={hourCycle} />
-          <Button variant="secondary" className="self-start" onClick={() => go("book")}>
-            Book another
-          </Button>
+          <DayAgenda
+            key={day.getTime()}
+            events={[...events, ...added]}
+            defaultValue={day}
+            onEventClick={onEventClick}
+            timeZone={tz}
+            locale={locale}
+            hourCycle={hourCycle}
+            className={cn(
+              CARD_FRAME,
+              "[&_h3]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]",
+              "[&_ol_button]:focus-visible:outline-offset-[-2px] [&_ol_a]:focus-visible:outline-offset-[-2px]",
+            )}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/75 pt-3">
+            <span className="min-w-0 text-[12.5px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+              {added.length > 0 ? `${added.length} added for ${dayText}` : dayText}
+            </span>
+            <Button variant="secondary" size="sm" className={cn("min-w-[7rem]", ACTION_MOTION)} onClick={() => go("book")}>
+              Book another
+            </Button>
+          </div>
         </>
       )}
     </div>

@@ -8,7 +8,7 @@
  * (the rare confirm, the motion lib's pop). Throwing or returning false goes back to the start.
  * Keyboard: hold Space or Enter. Reduced motion: the fill still shows progress (it is state), the draw back and the pop are instant.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { MotionStyle, usePlay } from "@/registry/knowns/lib/knowns/motion";
 import { Spinner } from "../spinner";
@@ -62,13 +62,28 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const [state, setState] = useState<State>("idle");
+  const btnRef = useRef<HTMLButtonElement>(null);
   const startedAt = useRef<number | null>(null);
   const raf = useRef(0);
+  const activePointerId = useRef<number | null>(null);
+  const activeTouchId = useRef<number | null>(null);
+  const windowCleanup = useRef<(() => void) | null>(null);
+  const metaRef = useRef({ disabled: Boolean(disabled), state, duration, doneLabel, onComplete });
+  useLayoutEffect(() => {
+    metaRef.current = { disabled: Boolean(disabled), state, duration, doneLabel, onComplete };
+  });
   const hintId = useId();
   const play = usePlay(state, (prev, next) => (prev !== "done" && next === "done" ? "pop" : undefined));
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  const clearWindowListeners = () => {
+    windowCleanup.current?.();
+    windowCleanup.current = null;
+    activePointerId.current = null;
+    activeTouchId.current = null;
+  };
 
   const release = () => {
+    clearWindowListeners();
     cancelAnimationFrame(raf.current);
     if (startedAt.current === null) return;
     startedAt.current = null;
@@ -76,31 +91,108 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
     setProgress(0);
   };
   const finish = async () => {
+    clearWindowListeners();
     startedAt.current = null;
     setHolding(false);
     setState("busy");
     let ok = true;
     try {
-      ok = (await onComplete()) !== false;
+      ok = (await metaRef.current.onComplete()) !== false;
     } catch {
       ok = false;
     }
     setProgress(0);
-    setState(ok && doneLabel != null ? "done" : "idle");
+    setState(ok && metaRef.current.doneLabel != null ? "done" : "idle");
   };
   const begin = () => {
-    if (disabled || state !== "idle" || startedAt.current !== null) return;
+    const m = metaRef.current;
+    if (m.disabled || m.state !== "idle" || startedAt.current !== null) return;
     startedAt.current = performance.now();
     setHolding(true);
     const tick = () => {
       const at = startedAt.current;
       if (at === null) return;
       const now = performance.now();
-      setProgress(holdProgress(now - at, duration));
-      if (holdPhase(at, now, duration) === "done") return void finish();
+      const dur = metaRef.current.duration;
+      setProgress(holdProgress(now - at, dur));
+      if (holdPhase(at, now, dur) === "done") return void finish();
       raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
+  };
+
+  const armWindowRelease = () => {
+    if (windowCleanup.current) return;
+    const onWinPointerEnd = (ev: globalThis.PointerEvent) => {
+      if (activePointerId.current !== null && ev.pointerId !== activePointerId.current) return;
+      release();
+    };
+    const onWinTouchEnd = (ev: TouchEvent) => {
+      if (activeTouchId.current !== null) {
+        const matched = Array.from(ev.changedTouches).some((t) => t.identifier === activeTouchId.current);
+        if (!matched) return;
+      }
+      release();
+    };
+    window.addEventListener("pointerup", onWinPointerEnd);
+    window.addEventListener("pointercancel", onWinPointerEnd);
+    window.addEventListener("touchend", onWinTouchEnd);
+    window.addEventListener("touchcancel", onWinTouchEnd);
+    windowCleanup.current = () => {
+      window.removeEventListener("pointerup", onWinPointerEnd);
+      window.removeEventListener("pointercancel", onWinPointerEnd);
+      window.removeEventListener("touchend", onWinTouchEnd);
+      window.removeEventListener("touchcancel", onWinTouchEnd);
+    };
+  };
+
+  const actionsRef = useRef({ begin, armWindowRelease });
+  useLayoutEffect(() => {
+    actionsRef.current = { begin, armWindowRelease };
+  });
+
+  useEffect(() => {
+    // Non-passive touchstart/touchmove guards for iOS Safari: prevent long-press callout, selection and scroll hijack.
+    const btn = btnRef.current;
+    const onTouchStart = (ev: TouchEvent) => {
+      const m = metaRef.current;
+      if (m.disabled || m.state !== "idle") return;
+      if (ev.cancelable) ev.preventDefault();
+      if (startedAt.current !== null) return;
+      const touch = ev.changedTouches[0];
+      if (touch) activeTouchId.current = touch.identifier;
+      actionsRef.current.armWindowRelease();
+      actionsRef.current.begin();
+    };
+    const onTouchMove = (ev: TouchEvent) => {
+      if (startedAt.current !== null && ev.cancelable) ev.preventDefault();
+    };
+    btn?.addEventListener("touchstart", onTouchStart, { passive: false });
+    btn?.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      btn?.removeEventListener("touchstart", onTouchStart);
+      btn?.removeEventListener("touchmove", onTouchMove);
+      windowCleanup.current?.();
+      windowCleanup.current = null;
+      cancelAnimationFrame(raf.current);
+    };
+  }, []);
+
+  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (disabled || state !== "idle" || e.isPrimary === false || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.pointerType === "mouse") {
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {}
+    }
+    if (e.pointerId !== undefined) activePointerId.current = e.pointerId;
+    armWindowRelease();
+    begin();
+  };
+
+  const onPointerEnd = (e: PointerEvent<HTMLButtonElement>) => {
+    if (activePointerId.current !== null && e.pointerId !== activePointerId.current) return;
+    release();
   };
 
   const t = TONE[tone];
@@ -110,6 +202,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
     <span className={cn("inline-flex flex-col items-start gap-1.5", className)}>
       <MotionStyle />
       <button
+        ref={btnRef}
         type="button"
         aria-describedby={describedBy ?? (hint && !done ? hintId : undefined)}
         aria-busy={busy || undefined}
@@ -117,22 +210,17 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         disabled={disabled || busy}
         data-state={holding ? "holding" : state}
         className={cn(
-          "relative inline-flex touch-manipulation select-none items-center justify-center gap-1.5 overflow-hidden font-medium",
+          "relative inline-flex touch-none select-none [-webkit-user-select:none] [-webkit-touch-callout:none] items-center justify-center gap-1.5 overflow-hidden font-medium",
           size === "sm" ? "h-8 rounded-[9px] px-3 text-[13px]" : "h-9 rounded-[10px] px-3.5 text-[13.5px]",
           "transition-[background-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
           done || busy ? t.done : t.shell,
-          !done && "active:scale-[0.97]",
+          !done && (holding ? "scale-[0.97]" : "active:scale-[0.97]"),
           "disabled:opacity-70",
           focusRing,
         )}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          begin();
-        }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onLostPointerCapture={release}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === " " || e.key === "Enter") e.preventDefault();
@@ -146,7 +234,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         <span
           aria-hidden="true"
           data-slot="hold-fill"
-          className={cn("absolute inset-0 z-[1] origin-left", t.fill, !holding && "transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", (done || busy) && "opacity-0")}
+          className={cn("pointer-events-none absolute inset-0 z-[1] origin-left", t.fill, !holding && "transition-transform duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none", (done || busy) && "opacity-0")}
           style={{ transform: `scaleX(${progress})` }}
         />
         {/* The label again, inverted, clipped to the fill: it stays readable over both parts. */}
@@ -161,7 +249,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
           </span>
         )}
         {/* Every label sits in one grid cell, so the button is as wide as the longest and never shifts as the state changes. */}
-        <span className="relative grid">
+        <span className="pointer-events-none relative grid">
           <span aria-hidden={state !== "idle" || undefined} className={cn("col-start-1 row-start-1 flex items-center justify-center gap-1.5", state !== "idle" && "invisible")}>
             {children}
           </span>

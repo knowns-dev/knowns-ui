@@ -19,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { FLOAT_FADE, FLOAT_SURFACE, setRefs, useExit, useFloating } from "./use-floating";
+import { FLOAT_FADE, FLOAT_SPRING, FLOAT_SURFACE, openedBy, setRefs, useExit, useFloating } from "./use-floating";
 
 export interface MenuItem {
   id: string;
@@ -348,6 +348,8 @@ interface Tree {
 interface PanelProps {
   /** The exit is playing: fade out, take no input. Only the root panel exits; a submenu closes at once (it opens and closes on every hover and arrow key, so it stays instant). */
   closing?: boolean;
+  /** How the root panel was opened: "pointer" grows it out of the trigger on the glide spring, "key" only fades. Submenus always fade. */
+  via?: "pointer" | "key";
   tree: Tree;
   items: MenuItem[] | MenuSection[];
   depth: number;
@@ -405,7 +407,7 @@ function MenuPanel(p: PanelProps) {
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const grace = useRef<{ poly: Point[]; until: number } | null>(null);
 
-  const { floatingRef, style: floatStyle, portalHost, ready } = useFloating<HTMLElement, HTMLDivElement>({
+  const { floatingRef, style: floatStyle, portalHost, ready, placement } = useFloating<HTMLElement, HTMLDivElement>({
     open: true,
     side: p.side,
     align: p.align,
@@ -555,6 +557,8 @@ function MenuPanel(p: PanelProps) {
             id={depth > 0 ? `${p.listId}-panel` : undefined}
             data-kn-menu={tree.id}
             data-state={p.closing ? "closed" : "open"}
+            data-side={placement}
+            data-kn-via={depth === 0 ? (p.via ?? "key") : undefined}
             style={{
               ...floatStyle,
               width: typeof p.width === "number" ? p.width : floatStyle.width,
@@ -567,6 +571,7 @@ function MenuPanel(p: PanelProps) {
               p.width === undefined && "w-max max-w-[min(320px,calc(100vw-16px))] min-w-[200px]",
               depth > 0 && "min-w-[180px]",
               FLOAT_FADE,
+              depth === 0 && FLOAT_SPRING,
               tree.className,
             )}
           >
@@ -771,6 +776,8 @@ export function Menu({
   /** Highlight to apply on the next open (set by the trigger's keyboard handler). */
   // Which row gets focus when the panel opens: set by the event that opens it.
   const [intent, setIntent] = useState<Initial>("checked");
+  // How the last open happened: a pointer open grows out of the trigger, a keyboard open only fades.
+  const [via, setVia] = useState<"pointer" | "key">("key");
   const triggerEl = useRef<HTMLElement | null>(null);
   /** Context menus: a zero-size element at the pointer to anchor the panel to. */
   const pointEl = useRef<HTMLSpanElement>(null);
@@ -847,8 +854,10 @@ export function Menu({
           // Keyboard-generated contextmenu events come at 0,0 on some platforms: use the element instead.
           if (e.clientX === 0 && e.clientY === 0) {
             const r = (e.target as HTMLElement).getBoundingClientRect();
+            setVia("key");
             return openAt(r.left + 8, r.top + 8, "first");
           }
+          setVia("pointer");
           openAt(e.clientX, e.clientY, "none");
         },
         onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
@@ -857,6 +866,7 @@ export function Menu({
           if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
             e.preventDefault();
             const r = (e.target as HTMLElement).getBoundingClientRect();
+            setVia("key");
             openAt(r.left + 8, r.top + 8, "first");
           }
         },
@@ -871,6 +881,7 @@ export function Menu({
           tp.onClick?.(e);
           if (!e.defaultPrevented) {
             setIntent("checked");
+            if (!open) setVia(openedBy(e));
             set(!open);
           }
         },
@@ -880,6 +891,7 @@ export function Menu({
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             setIntent(e.key === "ArrowUp" ? "last" : "checked");
+            setVia("key");
             set(true);
           }
         },
@@ -894,6 +906,7 @@ export function Menu({
       {mounted && (
         <MenuPanel
           closing={closing}
+          via={via}
           tree={tree}
           items={items}
           depth={0}

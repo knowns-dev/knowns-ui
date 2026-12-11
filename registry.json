@@ -92,6 +92,20 @@
       ]
     },
     {
+      "name": "permissions",
+      "type": "registry:lib",
+      "title": "Permission model",
+      "description": "Shared types for roles and permissions (Permission, PermissionGroup, Role) and pure helpers: applyToggle follows dependencies both ways, diffPermissions gives what was added and removed, summarizePermissions writes a one-line summary. Used by Role Picker and Permission Matrix, and safe to run on a server.",
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/knowns/lib/knowns/permissions.ts",
+          "type": "registry:lib",
+          "target": "lib/knowns/permissions.ts"
+        }
+      ]
+    },
+    {
       "name": "quiz-glyphs",
       "type": "registry:lib",
       "title": "Quiz glyphs",
@@ -175,7 +189,11 @@
           "--kn-dur": "180ms",
           "--kn-dur-slow": "280ms",
           "--kn-dur-travel": "420ms",
-          "--kn-dur-celebrate": "760ms"
+          "--kn-dur-celebrate": "760ms",
+          "--kn-ease-glide": "linear(0, 0.024, 0.084, 0.165, 0.257, 0.351, 0.443, 0.529, 0.607, 0.677, 0.738, 0.79, 0.834, 0.871, 0.901, 0.926, 0.945, 0.961, 0.973, 0.982, 0.989, 0.994, 0.998, 1, 1.002, 1.003, 1.003, 1.004, 1.004, 1.003, 1.003, 1.003, 1.003, 1.002, 1)",
+          "--kn-dur-glide": "410ms",
+          "--kn-ease-pop": "linear(0, 0.033, 0.122, 0.249, 0.4, 0.56, 0.718, 0.863, 0.988, 1.09, 1.167, 1.218, 1.245, 1.251, 1.24, 1.216, 1.182, 1.144, 1.104, 1.064, 1.029, 0.998, 0.974, 0.955, 0.944, 0.938, 0.937, 0.941, 0.947, 0.956, 0.966, 0.976, 0.985, 0.994, 1.002, 1.008, 1.012, 1.014, 1.016, 1.016, 1.015, 1.013, 1.011, 1.008, 1.006, 1.003, 1.001, 0.999, 0.998, 0.997, 0.996, 0.996, 0.996, 0.996, 0.997, 0.997, 1)",
+          "--kn-dur-pop": "670ms"
         },
         "@keyframes kn-breathe": {
           "0%, 100%": {
@@ -310,6 +328,27 @@
           }
         }
       }
+    },
+    {
+      "name": "scroll-stage",
+      "type": "registry:lib",
+      "title": "Scroll stage",
+      "description": "useScrollStage maps the scroll through a section to a progress from 0 to 1 and hands it to a render function that writes transforms and opacity. One animation frame loop per scroll source, offscreen stages skipped, all reads before all writes, beats as eased progress windows on the motion tokens, a scroll container or an outside scroll source, and the final state at once under reduced motion.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/lib/knowns/scroll-stage.ts",
+          "type": "registry:lib",
+          "target": "lib/knowns/scroll-stage.ts"
+        },
+        {
+          "path": "registry/knowns/lib/knowns/scroll-stage-utils.ts",
+          "type": "registry:lib",
+          "target": "lib/knowns/scroll-stage-utils.ts"
+        }
+      ]
     },
     {
       "name": "social",
@@ -929,6 +968,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/knowns-icons.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/segmented-control.json"
       ],
       "files": [
@@ -1081,7 +1121,8 @@
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/knowns-icons.json",
-        "https://ui.knowns.dev/r/button.json"
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json"
       ],
       "files": [
         {
@@ -1173,6 +1214,7 @@
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/spinner.json",
         "https://ui.knowns.dev/r/tooltip.json"
       ],
@@ -1264,6 +1306,31 @@
       ]
     },
     {
+      "name": "permission-request",
+      "type": "registry:ui",
+      "title": "Permission request",
+      "description": "An agent asks a question mid run before it runs something: the exact command, its risk, and a once/session/always scope with Allow and Deny from the keyboard.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-icons.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/code-block.json",
+        "https://ui.knowns.dev/r/kbd.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/autonomy/permission-request.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/autonomy/permission-request.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/autonomy/permission-request-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/autonomy/permission-request-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "avatar",
       "type": "registry:ui",
       "title": "Avatar",
@@ -1338,6 +1405,29 @@
       ]
     },
     {
+      "name": "funnel-chart",
+      "type": "registry:block",
+      "title": "Funnel chart",
+      "description": "Steps from the first touch to the last as bars on one scale: the count of each step, its share of the first or the share that moved on from the step before, the people lost, and the step with the largest drop marked. Stacked rows for a narrow card, one row per step in a wide one.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/badge.json",
+        "https://ui.knowns.dev/r/progress.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/analytics/funnel-chart.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/analytics/funnel-chart.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/analytics/funnel-chart-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/analytics/funnel-chart-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "goal-rings",
       "type": "registry:block",
       "title": "Goal rings",
@@ -1385,6 +1475,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/avatar.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/segmented-control.json"
       ],
       "files": [
@@ -1504,7 +1595,7 @@
       "name": "aurora",
       "type": "registry:block",
       "title": "Aurora",
-      "description": "Up to three soft colour fields drifting slowly behind your content. Transform-only CSS, no blur filter.",
+      "description": "Cinematic Northern Lights vertical curtains over a starry midnight sky and soft alpine ridge silhouette, leaning smoothly toward the pointer. Includes Arctic, Violet, Solar and Ice palettes plus a lightweight CSS Fields variant.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/illustrations-core.json",
         "https://ui.knowns.dev/r/backgrounds-core.json"
@@ -1514,6 +1605,11 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/aurora.tsx",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/backgrounds/aurora.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/aurora-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/aurora-utils.ts"
         }
       ]
     },
@@ -1541,6 +1637,11 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/bg-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/blocks/backgrounds/bg-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-cells.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-cells.ts"
         },
         {
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/field-canvas.ts",
@@ -1737,6 +1838,33 @@
       ]
     },
     {
+      "name": "leaf-shadow",
+      "type": "registry:block",
+      "title": "Leaf Shadow",
+      "description": "High-contrast dappled sunlight filtering through swaying tree leaves over five tactile surfaces: grass, crayon, pastel, meadow and paper. Zero-dependency WebGL2 shader with Canvas 2D fallback, optional organic edges, pointer breeze & click gusts, offscreen pause, and a still composed frame under reduced motion.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/leaf-shadow.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/leaf-shadow.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/leaf-shadow-shader.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/leaf-shadow-shader.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/leaf-shadow-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/leaf-shadow-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "node-field",
       "type": "registry:block",
       "title": "Node Field",
@@ -1813,6 +1941,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/input.json",
         "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/skeleton.json",
         "https://ui.knowns.dev/r/toggle-group.json"
       ],
       "files": [
@@ -1820,6 +1949,11 @@
           "path": "registry/knowns/ui/knowns/blocks/catalog/catalog-grid.tsx",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/catalog/catalog-grid.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/catalog/autopilot.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/catalog/autopilot.tsx"
         },
         {
           "path": "registry/knowns/ui/knowns/blocks/catalog/catalog-utils.ts",
@@ -1859,6 +1993,92 @@
           "path": "registry/knowns/ui/knowns/blocks/chat/conversation-list-utils.ts",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/chat/conversation-list-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "order-summary",
+      "type": "registry:block",
+      "title": "Order summary",
+      "description": "What the person is about to pay for: line items with quantity, an offer code field and what it takes off, the tax line and the total due, with a note on what renews.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/input.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/order-summary.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/order-summary.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/checkout-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/checkout-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-input-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/card-input/card-input-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "payment-form",
+      "type": "registry:block",
+      "title": "Payment form",
+      "description": "The pay step of a checkout: email for the receipt, card number with brand detection, expiry and security code, a slot for wallet buttons, a pay button with the total, a processing state and a declined payment with a retry that keeps what was typed.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/alert.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/card-input.json",
+        "https://ui.knowns.dev/r/input.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/payment-form.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/payment-form.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/checkout-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/checkout-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "receipt-card",
+      "type": "registry:block",
+      "title": "Receipt card",
+      "description": "The bill after a payment: the amount paid, receipt number, date and the card or method that paid, the line items with any code taken off, tax and total, and actions to download the PDF or email it.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/receipt-card.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/receipt-card.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-brand-glyph.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/card-input/card-brand-glyph.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/checkout-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/checkout-utils.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-input-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/card-input/card-input-utils.ts"
         }
       ]
     },
@@ -2387,6 +2607,27 @@
       ]
     },
     {
+      "name": "device-frame",
+      "type": "registry:block",
+      "title": "Device frame",
+      "description": "A laptop with a notch, an external display and a phone, drawn in CSS with no device images or marks, to show a product running inside them. The laptop is one 3D model (a lid hinged on a deck with a keyboard and trackpad) that can sit open, half shut, or open as it scrolls into view. The phone can also lie on its side in a charging stand. The screen is a positioned slot, so a Notch Island glues to its top edge.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/device-frame.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/device-frame.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/device-frame-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/device-frame-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "display-heading",
       "type": "registry:block",
       "title": "Display heading",
@@ -2464,6 +2705,26 @@
           "path": "registry/knowns/ui/knowns/blocks/marketing/use-reveal.ts",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/marketing/use-reveal.ts"
+        }
+      ]
+    },
+    {
+      "name": "footer-bento",
+      "type": "registry:block",
+      "title": "Footer Bento",
+      "description": "Editorial bento marketing footer with a brand statement tile, pill newsletter sign-up, three-column navigation with optional badges, latest release highlight, 30-day uptime strip, and bottom legal bar.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/home-link.json",
+        "https://ui.knowns.dev/r/marketing-2b-core.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/social.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/footer-bento.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/footer-bento.tsx"
         }
       ]
     },
@@ -2599,19 +2860,45 @@
       ]
     },
     {
+      "name": "inline-object-headline",
+      "type": "registry:block",
+      "title": "Inline object headline",
+      "description": "A display headline with small objects set between its words (photos, glyph tiles, avatars) that pop in once the line is in view, and an optional end word that swaps together with its object. Objects can be buttons the visitor toggles. The heading reads as plain text.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/inline-object-headline.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/inline-object-headline.tsx"
+        }
+      ]
+    },
+    {
       "name": "logo-cloud",
       "type": "registry:block",
       "title": "Logo cloud",
-      "description": "A grid of logos, grey until hover or focus, with light and dark variants and a wordmark fallback when there is no logo.",
+      "description": "A grid of logos, grey until hover or focus, with light and dark variants and a wordmark fallback when there is no logo. With cycle, more logos than cells take turns: one cell at a time dissolves into the next logo.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
-        "https://ui.knowns.dev/r/marketing-core.json"
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/marketing-core.json",
+        "https://ui.knowns.dev/r/marquee.json",
+        "https://ui.knowns.dev/r/pixel-wave.json"
       ],
       "files": [
         {
           "path": "registry/knowns/ui/knowns/blocks/marketing/logo-cloud.tsx",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/marketing/logo-cloud.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/logo-cloud-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/logo-cloud-utils.ts"
         }
       ]
     },
@@ -2646,6 +2933,56 @@
           "path": "registry/knowns/ui/knowns/blocks/marketing/newsletter.tsx",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/marketing/newsletter.tsx"
+        }
+      ]
+    },
+    {
+      "name": "release-path",
+      "type": "registry:block",
+      "title": "Release path",
+      "description": "A year of releases on one fine line that draws itself as the page scrolls: mile markers for every month, each release on its date, and the release the line has reached shown as what actually shipped (a small diff, the shipped UI piece or a before and after number) at a readable size. Pick a version on the line to jump to it. A vertical line with every artefact inline on phones and under reduced motion.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/changelog-feed.json",
+        "https://ui.knowns.dev/r/content-core.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/scroll-stage.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/release-path.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/release-path.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/release-path-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/release-path-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "reply-wall",
+      "type": "registry:block",
+      "title": "Reply Wall",
+      "description": "Real posts and replies people wrote about you, as a wall: columns of Social Post cards that drift up at different speeds behind faded edges, each card opening the original. Pauses on hover, focus, offscreen and with its Pause button; reduced motion shows every card still. One column on a phone. Free.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/marketing-2b-core.json",
+        "https://ui.knowns.dev/r/marketing-core.json",
+        "https://ui.knowns.dev/r/marquee.json",
+        "https://ui.knowns.dev/r/social-post.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/reply-wall.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/reply-wall.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/reply-wall-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/reply-wall-utils.ts"
         }
       ]
     },
@@ -2731,6 +3068,54 @@
       ]
     },
     {
+      "name": "typed-search-demo",
+      "type": "registry:block",
+      "title": "Typed search demo",
+      "description": "A search field that types a list of sample queries in turn while the results under it change with each one. Focus or type and the demo stops: the field is real and filters every sample result. Pauses off screen, with a visible Pause button; reduced motion shows the first query still.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/marquee.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/typewriter.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/typed-search-demo.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/typed-search-demo.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/typed-search-demo-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/typed-search-demo-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "use-case-rail",
+      "type": "registry:block",
+      "title": "Use case rail",
+      "description": "A scrolling rail of use case chips that drives a screen: each chip shows what the product does in that case. Steps by itself with a progress line on the active chip until the visitor touches it, with a visible Pause button; arrow keys, Home and End move along the rail.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/illustrations-core.json",
+        "https://ui.knowns.dev/r/marquee.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/use-case-rail.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/use-case-rail.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/marketing/use-case-rail-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/marketing/use-case-rail-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "onboarding-checklist",
       "type": "registry:block",
       "title": "Onboarding checklist",
@@ -2754,6 +3139,30 @@
       ]
     },
     {
+      "name": "onboarding-steps",
+      "type": "registry:block",
+      "title": "Onboarding steps",
+      "description": "A first-run card that completes step by step: a count and a ring, rows with Start, Checking and Verifying, a green check that settles into a collapsible Completed group, and a calm all-set header with a dashboard action.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/progress.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/onboarding/onboarding-steps.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/onboarding/onboarding-steps.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/onboarding/onboarding-steps-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/onboarding/onboarding-steps-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "booking-card",
       "type": "registry:block",
       "title": "Booking card",
@@ -2762,6 +3171,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/segmented-control.json",
         "https://ui.knowns.dev/r/select.json",
         "https://ui.knowns.dev/r/textarea.json",
@@ -3059,12 +3469,11 @@
       "description": "An app sidebar: a nav tree with full keyboard, an icon rail or a fully hidden mode that remembers its state with Cmd or Ctrl+B, flyouts for branches, search, a workspace switcher, and a modal sheet on mobile.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
-        "https://ui.knowns.dev/r/avatar.json",
         "https://ui.knowns.dev/r/kbd.json",
-        "https://ui.knowns.dev/r/menu.json",
         "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/popover.json",
         "https://ui.knowns.dev/r/sheet.json",
+        "https://ui.knowns.dev/r/team-switcher.json",
         "https://ui.knowns.dev/r/tooltip.json"
       ],
       "files": [
@@ -3153,6 +3562,7 @@
       "description": "Site footer with brand and blurb, 3 to 5 link columns (accordions on phones), a newsletter mini-form with a callback, social links, a status line, a theme switch and the legal row.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/backgrounds-core.json",
         "https://ui.knowns.dev/r/accordion.json",
         "https://ui.knowns.dev/r/button.json",
         "https://ui.knowns.dev/r/dither-wave.json",
@@ -3183,7 +3593,6 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/accordion.json",
         "https://ui.knowns.dev/r/button.json",
-        "https://ui.knowns.dev/r/dither-wave.json",
         "https://ui.knowns.dev/r/home-link.json",
         "https://ui.knowns.dev/r/kbd.json",
         "https://ui.knowns.dev/r/motion.json",
@@ -3199,6 +3608,35 @@
           "path": "registry/knowns/ui/knowns/blocks/site/site-utils.ts",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/site/site-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "template-analytics-landing",
+      "type": "registry:block",
+      "title": "Analytics copilot landing page",
+      "description": "A landing page for an AI analyst on a company's data warehouse, in light and dark: ask a business question in plain English and get one sentence and a chart with the SQL and rows behind it, click any number to see where it came from, switch the rules each teammate's queries carry, get told when a pinned number moves, work out the seat price on a receipt, and ask the questions teams ask before they connect.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/accordion.json",
+        "https://ui.knowns.dev/r/animated-number.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/chart.json",
+        "https://ui.knowns.dev/r/display-heading.json",
+        "https://ui.knowns.dev/r/footer-minimal.json",
+        "https://ui.knowns.dev/r/site-header.json",
+        "https://ui.knowns.dev/r/switch.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/analytics-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/analytics-landing.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/analytics-landing-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/analytics-landing-utils.ts"
         }
       ]
     },
@@ -3224,6 +3662,97 @@
       ]
     },
     {
+      "name": "template-browser-agent-landing",
+      "type": "registry:block",
+      "title": "Browser agent landing page",
+      "description": "A landing page for an agent that works in a browser, built as a product you can play with: a large browser window where an agent cursor fills in a purchase order (pause, step back, take control, jump to any step), a scrubbable run trace with console and network lines, an approval with a cart diff, an allow list and spend cap that the hero obeys live, a board of today's runs and a usage slider for pricing. Light and dark.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-cursors.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/device-frame.json",
+        "https://ui.knowns.dev/r/display-heading.json",
+        "https://ui.knowns.dev/r/faq-section.json",
+        "https://ui.knowns.dev/r/footer-minimal.json",
+        "https://ui.knowns.dev/r/frame.json",
+        "https://ui.knowns.dev/r/input.json",
+        "https://ui.knowns.dev/r/settings-layout.json",
+        "https://ui.knowns.dev/r/site-header.json",
+        "https://ui.knowns.dev/r/slider.json",
+        "https://ui.knowns.dev/r/switch.json",
+        "https://ui.knowns.dev/r/tag.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/browser-agent-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/browser-agent-landing.tsx"
+        }
+      ]
+    },
+    {
+      "name": "template-catalogue-landing",
+      "type": "registry:block",
+      "title": "Shelfmark decision catalogue landing page",
+      "description": "A landing page for a made-up card catalogue of everything a team decided, for people and their agents. Ask the cabinet in the hero and the matching index cards stand up; open the first one and turn it over for the call it came from; pull a drawer by kind; watch an agent ask the same question over MCP and cite the same cards; scrub the year and see which cards a newer decision replaced. Light and dark.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/code-block.json",
+        "https://ui.knowns.dev/r/inline-object-headline.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/site-header.json",
+        "https://ui.knowns.dev/r/slider.json",
+        "https://ui.knowns.dev/r/tool-call-card.json",
+        "https://ui.knowns.dev/r/typed-search-demo.json",
+        "https://ui.knowns.dev/r/use-case-rail.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/catalogue-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/catalogue-landing.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/catalogue-landing-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/catalogue-landing-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "template-desktop-app-landing",
+      "type": "registry:block",
+      "title": "Desktop app landing page",
+      "description": "A landing page for a native trace client, in light and dark: a result window lifted off the app onto a night desk photo, a cell you edit that shows the exact UPDATE before Write, a query that runs, an agent write that waits for approval, an open file format, a licence ticket priced by what you connect, and a closing where the status bar is the download bar.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/code-block.json",
+        "https://ui.knowns.dev/r/data-table.json",
+        "https://ui.knowns.dev/r/device-frame.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/site-header.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/desktop-app-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/desktop-app-landing.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/desktop-app-landing-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/desktop-app-landing-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "template-docs-site",
       "type": "registry:block",
       "title": "Docs site",
@@ -3245,32 +3774,75 @@
       ]
     },
     {
-      "name": "template-saas-landing",
+      "name": "template-frontdesk-landing",
       "type": "registry:block",
-      "title": "SaaS landing page",
-      "description": "A whole landing page from the marketing blocks: announcement bar, header, hero on a dither field, logo cloud, features, stats, pricing, testimonials, FAQ, call to action and footer. Demo brand and copy, replace them.",
+      "title": "Frontdesk AI receptionist landing page",
+      "description": "A landing page for a made-up AI receptionist for local service businesses. Pick your trade in the hero and the same call is answered, booked and filed across the page: a live call transcript that becomes a booking, a day that fills itself, a review reply you approve, usage pricing and a night closing. Light and dark.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
-        "https://ui.knowns.dev/r/announcement-bar.json",
-        "https://ui.knowns.dev/r/badge.json",
         "https://ui.knowns.dev/r/button.json",
-        "https://ui.knowns.dev/r/cta-section.json",
-        "https://ui.knowns.dev/r/dither-field.json",
-        "https://ui.knowns.dev/r/faq-section.json",
-        "https://ui.knowns.dev/r/feature-grid.json",
-        "https://ui.knowns.dev/r/grid-pattern.json",
-        "https://ui.knowns.dev/r/hero.json",
-        "https://ui.knowns.dev/r/logo-cloud.json",
-        "https://ui.knowns.dev/r/site-footer.json",
-        "https://ui.knowns.dev/r/site-header.json",
-        "https://ui.knowns.dev/r/stats-band.json",
-        "https://ui.knowns.dev/r/testimonials.json"
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/slider.json"
       ],
       "files": [
         {
-          "path": "registry/knowns/ui/knowns/blocks/templates/saas-landing.tsx",
+          "path": "registry/knowns/ui/knowns/blocks/templates/frontdesk-landing.tsx",
           "type": "registry:component",
-          "target": "components/ui/knowns/blocks/templates/saas-landing.tsx"
+          "target": "components/ui/knowns/blocks/templates/frontdesk-landing.tsx"
+        }
+      ]
+    },
+    {
+      "name": "template-meeting-notes-landing",
+      "type": "registry:block",
+      "title": "Meeting notes agent landing page",
+      "description": "A poster-scale landing page for a meeting notes agent, set in one meeting room from morning to midnight: highlight a transcript line on the printed page and it peels off as a task, three lines thread into three tasks, an unanswered question is asked again until someone picks, the day folds into four cards with a follow-up email to approve, the meetings answer a plain question with the line they came from, and pricing is a receipt for the hours you meet. Light and dark.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/approval-prompt.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/display-heading.json",
+        "https://ui.knowns.dev/r/site-header.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/meeting-notes-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/meeting-notes-landing.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/meeting-notes-landing-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/meeting-notes-landing-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "template-studio-landing",
+      "type": "registry:block",
+      "title": "Generation studio landing page",
+      "description": "A gallery-white landing page for an image and video generation studio, in light and dark: a prompt that renders four takes onto a photo of a prism in the studio, white light split into sets that rehang the wall, a salon hang of work, a render queue that keeps going, a price sheet driven by a credits slider, and a closing on the empty studio with a giant cropped set number.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/accordion.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/device-frame.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/progress.json",
+        "https://ui.knowns.dev/r/site-header.json",
+        "https://ui.knowns.dev/r/slider.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/studio-landing.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/studio-landing.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/templates/studio-landing-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/templates/studio-landing-utils.ts"
         }
       ]
     },
@@ -3393,6 +3965,34 @@
       ]
     },
     {
+      "name": "card-input",
+      "type": "registry:ui",
+      "title": "Card input",
+      "description": "A card field for number, expiry and security code: the number groups as it is typed for its brand with the caret kept, a neutral brand glyph, Luhn and expiry checks with per-field errors, autofill names, and a split or a one-row inline layout where expiry and code fold in after a valid number.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/input.json",
+        "https://ui.knowns.dev/r/knowns-field.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-input.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/card-input/card-input.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-brand-glyph.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/card-input/card-brand-glyph.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/card-input/card-input-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/card-input/card-input-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "card",
       "type": "registry:ui",
       "title": "Card",
@@ -3412,7 +4012,7 @@
       "name": "carousel",
       "type": "registry:ui",
       "title": "Carousel",
-      "description": "Slides in a row that snap into place: native scroll for touch and trackpad, arrow buttons, arrow keys, dots, one to four slides per view, instant with reduced motion.",
+      "description": "Slides in a row that snap into place: native scroll for touch and trackpad, arrow buttons, arrow keys, dots, one to four slides per view, an optional autoplay with a pause button, instant with reduced motion.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/motion.json"
@@ -3473,6 +4073,7 @@
         "https://ui.knowns.dev/r/knowns-icons.json",
         "https://ui.knowns.dev/r/avatar.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/emoji-picker.json",
         "https://ui.knowns.dev/r/menu.json",
         "https://ui.knowns.dev/r/motion.json",
         "https://ui.knowns.dev/r/tooltip.json"
@@ -3533,6 +4134,29 @@
           "path": "registry/knowns/ui/knowns/citation-fly/citation-fly-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/citation-fly/citation-fly-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "clarify-choice",
+      "type": "registry:ui",
+      "title": "Clarify choice",
+      "description": "The agent asks one short question when a request matches more than one thing (two customers called Northgate, three open contracts) and you pick the one you meant. Cards with a detail line, number keys, an optional \"Something else\" field, then it locks on your pick and says what was picked.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/kbd.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/clarify-choice/clarify-choice.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/clarify-choice/clarify-choice.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/clarify-choice/clarify-choice-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/clarify-choice/clarify-choice-utils.ts"
         }
       ]
     },
@@ -3614,6 +4238,7 @@
         "https://ui.knowns.dev/r/knowns-floating.json",
         "https://ui.knowns.dev/r/avatar.json",
         "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/emoji-picker.json",
         "https://ui.knowns.dev/r/empty.json",
         "https://ui.knowns.dev/r/menu.json",
         "https://ui.knowns.dev/r/motion.json",
@@ -3868,6 +4493,67 @@
       ]
     },
     {
+      "name": "effort-control",
+      "type": "registry:ui",
+      "title": "Effort control",
+      "description": "A four-stop effort throttle inside a full-height 36px pill channel: circular handle follows the hand 1:1 with spring-glide detents, thermal pixel-matrix density, ignited redline state, rising micro-embers, and a clean neutral readout.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/effort-control/effort-control.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/effort-control/effort-control.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/effort-control/effort-control-embers.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/effort-control/effort-control-embers.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/effort-control/effort-control-matrix.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/effort-control/effort-control-matrix.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/effort-control/effort-control-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/effort-control/effort-control-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "emoji-picker",
+      "type": "registry:ui",
+      "title": "Emoji picker",
+      "description": "Native emoji picker: search by name, keyword or shortcode, category tabs with sticky headers, recently used, skin tones, a preview row and a keyboard grid. The emoji list loads on demand. Inline or in a popover.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/popover.json",
+        "https://ui.knowns.dev/r/tooltip.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/emoji-picker/emoji-picker.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/emoji-picker/emoji-picker.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/emoji-picker/emoji-data.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/emoji-picker/emoji-data.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/emoji-picker/emoji-picker-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/emoji-picker/emoji-picker-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "empty",
       "type": "registry:ui",
       "title": "Empty",
@@ -3924,10 +4610,33 @@
       ]
     },
     {
+      "name": "file-result",
+      "type": "registry:ui",
+      "title": "File result",
+      "description": "The file an agent made, as a card in the chat: a tile with the file's kind, the name, size, pages and where it was saved, a thin bar while it is still being written, an error with Try again, and Open and Download.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/progress.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/file-result/file-result.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/file-result/file-result.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/file-result/file-result-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/file-result/file-result-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "filter-chips",
       "type": "registry:ui",
       "title": "Filter Chips",
-      "description": "A standalone, fully controlled filter bar: a chip per field with a multi-select menu (search, avatars), a value summary, clear buttons and Clear all. It filters nothing itself, so the value can live in the URL or on the server.",
+      "description": "A standalone, fully controlled filter bar: a chip per field showing field, operator and values, an operator menu on the chip, inputs by type (options, numbers, dates, last N days), match all or match any, and a shareable query string. It filters nothing itself, so the value can live in the URL or on the server.",
       "registryDependencies": [
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/avatar.json",
@@ -3942,6 +4651,11 @@
           "path": "registry/knowns/ui/knowns/filter-chips.tsx",
           "type": "registry:ui",
           "target": "components/ui/knowns/filter-chips.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/filter-chips-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/filter-chips-utils.ts"
         }
       ]
     },
@@ -4346,6 +5060,23 @@
       ]
     },
     {
+      "name": "issue-chip",
+      "type": "registry:ui",
+      "title": "Issue Chip",
+      "description": "An issue as a small chip: status glyph, id and title, truncated to fit. Empty, it is a Create issue action that shows on hover or focus of its row.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/kbd.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/issue-chip.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/issue-chip.tsx"
+        }
+      ]
+    },
+    {
       "name": "json-inspector",
       "type": "registry:ui",
       "title": "JSON inspector",
@@ -4635,6 +5366,53 @@
       ]
     },
     {
+      "name": "pill-picker",
+      "type": "registry:ui",
+      "title": "Pill Picker",
+      "description": "A compact property pill that opens a searchable picker: status, priority, assignee, labels or a date. Single or multiple choice, create from the search, quick date picks.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/calendar.json",
+        "https://ui.knowns.dev/r/combobox.json",
+        "https://ui.knowns.dev/r/menu.json",
+        "https://ui.knowns.dev/r/popover.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/pill-picker.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/pill-picker.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/pill-picker-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/pill-picker-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "pixel-wave",
+      "type": "registry:ui",
+      "title": "Pixel Wave",
+      "description": "Changes one view into the next through a single field of pixel dots that starts where the person pressed. The old view dissolves cell by cell as the new one forms under it; the edge is a dither, never a circle. Reduced motion crossfades.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/pixel-wave/pixel-wave.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/pixel-wave/pixel-wave.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/pixel-wave/pixel-wave-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/pixel-wave/pixel-wave-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "popover",
       "type": "registry:ui",
       "title": "Popover",
@@ -4723,6 +5501,29 @@
       ]
     },
     {
+      "name": "related-links",
+      "type": "registry:ui",
+      "title": "Related Links",
+      "description": "Links between items in a side rail: groups such as Blocked by and Related, rows with a status, key and title on a thin guide line, Show N more, remove, and an add slot for a form of your own.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/related-links.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/related-links.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/related-links-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/related-links-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "resizable",
       "type": "registry:ui",
       "title": "Resizable panels",
@@ -4740,6 +5541,41 @@
           "path": "registry/knowns/ui/knowns/resizable-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/resizable-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "resolve-entrance",
+      "type": "registry:ui",
+      "title": "Resolve Entrance",
+      "description": "A one-time entrance for the hero object of a page: it comes into focus from a soft, slightly small state, an outline draws itself around it, and one sheen crosses it. Plays on mount, in view or on cue; reduced motion shows the final state.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/resolve-entrance.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/resolve-entrance.tsx"
+        }
+      ]
+    },
+    {
+      "name": "role-picker",
+      "type": "registry:ui",
+      "title": "Role picker",
+      "description": "Pick one role from a list: built-in roles first, then custom ones, each with a one-line permission summary and member count, disabled roles with their reason, search from seven roles and an optional none entry.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/combobox.json",
+        "https://ui.knowns.dev/r/permissions.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/role-picker.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/role-picker.tsx"
         }
       ]
     },
@@ -4941,6 +5777,29 @@
       ]
     },
     {
+      "name": "social-post",
+      "type": "registry:ui",
+      "title": "Social Post",
+      "description": "One post or reply from X, Threads or another network as a card: avatar or initials, name, verified mark, handle, the text word for word with its links and line breaks, optional media, the date and a source mark. The whole card opens the original in a new tab. Long text clamps with Show more; a compact size for walls. Free.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/social.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/social-post.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/social-post.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/social-post-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/social-post-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "sortable",
       "type": "registry:ui",
       "title": "Sortable",
@@ -5063,6 +5922,33 @@
           "path": "registry/knowns/ui/knowns/tag.tsx",
           "type": "registry:ui",
           "target": "components/ui/knowns/tag.tsx"
+        }
+      ]
+    },
+    {
+      "name": "team-switcher",
+      "type": "registry:ui",
+      "title": "Team switcher",
+      "description": "Switch between teams or workspaces: a trigger with the team mark, plan and member count, a menu with roles, a check on the current team, search for long lists, Cmd or Ctrl+1..9 shortcuts, pending invites with Accept and Create team. Folds to an icon for a rail.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/knowns-floating.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/menu.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/spinner.json",
+        "https://ui.knowns.dev/r/tooltip.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/team-switcher/team-switcher.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/team-switcher/team-switcher.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/team-switcher/team-switcher-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/team-switcher/team-switcher-utils.ts"
         }
       ]
     },
@@ -5434,6 +6320,30 @@
           "path": "registry/knowns/ui/knowns/trace-waterfall/waterfall-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/trace-waterfall/waterfall-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "uploader",
+      "type": "registry:ui",
+      "title": "Uploader",
+      "description": "A managed multi-file drop: a drop area that counts the files held over it, then a row per file with a type badge, progress and time left, done, failed with Retry, or rejected with the reason, and a footer with the count and Clear.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/file-drop.json",
+        "https://ui.knowns.dev/r/motion.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/uploader/uploader.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/uploader/uploader.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/uploader/uploader-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/uploader/uploader-utils.ts"
         }
       ]
     },

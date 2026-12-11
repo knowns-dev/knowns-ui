@@ -521,6 +521,7 @@ function StepGate({ step, gate, labels, onApprove, onDecline }: { step: PlanStep
       history={0}
       actors={[{ id: "agent", type: "agent", label: labels.agent }]}
       approvals={[{ id: step.id, actor: "agent", title: gate.title ?? step.title, detail: gate.detail, requestedAt: step.startedAt ?? askedAt }]}
+      detailAs={gate.detailAs}
       labels={{ approve: labels.approveStep, deny: labels.declineStep, wantsTo: labels.wantsTo }}
       onDecision={(_, d) => (d === "approved" ? onApprove?.(step.id) : onDecline?.(step.id))}
     />

@@ -3,7 +3,7 @@
 
 import { Children, cloneElement, isValidElement, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
-import { Tooltip } from "./tooltip";
+import { Tooltip, TooltipGroup } from "./tooltip";
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 export type AvatarStatus = "online" | "offline" | "busy" | "away";
@@ -34,6 +34,12 @@ export interface AvatarProps {
   ring?: boolean;
   /** Hide from assistive tech when the name is already next to it. */
   decorative?: boolean;
+  /** The photo's loading: "lazy" for avatars far down a page or in a long list, so the browser (and a server render) does not fetch them up front. Default: the browser's eager load. */
+  loading?: "lazy" | "eager";
+  /** Keyboard focusability; set by AvatarGroup when `tooltips` is on. */
+  tabIndex?: number;
+  /** Linked description id, e.g. from Tooltip. */
+  "aria-describedby"?: string;
   className?: string;
 }
 
@@ -144,6 +150,9 @@ export function Avatar({
   verified,
   ring,
   decorative,
+  loading,
+  tabIndex,
+  "aria-describedby": ariaDescribedBy,
   className,
 }: AvatarProps) {
   // Track by URL so a new src gets a fresh try.
@@ -159,14 +168,18 @@ export function Avatar({
       role={decorative ? undefined : "img"}
       aria-label={decorative ? undefined : avatarName(label, status, verified)}
       aria-hidden={decorative || undefined}
+      tabIndex={decorative ? undefined : tabIndex}
+      aria-describedby={decorative ? undefined : ariaDescribedBy}
       style={hue ? { ["--hue" as string]: hue } : undefined}
       className={cn("relative inline-grid flex-none", SIZE[size], circle && "rounded-full!", className)}
     >
       <span
         className={cn(
-          "relative grid size-full place-items-center overflow-hidden rounded-[inherit] border border-border bg-muted/40 font-semibold",
-          // Initials in the raw hue fall under 4.5:1 (emerald 2.5:1 on light); mixing in the foreground keeps the hue and passes in both themes.
-          hue ? "text-[color-mix(in_srgb,var(--hue)_58%,var(--foreground))]" : "text-muted-foreground",
+          "relative grid size-full place-items-center overflow-hidden rounded-[inherit] border border-border font-semibold",
+          // Opaque tinted ground keeps overlapping initials from bleeding through, and mixing in the foreground holds >= 5:1 contrast in both themes.
+          hue
+            ? "bg-[color-mix(in_srgb,var(--hue)_14%,var(--avatar-ring,var(--background)))] text-[color-mix(in_srgb,var(--hue)_52%,var(--foreground))]"
+            : "bg-[color-mix(in_srgb,var(--muted)_45%,var(--avatar-ring,var(--background)))] text-muted-foreground",
           ring && ringShadow,
         )}
       >
@@ -197,6 +210,7 @@ export function Avatar({
             src={src}
             alt=""
             draggable={false}
+            loading={loading}
             ref={(el) => {
               // Cached images can finish before React wires onLoad.
               if (el?.complete && el.naturalWidth > 0 && loaded !== src) setLoaded(src);
@@ -265,42 +279,81 @@ export interface AvatarGroupProps {
   decorative?: boolean;
   /** Which end of the stack sits on top. "end" (default): each avatar overlaps the one before it. "start": the first avatar sits on top and each one tucks under the one before, so the first person reads in full. */
   stack?: "start" | "end";
+  /** Reverse the overlap so the first avatar sits on top instead of the last. Default false. */
+  invertOverlap?: boolean;
+  /** Show each avatar's label in a tooltip with an arrow on hover and keyboard focus. Default false. */
+  tooltips?: boolean;
   className?: string;
 }
 
 /** Overlapping stack of avatars with an overflow count and an optional add button. */
-export function AvatarGroup({ children, max, size = "md", shape = "circle", label, onAdd, addLabel = "Add people", decorative, stack = "end", className }: AvatarGroupProps) {
+export function AvatarGroup({
+  children,
+  max,
+  size = "md",
+  shape = "circle",
+  label,
+  onAdd,
+  addLabel = "Add people",
+  decorative,
+  stack = "end",
+  invertOverlap,
+  tooltips = false,
+  className,
+}: AvatarGroupProps) {
   const items = Children.toArray(children).filter((c): c is ReactElement<AvatarProps> => isValidElement(c));
   const { shown, hidden } = decorative ? { shown: items.length, hidden: 0 } : splitGroup(items.length, max);
   const rest = items.slice(shown).map((c) => c.props.label);
   const circle = shape === "circle";
+  const inverted = invertOverlap ?? stack === "start";
+  const showTooltips = !!tooltips && !decorative;
 
-  return (
-    <div
-      role={decorative ? undefined : "group"}
-      aria-label={decorative ? undefined : (label ?? `${items.length} ${items.length === 1 ? "person" : "people"}`)}
-      aria-hidden={decorative || undefined}
-      data-decorative={decorative ? "" : undefined}
-      className={cn("flex items-center", className)}
-    >
-      {items.slice(0, shown).map((child, i) => (
-        <span
-          key={child.key ?? i}
-          className={cn(
-            "relative inline-grid",
-            // The lift says "you can point at this one"; a decorative stack has nothing to point at.
-            !decorative && "transition-[translate] duration-(--kn-dur) ease-(--kn-ease-out) hover:z-10 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-            i > 0 && OVERLAP[size],
-            stack === "start" && "z-(--kn-stack) hover:z-30",
-          )}
-          style={stack === "start" ? ({ "--kn-stack": shown - i } as CSSProperties) : undefined}
-        >
-          {cloneElement(child, decorative ? { size, shape, ring: true, decorative: true } : { size, shape, ring: true })}
-        </span>
-      ))}
+  const slotClass = (i: number) =>
+    cn(
+      "relative inline-grid",
+      // The lift says "you can point at this one"; a decorative stack has nothing to point at.
+      !decorative &&
+        "transition-[translate] duration-(--kn-dur) ease-(--kn-ease-out) hover:z-10 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+      showTooltips &&
+        "focus-within:z-10 has-[:focus-visible]:-translate-y-0.5 motion-reduce:has-[:focus-visible]:translate-y-0",
+      i > 0 && OVERLAP[size],
+      inverted && (showTooltips ? "z-(--kn-stack) hover:z-30 focus-within:z-30" : "z-(--kn-stack) hover:z-30"),
+    );
+
+  const body = (
+    <>
+      {items.slice(0, shown).map((child, i) => {
+        const slotStyle = inverted ? ({ "--kn-stack": shown - i } as CSSProperties) : undefined;
+        if (showTooltips) {
+          return (
+            <Tooltip
+              key={child.key ?? i}
+              content={child.props.label}
+              side="top"
+              arrow
+              disabled={!child.props.label}
+              className={slotClass(i)}
+              style={slotStyle}
+            >
+              {cloneElement(child, {
+                size,
+                shape,
+                ring: true,
+                tabIndex: 0,
+                className: cn(child.props.className, focusRing),
+              })}
+            </Tooltip>
+          );
+        }
+        return (
+          <span key={child.key ?? i} className={slotClass(i)} style={slotStyle}>
+            {cloneElement(child, decorative ? { size, shape, ring: true, decorative: true } : { size, shape, ring: true })}
+          </span>
+        );
+      })}
 
       {hidden > 0 && (
-        <Tooltip content={listNames(rest)} className={OVERLAP[size]}>
+        <Tooltip content={listNames(rest)} arrow={showTooltips} className={cn(OVERLAP[size], inverted && "relative hover:z-30 focus-within:z-30")}>
           <span
             tabIndex={0}
             role="img"
@@ -319,7 +372,7 @@ export function AvatarGroup({ children, max, size = "md", shape = "circle", labe
       )}
 
       {onAdd && !decorative && (
-        <Tooltip content={addLabel} className="ml-1.5">
+        <Tooltip content={addLabel} arrow={showTooltips} className="ml-1.5">
           <button
             type="button"
             aria-label={addLabel}
@@ -340,6 +393,18 @@ export function AvatarGroup({ children, max, size = "md", shape = "circle", labe
           </button>
         </Tooltip>
       )}
+    </>
+  );
+
+  return (
+    <div
+      role={decorative ? undefined : "group"}
+      aria-label={decorative ? undefined : (label ?? `${items.length} ${items.length === 1 ? "person" : "people"}`)}
+      aria-hidden={decorative || undefined}
+      data-decorative={decorative ? "" : undefined}
+      className={cn("isolate flex items-center", className)}
+    >
+      {showTooltips ? <TooltipGroup>{body}</TooltipGroup> : body}
     </div>
   );
 }

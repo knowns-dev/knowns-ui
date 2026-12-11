@@ -29,8 +29,12 @@ export interface ApprovalPromptProps {
   pressed?: ApprovalDecision;
   /** Replaces the code block under the title: a diff, a cost line, any node. */
   renderDetail?: (approval: Approval) => ReactNode;
+  /** How `detail` reads: "code" (a command, a diff, JSON) in a code block, or "text" (a reason in sentences, such as why a refund) as a paragraph. Default "code". */
+  detailAs?: "code" | "text";
   /** The words on the card, for another language or another verb ("Decline" instead of "Deny"). */
   labels?: Partial<ApprovalPromptLabels>;
+  /** The clock the "ago" times are read against. Leave it out for the wall clock; a replay passes its own. */
+  now?: number;
   className?: string;
 }
 
@@ -42,9 +46,11 @@ export interface ApprovalPromptLabels {
   wantsTo: string;
   approved: string;
   denied: string;
+  /** The region's name for screen readers. Give each prompt its own when a page shows more than one. */
+  region: string;
 }
 
-export const APPROVAL_PROMPT_LABELS: ApprovalPromptLabels = { approve: "Approve", deny: "Deny", edit: "Edit", wantsTo: "wants to", approved: "Approved", denied: "Denied" };
+export const APPROVAL_PROMPT_LABELS: ApprovalPromptLabels = { approve: "Approve", deny: "Deny", edit: "Edit", wantsTo: "wants to", approved: "Approved", denied: "Denied", region: "Approvals" };
 
 const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -95,7 +101,7 @@ function settleMotion(book: { current: MotionBook | null }, pending: Approval[])
 const TOUCH = "pointer-coarse:h-11 pointer-coarse:px-4";
 
 /** Requests waiting for a human decision, newest first, with Approve / Deny. */
-export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsProp, onDecision, onEdit, history = 3, empty = null, live = true, pressed, renderDetail, labels: labelsProp, className }: ApprovalPromptProps) {
+export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsProp, onDecision, onEdit, history = 3, empty = null, live = true, pressed, renderDetail, detailAs = "code", labels: labelsProp, now: nowProp, className }: ApprovalPromptProps) {
   const labels = { ...APPROVAL_PROMPT_LABELS, ...labelsProp };
   const snap = useAgentSnapshot(run);
   const approvals = snap?.approvals ?? approvalsProp ?? [];
@@ -103,11 +109,13 @@ export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsPr
   const colors = actorColors(actors);
   const root = rootAgent(actors);
 
-  const [now, setNow] = useState(() => Date.now());
+  const [tick, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (nowProp !== undefined) return;
     const t = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(t);
-  }, []);
+  }, [nowProp]);
+  const now = nowProp ?? tick;
 
   const pending = approvals.filter((a) => !a.decision).sort((a, b) => b.requestedAt - a.requestedAt);
   const resolved = approvals
@@ -163,7 +171,7 @@ export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsPr
   const nameOf = (id: string) => actors.find((x) => x.id === id)?.label ?? id;
 
   return (
-    <section aria-label="Approvals" className={cn("flex flex-col", className)}>
+    <section aria-label={labels.region} className={cn("flex flex-col", className)}>
       <MotionStyle />
       {live && (
         <div aria-live="polite" className="sr-only">
@@ -180,7 +188,7 @@ export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsPr
           className="overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs"
         >
           <div className="flex items-start gap-3 px-4 pb-3 pt-3.5">
-            <div className="relative">
+            <div className="relative shrink-0">
               {avatar(a.actor, "size-9")}
               <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border-2 border-card bg-amber-500 text-amber-950">
                 {/* Dark ink on the amber fill: a white clock read 2.1:1. */}
@@ -192,31 +200,34 @@ export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsPr
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
-                <p className="text-[13px] text-muted-foreground">
+                <p className="min-w-0 truncate text-[13px] text-muted-foreground">
                   <span className="font-semibold text-foreground">{nameOf(a.actor)}</span> {labels.wantsTo}
                 </p>
-                <time className="flex-none text-xs tabular-nums text-muted-foreground" dateTime={new Date(a.requestedAt).toISOString()}>
+                <time className="flex-none whitespace-nowrap text-xs tabular-nums text-muted-foreground" dateTime={new Date(a.requestedAt).toISOString()}>
                   {ago(now - a.requestedAt)}
                 </time>
               </div>
-              <h3 className="mt-0.5 text-[15px] font-semibold leading-snug">{a.title}</h3>
+              <h3 className="mt-0.5 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">{a.title}</h3>
             </div>
           </div>
           {renderDetail
             ? renderDetail(a)
-            : a.detail && (
+            : a.detail &&
+              (detailAs === "text" ? (
+                <p className="mx-4 mb-3 whitespace-pre-line text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">{a.detail}</p>
+              ) : (
                 <CodeBlock code={a.detail} label={false} copy={false} wrapToggle={false} defaultWrap maxHeight={192} aria-label={`${a.title}, details`} className="mx-4 mb-3 rounded-lg [&_pre]:py-2.5! [&_pre]:text-[12px]! [&_[data-line]]:px-3!" />
-              )}
-          <div className="flex justify-end gap-2 border-t bg-muted/30 px-4 py-2.5">
-            <Button variant="secondary" data-pressed={pressed === "denied" || undefined} className={cn(TOUCH, "data-[pressed=true]:scale-[.97]")} onClick={() => decide(a, "denied")}>
+              ))}
+          <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/30 px-4 py-2.5">
+            <Button variant="secondary" data-pressed={pressed === "denied" || undefined} className={cn(TOUCH, "min-w-[4.5rem] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] data-[pressed=true]:scale-[.97]")} onClick={() => decide(a, "denied")}>
               {labels.deny}
             </Button>
             {onEdit && (
-              <Button variant="ghost" className={TOUCH} onClick={() => onEdit(a)}>
+              <Button variant="ghost" className={cn(TOUCH, "transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]")} onClick={() => onEdit(a)}>
                 {labels.edit}
               </Button>
             )}
-            <Button data-pressed={pressed === "approved" || undefined} className={cn(TOUCH, "data-[pressed=true]:scale-[.97]")} onClick={() => decide(a, "approved")}>
+            <Button data-pressed={pressed === "approved" || undefined} className={cn(TOUCH, "min-w-[5.25rem] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] data-[pressed=true]:scale-[.97]")} onClick={() => decide(a, "approved")}>
               {labels.approve}
             </Button>
           </div>
@@ -225,28 +236,33 @@ export function ApprovalPrompt({ run, approvals: approvalsProp, actors: actorsPr
       ))}
 
       {resolved.length > 0 && (
-        <ul className="@container divide-y rounded-2xl border border-border bg-card text-[13px] text-card-foreground">
+        <ul className="@container divide-y rounded-2xl border border-border bg-card text-[13px] text-card-foreground shadow-xs">
           {resolved.map((a) => (
             // Narrow (under 22rem): the title on its own line, the status and time under it. Wide: one row.
             <li key={a.id} data-kn-m={isFresh(a.id) ? "arrive" : undefined} className="flex items-start gap-2.5 px-4 py-2.5 @[22rem]:items-center">
               {avatar(a.actor, "size-6")}
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2.5">
-                <span className="min-w-0 leading-snug @[22rem]:flex-1">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 @[22rem]:flex-row @[22rem]:items-center @[22rem]:gap-2.5">
+                <span className="min-w-0 leading-snug [overflow-wrap:anywhere] @[22rem]:flex-1">
                   <span className="font-medium">{nameOf(a.actor)}</span> <span className="text-muted-foreground">· {a.title}</span>
                 </span>
-                <span className="flex flex-none items-center gap-2.5 text-xs">
+                <span className="flex flex-none items-center gap-2 text-xs">
                   <span
                     data-kn-m={isFresh(a.id) && a.decision !== "approved" ? "shake" : undefined}
-                    className={cn("inline-flex items-center gap-1 font-medium", a.decision === "approved" ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium",
+                      a.decision === "approved"
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "bg-red-500/10 text-red-700 dark:text-red-300",
+                    )}
                   >
                     {a.decision === "approved" && (
-                      <svg viewBox="0 0 16 16" aria-hidden="true" data-kn-m={isFresh(a.id) ? "confirm" : undefined} className="size-3.5">
-                        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      <svg viewBox="0 0 16 16" aria-hidden="true" data-kn-m={isFresh(a.id) ? "confirm" : undefined} className="size-3">
+                        <path d="M3.5 8.5l3 3 6-7" pathLength={1} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="kn-m-stroke" />
                       </svg>
                     )}
                     {a.decision === "approved" ? labels.approved : labels.denied}
                   </span>
-                  <span className="tabular-nums text-muted-foreground">{ago(now - (a.decidedAt ?? now))}</span>
+                  <span className="whitespace-nowrap tabular-nums text-muted-foreground">{ago(now - (a.decidedAt ?? now))}</span>
                 </span>
               </div>
             </li>

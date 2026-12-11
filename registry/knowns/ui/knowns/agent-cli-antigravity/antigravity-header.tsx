@@ -26,29 +26,29 @@ export function AntigravityHeader({ agent, model, cwd, ...welcome }: HarnessHead
             {w.logo}
           </span>
         ) : (
-          <AntigravityBlockMark className="h-[8em] w-[12ch]" />
+          <AntigravityBlockMark className="h-[8em] w-[12ch] shrink-0" />
         )}
-        <div className="min-w-0">
-        <p className="m-0 font-bold break-words text-[var(--cli-accent)]">
-          {w.product ?? `${name} CLI`} {w.version}
-        </p>
-        <div className="text-[var(--cli-muted)]">
-          {w.org && <p className="m-0 truncate">{w.org}</p>}
-          {model && <p className="m-0 truncate">{model}</p>}
-          {cwd && <p className="m-0 truncate">{cwd}</p>}
-        </div>
+        <div className="min-w-0 flex-1">
+          <p className="m-0 font-bold tabular-nums [overflow-wrap:anywhere] text-[var(--cli-accent)]">
+            {w.product ?? `${name} CLI`} {w.version}
+          </p>
+          <div className="min-w-0 text-[var(--cli-muted)]">
+            {w.org && <p className="m-0 [overflow-wrap:anywhere]">{w.org}</p>}
+            {model && <p className="m-0 tabular-nums [overflow-wrap:anywhere]">{model}</p>}
+            {cwd && <p className="m-0 [overflow-wrap:anywhere]">{cwd}</p>}
+          </div>
         </div>
       </div>
       {w.headline && (
         // The rail is the ┃ the CLI prints, one per line, not a border.
-        <div className="grid min-w-0 grid-cols-[2ch_minmax(0,1fr)]">
-          <span aria-hidden className="row-span-3 flex flex-col text-[var(--cli-news,var(--cli-warn))]">
+        <div className="grid min-w-0 grid-cols-[2ch_minmax(0,1fr)] border-t border-[var(--cli-border)]/50 pt-2">
+          <span aria-hidden className="row-span-3 flex select-none flex-col text-[var(--cli-news,var(--cli-warn))]">
             <span>┃</span>
             {w.subhead && <span>┃</span>}
             <span>┃</span>
           </span>
-          <p className="m-0 truncate font-bold">{w.headline}</p>
-          {w.subhead && <p className="m-0 truncate">{w.subhead}</p>}
+          <p className="m-0 font-bold [overflow-wrap:anywhere]">{w.headline}</p>
+          {w.subhead && <p className="m-0 [overflow-wrap:anywhere]">{w.subhead}</p>}
           <p className="m-0 text-[var(--cli-muted)]">esc to dismiss</p>
         </div>
       )}

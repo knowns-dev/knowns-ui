@@ -1,7 +1,7 @@
 "use client";
-/** @registry name="carousel" type="ui" title="Carousel" description="Slides in a row that snap into place: native scroll for touch and trackpad, arrow buttons, arrow keys, dots, one to four slides per view, instant with reduced motion." */
+/** @registry name="carousel" type="ui" title="Carousel" description="Slides in a row that snap into place: native scroll for touch and trackpad, arrow buttons, arrow keys, dots, one to four slides per view, an optional autoplay with a pause button, instant with reduced motion." */
 
-import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 import { activeIndex, stepIndex } from "./carousel-utils";
@@ -19,6 +19,14 @@ export interface CarouselProps {
   gap?: number;
   arrows?: boolean;
   dots?: boolean;
+  /**
+   * Move to the next slide every this many ms, back to the first after the last. A pause button joins the dots. It
+   * holds while the pointer is over the carousel, while focus is inside it and while the tab is hidden, and never runs
+   * with reduced motion.
+   */
+  autoplay?: number;
+  /** Where the dots, the pause button and the arrows sit: "split" (dots left, arrows right) or "center" (one group in the middle, the dots in a pill). Default "split". */
+  controls?: "split" | "center";
   /** Called with the index of the first slide in view. */
   onIndexChange?: (index: number) => void;
   className?: string;
@@ -30,14 +38,35 @@ const Chevron = ({ flip }: { flip?: boolean }) => (
   </svg>
 );
 
+const PauseGlyph = () => (
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+    <rect x="3.5" y="2.5" width="3" height="11" rx="1" />
+    <rect x="9.5" y="2.5" width="3" height="11" rx="1" />
+  </svg>
+);
+
+const PlayGlyph = () => (
+  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+    <path d="M5 2.8v10.4a.6.6 0 0 0 .9.5l8-5.2a.6.6 0 0 0 0-1L5.9 2.3a.6.6 0 0 0-.9.5z" />
+  </svg>
+);
+
 const ARROW = cn("flex size-8 items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-accent disabled:pointer-events-none disabled:opacity-40", focusRing);
+
+/** Re-reads prefers-reduced-motion when the setting changes. */
+function onReducedChange(cb: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
 
 /**
  * A row of slides on native scroll-snap, so a swipe, a trackpad and the wheel all work with no script, and the
  * arrows, the arrow keys (Left, Right, Home, End) and the dots only move the scroll position. The arrows glide the
  * row; with reduced motion they jump. The state is true at once: the index follows the scroll.
  */
-export function Carousel({ children, label, perView: perViewBase = 1, perViewWide, gap = 16, arrows = true, dots = true, onIndexChange, className }: CarouselProps) {
+export function Carousel({ children, label, perView: perViewBase = 1, perViewWide, gap = 16, arrows = true, dots = true, autoplay, controls = "split", onIndexChange, className }: CarouselProps) {
   const slides = Children.toArray(children);
   const count = slides.length;
   const scroller = useRef<HTMLUListElement>(null);
@@ -97,16 +126,46 @@ export function Carousel({ children, label, perView: perViewBase = 1, perViewWid
     goTo(to);
   };
 
+  // Autoplay: the person's pause wins; hover, focus inside and a hidden tab hold it; reduced motion turns it off.
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const reduced = useSyncExternalStore(onReducedChange, prefersReducedMotion, () => false);
+  const playing = !!autoplay && !reduced && !paused && !held;
+  const goToRef = useRef(goTo);
+  useLayoutEffect(() => {
+    goToRef.current = goTo;
+  });
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      goToRef.current(index >= last ? 0 : index + 1);
+    }, autoplay);
+    return () => clearTimeout(t);
+  }, [playing, index, last, autoplay]);
+  const showPause = !!autoplay && !reduced;
+
   const basis = `calc((100% - var(--knc-gap) * (var(--knc-pv) - 1)) / var(--knc-pv))`;
   const pages = last + 1;
 
   return (
-    <section role="region" aria-roledescription="carousel" aria-label={label} data-slot="carousel" className={cn("flex flex-col gap-3", className)}>
+    <section
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={label}
+      data-slot="carousel"
+      onPointerEnter={autoplay ? () => setHeld(true) : undefined}
+      onPointerLeave={autoplay ? () => setHeld(false) : undefined}
+      onFocus={autoplay ? () => setHeld(true) : undefined}
+      onBlur={autoplay ? (e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setHeld(false) : undefined}
+      className={cn("flex flex-col gap-3", className)}
+    >
       <ul
         ref={scroller}
         id={`${id}-track`}
         tabIndex={0}
         aria-label={`${label}, slides`}
+        aria-live={playing ? "off" : "polite"}
         onScroll={sync}
         onKeyDown={onKeyDown}
         style={{ gap, "--knc-gap": `${gap}px`, "--knc-pv-base": perViewBase, "--knc-pv-wide": perViewWide ?? perViewBase } as CSSProperties}
@@ -118,27 +177,36 @@ export function Carousel({ children, label, perView: perViewBase = 1, perViewWid
           </li>
         ))}
       </ul>
-      {(arrows || dots) && pages > 1 ? (
-        <div className="flex items-center justify-between gap-3">
+      {(arrows || dots || showPause) && pages > 1 ? (
+        <div className={cn("flex items-center gap-3", controls === "center" ? "justify-center" : "justify-between")}>
           {dots ? (
-            <div className="flex items-center gap-1.5" role="group" aria-label="Choose slide">
+            <div className={cn("flex items-center gap-1.5", controls === "center" && "h-11 rounded-full bg-muted px-3")} role="group" aria-label="Choose slide">
               {Array.from({ length: pages }, (_, i) => (
                 <button key={i} type="button" aria-label={`Go to slide ${i + 1}`} aria-current={i === index ? "true" : undefined} onClick={() => goTo(i)} className={cn("group flex size-5 items-center justify-center rounded-full", focusRing)}>
-                  <span className={cn("block h-1.5 rounded-full transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", i === index ? "w-4 bg-foreground" : "w-1.5 bg-border group-hover:bg-muted-foreground")} />
+                  <span className={cn("block h-1.5 rounded-full transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", i === index ? (controls === "center" ? "w-6 bg-foreground" : "w-4 bg-foreground") : "w-1.5 bg-border group-hover:bg-muted-foreground", controls === "center" && i !== index && "bg-muted-foreground/40")} />
                 </button>
               ))}
             </div>
           ) : (
-            <span />
+            controls !== "center" && <span />
           )}
-          {arrows ? (
+          {showPause || arrows ? (
             <div className="flex items-center gap-2">
-              <button type="button" aria-label="Previous slide" aria-controls={`${id}-track`} disabled={index <= 0} onClick={() => goTo(index - 1)} className={ARROW}>
-                <Chevron flip />
-              </button>
-              <button type="button" aria-label="Next slide" aria-controls={`${id}-track`} disabled={index >= last} onClick={() => goTo(index + 1)} className={ARROW}>
-                <Chevron />
-              </button>
+              {showPause ? (
+                <button type="button" aria-label={paused ? "Play slides" : "Pause slides"} aria-pressed={paused} aria-controls={`${id}-track`} onClick={() => setPaused((p) => !p)} className={cn(controls === "center" ? "flex size-11 items-center justify-center rounded-full bg-muted text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-accent" : ARROW, focusRing)}>
+                  {paused ? <PlayGlyph /> : <PauseGlyph />}
+                </button>
+              ) : null}
+              {arrows ? (
+                <>
+                  <button type="button" aria-label="Previous slide" aria-controls={`${id}-track`} disabled={index <= 0} onClick={() => goTo(index - 1)} className={ARROW}>
+                    <Chevron flip />
+                  </button>
+                  <button type="button" aria-label="Next slide" aria-controls={`${id}-track`} disabled={index >= last} onClick={() => goTo(index + 1)} className={ARROW}>
+                    <Chevron />
+                  </button>
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -2,7 +2,7 @@
 /** @registry name="code-block" type="ui" title="Code Block" description="Code with syntax colours, a copy button, filename and language label, line numbers, highlighted lines, a wrap toggle and long-output collapse. No highlighter dependency, and a slot for Shiki." */
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { cn, focusRing, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
+import { cn, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
 import { Fold, MotionStyle } from "@/registry/knowns/lib/knowns/motion";
 import { TOKEN_CLASS, gutterWidth, languageLabel, parseLineSpec, tokenize, trimCode, visibleCount, type CodeLines } from "./code-block-utils";
 
@@ -74,9 +74,9 @@ const WrapIcon = () => (
 );
 
 const toolbar = cn(
-  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] px-2 text-[12.5px] font-medium text-muted-foreground transition-colors ease-(--kn-ease-out) duration-(--kn-dur-fast)",
-  "hover:bg-foreground/[0.06] hover:text-foreground aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground pointer-coarse:h-9 [&_svg]:size-3.5",
-  focusRing,
+  "inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] px-2 text-[12.5px] font-medium text-muted-foreground transition-[background-color,color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]",
+  "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.06] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground pointer-coarse:h-9 [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
 );
 
 /**
@@ -190,14 +190,14 @@ export function CodeBlock({
   };
 
   return (
-    <figure data-slot="code-block" className={cn("m-0 min-w-0 overflow-hidden text-foreground", !flush && "rounded-[12px] border border-border bg-muted/50 dark:bg-muted/30", className)}>
+    <figure data-slot="code-block" className={cn("m-0 min-w-0 overflow-hidden text-foreground", !flush && "rounded-[12px] border border-border bg-muted/50 shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)] dark:bg-muted/30", className)}>
       {animateFold && <MotionStyle />}
       {hasHeader && (
         <figcaption className={cn("flex items-center gap-2 py-1 pr-1.5", flush ? "min-h-8 pl-3.5" : "min-h-10 border-b border-border pl-3.5")}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {icon && <span className="flex-none text-muted-foreground [&_svg]:size-3.5">{icon}</span>}
-            {filename && <span className="truncate font-mono text-[12.5px] text-foreground">{filename}</span>}
-            {label && <span className={cn("flex-none text-[12px] text-muted-foreground", filename && "before:mr-2 before:text-border before:content-['/']")}>{label}</span>}
+            {filename && <span className="min-w-0 truncate font-mono text-[12.5px] text-foreground">{filename}</span>}
+            {label && <span className={cn("text-[12px] text-muted-foreground", filename ? "max-w-[40%] flex-none truncate before:mr-2 before:text-border before:content-['/']" : "min-w-0 truncate")}>{label}</span>}
           </div>
           <div className="flex flex-none items-center gap-0.5">
             {wrapToggle && (
@@ -217,9 +217,9 @@ export function CodeBlock({
               </button>
             )}
             {copy && (
-              <button type="button" onClick={doCopy} aria-label={copied ? "Copied to clipboard" : "Copy code"} className={toolbar}>
+              <button type="button" onClick={doCopy} aria-label={copied ? "Copied to clipboard" : "Copy code"} className={cn(toolbar, "min-w-[4.75rem]", copied && "text-emerald-700 dark:text-emerald-400")}>
                 {copied ? <CheckIcon /> : <CopyIcon />}
-                <span className="min-w-[2.9rem] text-left">{copied ? "Copied" : "Copy"}</span>
+                <span className="min-w-[3.1rem] text-left">{copied ? "Copied" : "Copy"}</span>
               </button>
             )}
           </div>
@@ -236,7 +236,7 @@ export function CodeBlock({
         role="region"
         aria-label={regionName}
         tabIndex={0}
-        className={cn("overflow-x-auto focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", wrapped && "overflow-x-hidden", maxHeight !== undefined && "overflow-y-auto")}
+        className={cn("overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70", wrapped && "overflow-x-hidden", maxHeight !== undefined && "overflow-y-auto")}
       >
         <pre className={cn("m-0 py-3 font-mono text-[12.5px] leading-[1.7] text-foreground", wrapped ? "w-full" : "w-max min-w-full")}>
           <code className="block">
@@ -259,7 +259,7 @@ export function CodeBlock({
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => setExpanded(!expanded)}
-          className={cn("flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border text-[12.5px] font-medium text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-foreground/[0.04] hover:text-foreground", focusRing, "focus-visible:-outline-offset-2")}
+          className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border text-[12.5px] font-medium text-muted-foreground tabular-nums transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.04] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
         >
           {expanded ? "Show less" : `Show ${hidden} more ${hidden === 1 ? "line" : "lines"}`}
           <svg {...svg} className={cn("size-3.5 transition-transform ease-(--kn-ease-out) duration-(--kn-dur) motion-reduce:transition-none", expanded && "rotate-180")}>

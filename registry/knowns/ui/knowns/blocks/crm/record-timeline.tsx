@@ -59,6 +59,10 @@ const ICON: Record<EventKind, string> = {
   meeting: "M3 4.5h10v8.5H3zM3 7.5h10M5.5 2.5v3M10.5 2.5v3",
   note: "M3.5 2.5h9v11h-9zM5.5 6h5M5.5 8.5h5M5.5 11h3",
   stage: "M3 8h8M8.5 4.5 12 8l-3.5 3.5",
+  order: "M3 4.5h10l-1 8.5H4zM5.5 4.5a2.5 2.5 0 0 1 5 0",
+  payment: "M2 4.5h12v7H2zM2 7h12M4.5 9.5h2.5",
+  refund: "M5.5 5 3 7.5 5.5 10M3 7.5h7a3 3 0 0 1 0 6H8",
+  shipment: "M1.5 4.5h8v6.5h-8zM9.5 7h3l2 2v2h-5M4 13a1.25 1.25 0 1 0 0-.01M11.5 13a1.25 1.25 0 1 0 0-.01",
 };
 const TINT: Record<EventKind, string> = {
   email: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
@@ -66,6 +70,10 @@ const TINT: Record<EventKind, string> = {
   meeting: "bg-pink-500/12 text-pink-700 dark:text-pink-300",
   note: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
   stage: "bg-primary/10 text-primary",
+  order: "bg-primary/10 text-primary",
+  payment: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+  refund: "bg-red-500/10 text-red-700 dark:text-red-300",
+  shipment: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
 };
 
 const Glyph = ({ kind }: { kind: EventKind }) => (
@@ -86,7 +94,7 @@ function EventRow({ e, timeZone, avatarFor }: { e: TimelineEvent; timeZone: stri
       <Glyph kind={e.kind} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 text-[13px] leading-snug font-medium">
+          <p className="min-w-0 text-[13px] leading-snug font-medium [overflow-wrap:anywhere]">
             <span className="sr-only">{KIND_LABEL[e.kind]}: </span>
             {e.kind === "stage" && e.from && e.to ? (
               <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -103,7 +111,7 @@ function EventRow({ e, timeZone, avatarFor }: { e: TimelineEvent; timeZone: stri
               e.title
             )}
           </p>
-          <time dateTime={e.at} className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+          <time dateTime={e.at} className="shrink-0 whitespace-nowrap text-[12px] text-muted-foreground tabular-nums">
             {timeText(e.at, timeZone)}
           </time>
         </div>
@@ -115,11 +123,11 @@ function EventRow({ e, timeZone, avatarFor }: { e: TimelineEvent; timeZone: stri
         )}
         {e.body && (
           <>
-            <p id={bodyId} className={cn("mt-1.5 text-[13px] leading-relaxed whitespace-pre-line text-foreground/85", long && !open && "line-clamp-3")}>
+            <p id={bodyId} className={cn("mt-1.5 text-[13px] leading-relaxed whitespace-pre-line text-foreground/85 [overflow-wrap:anywhere]", long && !open && "line-clamp-3")}>
               {e.body}
             </p>
             {long && (
-              <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)} className="mt-1 rounded-sm text-[12px] font-medium text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)} className="mt-1 rounded-sm text-[12px] font-medium text-muted-foreground underline-offset-2 outline-none transition-[color,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                 {open ? "Show less" : "Show more"}
               </button>
             )}
@@ -175,12 +183,12 @@ export function RecordTimeline({ events, today, timeZone = "UTC", order = "newes
   };
 
   return (
-    <section className={cn("flex flex-col gap-4", className)} aria-label={typeof title === "string" ? title : "Record timeline"}>
-      {title && <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>}
+    <section className={cn("flex min-w-0 flex-col gap-4", className)} aria-label={typeof title === "string" ? title : "Record timeline"}>
+      {title && <h2 className="text-[15px] font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h2>}
 
       {onAddNote && (
         <form
-          className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-xs"
+          className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -211,7 +219,7 @@ export function RecordTimeline({ events, today, timeZone = "UTC", order = "newes
             <p className={cn("text-[12px]", error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")} role={error ? "alert" : undefined}>
               {error ?? "Ctrl or Cmd with Enter to add"}
             </p>
-            <Button type="submit" size="sm" loading={saving} disabled={!toSend}>
+            <Button type="submit" size="sm" loading={saving} disabled={!toSend} className="min-w-[5.25rem] transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97]">
               Add note
             </Button>
           </div>

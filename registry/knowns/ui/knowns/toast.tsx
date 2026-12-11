@@ -176,13 +176,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 // Clip only the bottom (what would hang below the front); the sides and top leave room for the shadow.
                 clipPath: `inset(-32px -32px ${pose.clip > 0 ? pose.clip : -32}px -32px)`,
                 zIndex: 10 - k,
+                // A throw carries the hand's speed, so it leaves on ease-out (a spring from rest would start slow).
                 transitionDuration: throwMs !== undefined ? `${throwMs}ms` : undefined,
+                transitionTimingFunction: throwMs !== undefined ? "var(--kn-ease-out)" : undefined,
               }}
               className={cn(
-                // Stack moves (a new toast pushing the others back, the spread on hover) ride one ease-out on the slow
-                // tier; the drag follows the hand with no transition; the enter rises from below.
-                "pointer-events-auto absolute inset-x-0 bottom-0 origin-top touch-pan-y transition-[opacity,translate,transform,clip-path] duration-(--kn-dur-slow) ease-(--kn-ease-out) select-none",
-                "starting:translate-y-4 starting:opacity-0 data-[state=closed]:pointer-events-none data-[state=closed]:translate-y-1 data-[state=closed]:duration-(--kn-dur-fast) data-[dragging]:transition-none motion-reduce:transition-none",
+                // Stack moves (a new toast pushing the others back, the spread on hover) and the enter from below ride
+                // the glide spring, so a hover that leaves mid-spread turns back without a jump; the exit falls the way
+                // it came on the short ease-out; the drag follows the hand with no transition.
+                "pointer-events-auto absolute inset-x-0 bottom-0 origin-top touch-pan-y transition-[opacity,translate,transform,clip-path] duration-(--kn-dur-glide) ease-(--kn-ease-glide) select-none",
+                "starting:translate-y-4 starting:opacity-0 data-[state=closed]:pointer-events-none data-[state=closed]:translate-y-1 data-[state=closed]:duration-(--kn-dur-fast) data-[state=closed]:ease-(--kn-ease-out) data-[dragging]:transition-none motion-reduce:transition-none",
                 FLOAT_SURFACE,
               )}
             >

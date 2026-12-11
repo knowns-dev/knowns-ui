@@ -150,8 +150,12 @@ export function AccordionContent({ children, className }: { children: ReactNode;
       role="region"
       inert={!on}
       className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-(--kn-dur) ease-(--kn-ease-out) motion-reduce:transition-none",
-        on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        // Opening: the height rides the glide spring (it settles, it does not stop) and the text fades in on --kn-dur.
+        // Closing: both on the short ease-out, so a section goes out of the way fast.
+        "grid motion-reduce:transition-none",
+        on
+          ? "grid-rows-[1fr] opacity-100 [transition:grid-template-rows_var(--kn-dur-glide)_var(--kn-ease-glide),opacity_var(--kn-dur)_var(--kn-ease-out)]"
+          : "grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--kn-dur-fast) ease-(--kn-ease-out)",
       )}
     >
       <div className="min-h-0 overflow-hidden">
