@@ -45,15 +45,15 @@ interface BrushProfile {
   steps: number;
 }
 
-const MAX_STROKES = 135000;
-const SEGS = 5;
+const MAX_STROKES = 165000;
+const SEGS = 6;
 const SIM_DT = 1 / 120;
 
 const BRUSHES: Record<Exclude<LeafShadowVariant, "paper">, BrushProfile> = {
   grass: {
-    count: 135000,
-    len: 0.058,
-    wid: 0.0018,
+    count: 165000,
+    len: 0.060,
+    wid: 0.0017,
     ang: 0.12,
     spread: 0.56,
     curve: 0.22,
@@ -90,9 +90,9 @@ const BRUSHES: Record<Exclude<LeafShadowVariant, "paper">, BrushProfile> = {
     steps: 0,
   },
   meadow: {
-    count: 135000,
-    len: 0.06,
-    wid: 0.0018,
+    count: 165000,
+    len: 0.060,
+    wid: 0.0017,
     ang: 0.1,
     spread: 0.56,
     curve: 0.22,
@@ -125,6 +125,17 @@ float vnoise(vec2 p) {
 
 vec2 vnoise2(vec2 p) {
   return vec2(vnoise(p), vnoise(p + vec2(27.3, 13.7))) - 0.5;
+}
+
+
+const float SHADOW_TEX_ASPECT = 768.0 / 576.0;
+
+vec2 coverShadowUv(vec2 uv, float aspect) {
+  float a = max(0.2, aspect);
+  vec2 s = a < SHADOW_TEX_ASPECT
+    ? vec2(a / SHADOW_TEX_ASPECT, 1.0)
+    : vec2(1.0, SHADOW_TEX_ASPECT / a);
+  return (uv - 0.5) * s + 0.5;
 }
 
 const vec2 BREEZE_AXIS = vec2(0.966, 0.258);
@@ -307,10 +318,9 @@ void main() {
   vec2 bent = lean * uBend * 2.35 * (0.56 + 0.88 * aAttr.z) * s * s * (3.0 - s) * 0.5;
   pos += bent - dir * 0.58 * dot(bent, bent) / max(0.001, bladeLen);
 
-  /* Sample shadow along the actual ribbon vertex so crisp leaf silhouettes drape across individual blades */
-  vec2 posUv = vec2(pos.x / max(0.2, uAspect), pos.y);
-  vec2 uv = mix(rootUv, posUv, 0.78);
-  vec2 sampleWorldP = vec2(uv.x * uAspect, uv.y);
+  /* Sample shadow at rootUv so each individual blade carries one coherent hue from root to tip */
+  vec2 uv = rootUv;
+  vec2 sampleWorldP = worldP;
 
   /* Interactive breeze nudge on overhead leaf shadow */
   vec2 gustShift = vec2(0.0);
@@ -323,16 +333,17 @@ void main() {
   }
   gustShift += (evalClickWave(uv, uRipple0, uAspect) + evalClickWave(uv, uRipple1, uAspect) + evalClickWave(uv, uRipple2, uAspect)) * 0.018;
 
-  /* Sample two independent botanical canopy layers: R = crisp near twigs, G = soft high canopy */
+  /* Sample two drifting soft optical canopy layers (B channel) so dappled sunlight breathes across grass tufts */
   vec2 d1 = (canopyDrift(sampleWorldP, uTime, uWind, uAspect, 0.0) - gustShift) / vec2(max(0.2, uAspect), 1.0);
   vec2 d2 = (canopyDrift(sampleWorldP, uTime, uWind, uAspect, 1.0) - gustShift * 0.65) / vec2(max(0.2, uAspect), 1.0);
-  float sNear = textureLod(uShadowTex, clamp(uv + d1, 0.0, 1.0), 0.0).r;
-  float sHigh = textureLod(uShadowTex, clamp(uv + d2, 0.0, 1.0), 0.0).g;
+  float sA = textureLod(uShadowTex, clamp(coverShadowUv(uv + d1, uAspect), 0.0, 1.0), 0.0).b;
+  float sB = textureLod(uShadowTex, clamp(coverShadowUv(uv + d2, uAspect), 0.0, 1.0), 0.0).b;
 
-  /* True optical light transmittance: dappled flecks organically open and close with zero ghosting */
-  float lightVal = sNear * mix(1.0, sHigh, 0.72);
-  lightVal *= 1.0 + 0.028 * uWind * sin(uTime * 0.37 + sampleWorldP.x * 0.6);
-  float L = smoothstep(0.08, 0.86, lightVal);
+  /* Optical canopy aperture breathing: sunlit pools organically open and close as overlapping boughs sway */
+  float open = smoothstep(0.25, 0.75, vnoise(sampleWorldP * 3.0 + vec2(uTime * 0.25, uTime * 0.18)));
+  float lightVal = mix(min(sA, sB), max(sA, sB), mix(0.30, 0.70, open));
+  lightVal *= 1.0 + 0.04 * uWind * sin(uTime * 0.37);
+  float L = smoothstep(0.07, 0.76, lightVal);
 
   /* Individual blade hue/light variation + sunlit sheen when wind bends blades flat */
   L = clamp(L + (aAttr.x - 0.5) * 0.14 + 0.075 * min(length(lean), 1.0) * min(uBend * 48.0, 1.0), 0.0, 1.0);
@@ -464,8 +475,8 @@ void main() {
   /* Sample independent near (R) and high (G) canopy lightmap channels for zero-ghosting dappled light */
   vec2 d1 = (canopyDrift(worldP, uTime, uWind, uAspect, 0.0) - gustShift) / vec2(max(0.2, uAspect), 1.0);
   vec2 d2 = (canopyDrift(worldP, uTime, uWind, uAspect, 1.0) - gustShift * 0.65) / vec2(max(0.2, uAspect), 1.0);
-  float sNear = texture(uShadowTex, clamp(uv + d1, 0.0, 1.0)).r;
-  float sHigh = texture(uShadowTex, clamp(uv + d2, 0.0, 1.0)).g;
+  float sNear = texture(uShadowTex, clamp(coverShadowUv(uv + d1, uAspect), 0.0, 1.0)).r;
+  float sHigh = texture(uShadowTex, clamp(coverShadowUv(uv + d2, uAspect), 0.0, 1.0)).g;
 
   float lightVal = sNear * mix(1.0, sHigh, 0.72);
   lightVal *= 1.0 + 0.028 * uWind * sin(uTime * 0.37 + worldP.x * 0.6);
@@ -979,19 +990,151 @@ export function bakeBotanicalShadowMap(density: number, softness: number, angleD
     seed * 13007 + 9173,
   );
 
-  // Pack R (near crisp canopy) and G (high soft canopy) into a single RGBA texture canvas
+  // Soft optical canopy (B) for tactile grass/meadow/crayon/pastel surfaces:
+  // Continuous multi-octave domain-warped fBm canopy light field (100% procedural, zero circles, zero detached dots!).
+  // Produces photographic tall-tree light transmittance: deep overhanging shade in upper-right, wide organically
+  // dappled mid-tone transition across center-right, and gentle anisotropic branch ripples sweeping across the sunlit left meadow.
+  const softCv = document.createElement("canvas");
+  softCv.width = w;
+  softCv.height = h;
+  const softCtx = softCv.getContext("2d");
+  if (softCtx) {
+    const sw = 256;
+    const sh = 192;
+    const rawCv = document.createElement("canvas");
+    rawCv.width = sw;
+    rawCv.height = sh;
+    const rctx = rawCv.getContext("2d");
+    if (rctx) {
+      const img = rctx.createImageData(sw, sh);
+      const data = img.data;
+
+      // Fast deterministic 2D value noise & fBm seeded by component seed
+      const sOffX = ((seed * 127.1) % 500) + 17.3;
+      const sOffY = ((seed * 311.7) % 500) + 43.9;
+      const hash2 = (ix: number, iy: number) => {
+        const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 19.19) * 43758.5453123;
+        return n - Math.floor(n);
+      };
+      const vnoise = (x: number, y: number) => {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const a = hash2(ix, iy);
+        const b = hash2(ix + 1, iy);
+        const c = hash2(ix, iy + 1);
+        const d = hash2(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      };
+      const fbm = (x: number, y: number, oct: number) => {
+        let val = 0;
+        let amp = 0.5;
+        let freq = 1;
+        for (let o = 0; o < oct; o++) {
+          val += amp * vnoise(x * freq, y * freq);
+          // Slight octave rotation prevents axis-aligned grid artifacts
+          const nx = x * 0.8 - y * 0.6;
+          const ny = x * 0.6 + y * 0.8;
+          x = nx;
+          y = ny;
+          freq *= 2.04;
+          amp *= 0.5;
+        }
+        return val;
+      };
+      const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+      const sstep = (e0: number, e1: number, x: number) => {
+        const t = clamp01((x - e0) / (e1 - e0));
+        return t * t * (3 - 2 * t);
+      };
+
+      const ca = Math.cos(relRad * 0.45);
+      const sa = Math.sin(relRad * 0.45);
+      const densBias = (density - 0.55) * 0.52;
+
+      for (let py = 0; py < sh; py++) {
+        const v0 = py / (sh - 1);
+        for (let px = 0; px < sw; px++) {
+          const u0 = px / (sw - 1);
+          // Rotate slightly around center for angle prop
+          const ru = (u0 - 0.5) * ca - (v0 - 0.5) * sa + 0.5;
+          const rv = (u0 - 0.5) * sa + (v0 - 0.5) * ca + 0.5;
+
+          // 1. Domain warp so every canopy contour bends like real foliage clusters
+          const wx = (fbm(ru * 2.6 + sOffX, rv * 2.6 + sOffY, 3) - 0.5) * 0.42;
+          const wy = (fbm(ru * 2.6 + sOffX + 11.4, rv * 2.6 + sOffY + 7.2, 3) - 0.5) * 0.42;
+          const u = ru + wx;
+          const v = rv + wy;
+
+          // 2. Macro asymmetric canopy envelope: deep forest crown across upper-right & mid-right, open sunlit clearing in lower-left
+          const diag = u * 0.96 + (1 - v) * 0.76 - 0.44;
+          const crownMass = sstep(-0.34, 0.66, diag + (fbm(u * 2.1 + 3.1, v * 2.1 + 5.7, 3) - 0.5) * 0.64 + densBias);
+
+          // 3. Multi-frequency organic foliage clumps & irregular sunlit bokeh gaps across center & lower-right
+          const foliageA = fbm(u * 4.2 + sOffX * 0.3, v * 4.2 + sOffY * 0.3, 4);
+          const foliageB = fbm((u + 0.35) * 7.4 + sOffY * 0.2, (v - 0.2) * 7.4 + sOffX * 0.2, 3);
+          const dapple = foliageA * 0.62 + foliageB * 0.38;
+
+          // 4. Anisotropic horizontal-diagonal branch ribbons rippling gracefully across the sunlit upper-left & mid-left meadow
+          const bu = ru * 0.93 + rv * 0.36;
+          const bv = -ru * 0.36 + rv * 0.93;
+          const bWarp = (fbm(ru * 2.8 + 21.0, rv * 2.8 + 9.0, 3) - 0.5) * 0.38;
+          const streakNoise = fbm(bu * 1.9 + bWarp + 4.0, bv * 6.8 + bWarp * 1.3 + 13.0, 3);
+          const leftRibbon = sstep(0.39, 0.72, streakNoise) * (1 - u0 * 0.32) * (0.82 - v0 * 0.26);
+
+          // Subtle lower-left / bottom meadow grounding shade
+          const bottomEdge = sstep(0.68, 1.0, v0 + (foliageA - 0.5) * 0.28) * 0.34;
+
+          // 5. Combine into rich continuous optical shade density (0 = full warm sun, 1 = deep forest shade)
+          // Broad dappled transition spans center & lower-right with lush mid-tone green interplay
+          let shade = crownMass * (0.28 + 1.04 * sstep(0.24, 0.72, dapple));
+
+          // Deep cohesive upper-right canopy massing (solid deep forest green with 1-2 soft sunlit glints)
+          const topRightCore = sstep(0.32, 0.84, u0 * 0.76 + (1 - v0) * 0.72 - 0.36) * sstep(0.14, 0.48, dapple);
+          shade = Math.max(shade, topRightCore * 0.98);
+
+          // Weave graceful branch ribbons into the sunlit left half so zero areas look flat
+          shade = Math.max(shade, leftRibbon * (0.58 + 0.62 * foliageA));
+          shade = Math.min(1, shade + bottomEdge * (1 - shade * 0.65));
+
+          // Convert to optical transmittance (1 = bright warm sun, 0 = deep forest shade)
+          const light = clamp01(1 - shade);
+          const lum = Math.round(clamp01(Math.pow(light, 0.96)) * 255);
+
+          const idx = (py * sw + px) * 4;
+          data[idx] = lum;
+          data[idx + 1] = lum;
+          data[idx + 2] = lum;
+          data[idx + 3] = 255;
+        }
+      }
+      rctx.putImageData(img, 0, 0);
+
+      // Upscale smoothly with gentle solar penumbra blur (eliminates pixel edges while keeping rich mid-tone branch ribbons)
+      const penumbra = Math.round(4 + softness * 6);
+      softCtx.imageSmoothingEnabled = true;
+      softCtx.imageSmoothingQuality = "high";
+      softCtx.filter = `blur(${penumbra}px)`;
+      softCtx.drawImage(rawCv, 0, 0, w, h);
+      softCtx.filter = "none";
+    }
+  }
+
+  // Pack R (near crisp canopy for paper), G (high soft canopy for paper), and B (broad optical canopy for grass/meadow)
   try {
     const nearData = nearCtx.getImageData(0, 0, w, h).data;
     const highData = highCtx.getImageData(0, 0, w, h).data;
+    const softData = softCtx ? softCtx.getImageData(0, 0, w, h).data : highData;
     const packed = outCtx.createImageData(w, h);
     const dst = packed.data;
     const total = w * h * 4;
     for (let i = 0; i < total; i += 4) {
-      const r = nearData[i]!;
-      const g = highData[i]!;
-      dst[i] = r;
-      dst[i + 1] = g;
-      dst[i + 2] = Math.round(r * (0.28 + 0.72 * (g / 255)));
+      dst[i] = nearData[i]!;
+      dst[i + 1] = highData[i]!;
+      dst[i + 2] = softData[i]!;
       dst[i + 3] = 255;
     }
     outCtx.putImageData(packed, 0, 0);

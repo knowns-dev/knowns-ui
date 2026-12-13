@@ -10,6 +10,10 @@ export interface SegmentedOption {
   value: string;
   label: ReactNode;
   icon?: ReactNode;
+  /** Optional native hover tooltip (useful for icon-only options). */
+  title?: string;
+  /** Optional explicit accessible name for icon-only options. */
+  ariaLabel?: string;
   /** `role="tablist"` only: the id of this tab, so a panel can point back with aria-labelledby. */
   id?: string;
   /** `role="tablist"` only: the id of the panel this tab controls (aria-controls). */
@@ -154,6 +158,8 @@ export function SegmentedControl({
             aria-checked={tabs ? undefined : on}
             aria-selected={tabs ? on : undefined}
             aria-controls={tabs ? o.controls : undefined}
+            aria-label={o.ariaLabel}
+            title={o.title}
             data-value={o.value}
             name={tabs ? undefined : name}
             disabled={disabled}

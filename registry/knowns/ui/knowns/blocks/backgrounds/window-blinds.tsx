@@ -1,78 +1,63 @@
 "use client";
-/** @registry name="window-blinds" type="block" title="Window Blinds" description="Late-afternoon sunlight streaming through angled wooden Venetian blinds onto a textured limewash wall, with warm directional beams, cool indirect bounce shadows, sunlit drifting dust motes, pointer slat tilt, and click breeze ripples. Zero-dependency WebGL2 shader with WebGL1 and Canvas 2D fallbacks, optional organic gallery edge, offscreen pause, and a still composed frame under reduced motion." */
+/** @registry name="window-blinds" type="block" title="Window Blinds" description="Pure-CSS sunlit window background with diagonal perspective Venetian blind shadows, layered swaying botanical leaf cutouts, tactile plaster grain, optional organic gallery edge, and a smooth Day to Golden Sunset to Midnight Night sweep. Zero WebGL, instant first paint, GPU-composited motion paused offscreen and under reduced motion." */
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 import { BackgroundFrame } from "./background-frame";
-import { fitCanvas, watchTheme } from "./bg-canvas";
-import { intensityScale, mulberry32, speedScale, type BgFocus, type BgMask } from "./bg-utils";
-import { createBlindsWebGLRenderer, type BlindsWebGLRenderer } from "./window-blinds-shader";
+import { watchTheme } from "./bg-canvas";
+import { intensityScale, speedScale, type BgFocus, type BgMask } from "./bg-utils";
 import {
-  clamp,
-  clampAngle,
+  BLINDS_MOODS,
+  blindsBlurPx,
+  blindsRigTransform,
   clampOpenness,
   clampSlats,
   clampSoftness,
   clampWind,
-  createDustMotes,
-  evalMotePosition,
-  evaluateBlindsLight,
-  mixRgb,
-  resolveBlindsPalette,
-  rgbCss,
-  RIPPLE_LIFETIME,
-  stepBlindPointer,
-  type BlindPointerState,
-  type BlindRipple,
+  organicDecklePoints,
+  resolveBlindsTime,
+  resolveSweepDirection,
+  slatGradientCss,
+  swayDurations,
+  type ResolvedBlindsTime,
+  type SweepDirection,
   type WindowBlindsEdge,
-  type WindowBlindsPalette,
-  type WindowBlindsVariant,
+  type WindowBlindsTime,
 } from "./window-blinds-utils";
 
-export type { WindowBlindsEdge, WindowBlindsVariant } from "./window-blinds-utils";
+export type { ResolvedBlindsTime, WindowBlindsEdge, WindowBlindsTime } from "./window-blinds-utils";
 
 export interface WindowBlindsProps {
-  /** Curated light-and-dark architectural mood palette. Default "golden". */
-  variant?: WindowBlindsVariant;
-  /** Slat openness from 0.15 (narrow slits) to 0.9 (wide sunlit bands). Default 0.58. */
-  openness?: number;
-  /** Sunlight beam angle in degrees (-45 to 45). Default 24. */
-  angle?: number;
-  /** Number of Venetian blind slats across the wall (5 to 16). Default 9. */
+  /** Lighting state: "auto" follows Light ("day") and Dark ("night"); explicit "day", "sunset", or "night" overrides theme. Default "auto". */
+  time?: WindowBlindsTime;
+  /** Layered swaying botanical leaf and branch shadows crossing the blinds. Default true. */
+  leaves?: boolean;
+  /** Number of Venetian blind slats across the window pane (6 to 20). Default 12. */
   slats?: number;
-  /** Optical penumbra feathering from 0 (crisp noon) to 1 (soft afternoon). Default 0.55. */
+  /** Slat openness from 0.15 (narrow slits) to 0.9 (wide open light). Default 0.58. */
+  openness?: number;
+  /** Optical penumbra blur softness (0 to 1). Default 0.55. */
   softness?: number;
-  /** Organic breeze micro-sway amplitude (0 to 1). Default 0.45. */
+  /** Organic breeze sway amplitude for the botanical leaf layers (0 to 1). Default 0.5. */
   wind?: number;
-  /** Slowly drifting micro dust motes brightening inside sunlit beams. Default true. */
-  dust?: boolean;
-  /** Edge framing: "none" fills edge-to-edge; "organic" feathers a handmade gallery paper border. Default "none". */
+  /** Edge framing: "none" fills edge-to-edge; "organic" frames with a torn handmade paper deckle edge. Default "none". */
   edge?: WindowBlindsEdge;
-  /** Pointer smoothly tilts slat openness and angle; click sends a damped breeze ripple down the slats. Default true. */
-  interactive?: boolean;
-  /** Motion speed multiplier (0 to 4). 0 holds a single composed frame. Default 1. */
+  /** Breeze speed multiplier (0 to 4). 0 holds leaves still. Default 1. */
   speed?: number;
-  /** Overall light-shadow contrast intensity (0 to 1.5). Default 1. */
+  /** Shadow and light-slit contrast intensity (0 to 1.5). Default 1. */
   intensity?: number;
   /** Optional edge fade mask. Default "none". */
   mask?: BgMask;
   /** Optional quiet focus zone behind copy. Default "none". */
   focus?: BgFocus;
-  /** Freezes on one composed frame with zero animation loop. Default false. */
+  /** Pauses leaf breeze motion (also pauses offscreen, in hidden tabs, and under prefers-reduced-motion). Default false. */
   paused?: boolean;
-  /** Deterministic seed for wall grain, dust motes and slat variation. Default 19. */
+  /** Deterministic seed for organic edge framing. Default 19. */
   seed?: number;
   /** Optional foreground content rendered above the sunlit wall. */
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-}
-
-function makeCanvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return c;
 }
 
 function isDarkScope(el: HTMLElement): boolean {
@@ -81,100 +66,167 @@ function isDarkScope(el: HTMLElement): boolean {
   return document.documentElement.classList.contains("dark");
 }
 
-/** Bakes a static procedural limewash plaster grain overlay for the Canvas 2D fallback (zero flicker). */
-function bakeGrain2D(w: number, h: number, seed: number): HTMLCanvasElement {
-  const gw = Math.max(64, Math.min(360, Math.round(w * 0.45)));
-  const gh = Math.max(64, Math.min(280, Math.round(h * 0.45)));
-  const cv = makeCanvas(gw, gh);
-  const ctx = cv.getContext("2d");
-  if (!ctx) return cv;
-  const rng = mulberry32(seed * 31 + 409);
-
-  // Broad limewash clouds
-  const clouds = 28;
-  for (let i = 0; i < clouds; i++) {
-    const x = rng() * gw;
-    const y = rng() * gh;
-    const r = (0.14 + rng() * 0.28) * Math.max(gw, gh);
-    const light = rng() > 0.5;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, light ? "rgb(255 255 255 / 0.045)" : "rgb(0 0 0 / 0.04)");
-    g.addColorStop(1, "rgb(0 0 0 / 0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, gw, gh);
+const WINDOW_BLINDS_CSS = `
+@keyframes kn-wb-sway-a {
+  0% { transform: translate3d(0px, 0px, 0) rotate(calc(-1.8deg * var(--knwb-wind, 0.5))); }
+  50% { transform: translate3d(calc(-10px * var(--knwb-wind, 0.5)), calc(5px * var(--knwb-wind, 0.5)), 0) rotate(calc(2.1deg * var(--knwb-wind, 0.5))); }
+  100% { transform: translate3d(calc(4px * var(--knwb-wind, 0.5)), calc(-3px * var(--knwb-wind, 0.5)), 0) rotate(calc(-1.4deg * var(--knwb-wind, 0.5))); }
+}
+@keyframes kn-wb-sway-b {
+  0% { transform: translate3d(0px, 0px, 0) rotate(calc(1.6deg * var(--knwb-wind, 0.5))); }
+  50% { transform: translate3d(calc(8px * var(--knwb-wind, 0.5)), calc(-6px * var(--knwb-wind, 0.5)), 0) rotate(calc(-2.0deg * var(--knwb-wind, 0.5))); }
+  100% { transform: translate3d(calc(-5px * var(--knwb-wind, 0.5)), calc(4px * var(--knwb-wind, 0.5)), 0) rotate(calc(1.3deg * var(--knwb-wind, 0.5))); }
+}
+@keyframes kn-wb-sway-c {
+  0% { transform: translate3d(0px, 0px, 0) rotate(calc(-1.1deg * var(--knwb-wind, 0.5))); }
+  50% { transform: translate3d(calc(-6px * var(--knwb-wind, 0.5)), calc(4px * var(--knwb-wind, 0.5)), 0) rotate(calc(1.5deg * var(--knwb-wind, 0.5))); }
+  100% { transform: translate3d(calc(5px * var(--knwb-wind, 0.5)), calc(-2px * var(--knwb-wind, 0.5)), 0) rotate(calc(-0.9deg * var(--knwb-wind, 0.5))); }
+}
+@keyframes kn-wb-sunset-pulse {
+  0% { opacity: 0; }
+  38% { opacity: 0.96; }
+  54% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+@keyframes kn-wb-dawn-pulse {
+  0% { opacity: 0; }
+  36% { opacity: 0.78; }
+  52% { opacity: 0.62; }
+  100% { opacity: 0; }
+}
+[data-kn-bg="window-blinds"] .kn-wb-fade {
+  transition: opacity 1.35s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1));
+}
+[data-kn-bg="window-blinds"] .kn-wb-rig {
+  transition: transform 1.4s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)), opacity 1.35s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1));
+}
+[data-kn-bg="window-blinds"] .kn-wb-sway-a {
+  transform-origin: 96% 8%;
+  animation: kn-wb-sway-a var(--knwb-dur-a, 13s) var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite alternate;
+  will-change: transform;
+}
+[data-kn-bg="window-blinds"] .kn-wb-sway-b {
+  transform-origin: 100% 34%;
+  animation: kn-wb-sway-b var(--knwb-dur-b, 17s) var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite alternate;
+  will-change: transform;
+}
+[data-kn-bg="window-blinds"] .kn-wb-sway-c {
+  transform-origin: 90% 14%;
+  animation: kn-wb-sway-c var(--knwb-dur-c, 23s) var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite alternate;
+  will-change: transform;
+}
+[data-kn-bg="window-blinds"] .kn-wb-sweep-night {
+  animation: kn-wb-sunset-pulse 1.4s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) both;
+}
+[data-kn-bg="window-blinds"] .kn-wb-sweep-day {
+  animation: kn-wb-dawn-pulse 1.4s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) both;
+}
+[data-kn-bg="window-blinds"][data-live="false"] .kn-wb-sway-a,
+[data-kn-bg="window-blinds"][data-live="false"] .kn-wb-sway-b,
+[data-kn-bg="window-blinds"][data-live="false"] .kn-wb-sway-c {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-kn-bg="window-blinds"] .kn-wb-sway-a,
+  [data-kn-bg="window-blinds"] .kn-wb-sway-b,
+  [data-kn-bg="window-blinds"] .kn-wb-sway-c,
+  [data-kn-bg="window-blinds"] .kn-wb-sweep-night,
+  [data-kn-bg="window-blinds"] .kn-wb-sweep-day {
+    animation: none;
   }
-
-  // Fine matte mineral speckles
-  const flecks = Math.min(2400, Math.max(500, Math.round((gw * gh) / 36)));
-  for (let i = 0; i < flecks; i++) {
-    const x = rng() * gw;
-    const y = rng() * gh;
-    const s = 0.7 + rng() * 1.1;
-    ctx.fillStyle = rng() > 0.5 ? "rgb(255 255 255 / 0.045)" : "rgb(0 0 0 / 0.04)";
-    ctx.fillRect(x, y, s, s);
+  [data-kn-bg="window-blinds"] .kn-wb-fade,
+  [data-kn-bg="window-blinds"] .kn-wb-rig {
+    transition-duration: 0.01ms;
   }
-  return cv;
+}
+`;
+
+/** Graceful olive / willow branch silhouettes reaching in from the upper-right & right edge. */
+function BotanicalLayerA({ fill }: { fill: string }) {
+  return (
+    <svg viewBox="0 0 1000 700" preserveAspectRatio="xMaxYMin slice" className="h-full w-full">
+      <g fill={fill}>
+        {/* Sweeping primary upper-right bough stem */}
+        <path d="M1020,-20 C880,68 745,168 598,295 C565,322 532,350 494,380 L503,389 C542,359 576,331 610,304 C756,178 890,78 1030,-8 Z" />
+        {/* Secondary upper-left arching twig */}
+        <path d="M842,96 C756,88 662,102 572,138 L576,147 C664,113 755,100 840,108 Z" />
+        {/* Slender elongated olive/eucalyptus leaves along main arch */}
+        <path d="M915,44 C865,12 812,10 778,34 C818,52 870,58 915,44 Z" />
+        <path d="M882,78 C918,128 924,185 896,228 C868,186 862,130 882,78 Z" />
+        <path d="M828,118 C774,94 714,98 672,130 C720,146 780,144 828,118 Z" />
+        <path d="M788,154 C824,208 820,270 784,312 C758,266 760,206 788,154 Z" />
+        <path d="M732,196 C672,174 610,184 562,222 C614,238 678,230 732,196 Z" />
+        <path d="M694,232 C724,288 712,350 670,390 C648,342 658,282 694,232 Z" />
+        <path d="M642,268 C584,254 524,270 478,308 C532,318 592,306 642,268 Z" />
+        <path d="M598,306 C618,360 598,418 552,450 C538,402 556,348 598,306 Z" />
+        <path d="M554,340 C504,334 452,354 414,392 C464,396 516,378 554,340 Z" />
+        {/* Leaves on upper sub-twig */}
+        <path d="M735,98 C698,54 646,34 600,46 C634,78 684,98 735,98 Z" />
+        <path d="M664,114 C622,82 568,74 522,94 C562,118 616,126 664,114 Z" />
+        <path d="M604,132 C568,168 522,188 474,186 C508,154 556,134 604,132 Z" />
+        {/* Upper-right dense canopy fringe */}
+        <path d="M982,12 C942,-28 886,-42 842,-22 C882,10 936,24 982,12 Z" />
+        <path d="M962,92 C1006,144 1018,210 990,262 C956,214 946,148 962,92 Z" />
+      </g>
+    </svg>
+  );
 }
 
-/** Bakes a deckle cotton-paper gallery mask for the Canvas 2D fallback when edge="organic". */
-function bakeOrganicMask2D(w: number, h: number, seed: number): HTMLCanvasElement {
-  const cv = makeCanvas(w, h);
-  const ctx = cv.getContext("2d");
-  if (!ctx) return cv;
-  const rng = mulberry32(seed * 67 + 911);
-  const padX = Math.round(w * 0.052);
-  const padY = Math.round(h * 0.064);
-  const x0 = padX;
-  const y0 = padY;
-  const x1 = Math.max(x0 + 1, w - padX);
-  const y1 = Math.max(y0 + 1, h - padY);
-  const jitter = Math.max(2, Math.min(w, h) * 0.008);
+function BotanicalLayerB({ fill }: { fill: string }) {
+  return (
+    <svg viewBox="0 0 1000 700" preserveAspectRatio="xMaxYMid slice" className="h-full w-full">
+      <g fill={fill}>
+        {/* Mid-right trailing stem sweeping toward lower-center */}
+        <path d="M1030,238 C905,302 778,396 648,512 C606,550 564,588 518,626 L527,635 C574,598 616,560 658,522 C786,408 912,314 1038,250 Z" />
+        <path d="M895,318 C808,324 720,352 638,404 L644,413 C724,364 810,336 896,330 Z" />
+        {/* Long willow-like leaves crossing the lower blind beams */}
+        <path d="M960,282 C906,252 844,254 796,286 C846,306 908,306 960,282 Z" />
+        <path d="M926,318 C966,374 966,442 928,492 C898,442 898,374 926,318 Z" />
+        <path d="M852,366 C794,344 730,354 680,394 C734,412 798,402 852,366 Z" />
+        <path d="M812,404 C846,464 836,534 790,580 C764,528 774,458 812,404 Z" />
+        <path d="M744,454 C684,438 620,454 572,498 C628,510 692,494 744,454 Z" />
+        <path d="M700,494 C724,554 706,620 658,660 C638,608 656,542 700,494 Z" />
+        <path d="M636,542 C578,534 520,556 478,600 C532,604 590,584 636,542 Z" />
+        <path d="M582,586 C598,638 576,690 532,718 C520,672 542,620 582,586 Z" />
+        {/* Lower-right trailing fronds */}
+        <path d="M978,430 C924,414 866,430 822,472 C874,484 932,468 978,430 Z" />
+        <path d="M944,504 C886,496 828,518 784,564 C840,570 898,548 944,504 Z" />
+        <path d="M904,580 C848,578 792,606 752,654 C808,654 864,628 904,580 Z" />
+      </g>
+    </svg>
+  );
+}
 
-  ctx.fillStyle = "#000";
-  ctx.beginPath();
-  const stepsH = 44;
-  const stepsV = 32;
-  for (let i = 0; i <= stepsH; i++) {
-    const x = x0 + ((x1 - x0) * i) / stepsH;
-    const y = y0 + (rng() - 0.5) * jitter;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  for (let i = 1; i <= stepsV; i++) {
-    const x = x1 + (rng() - 0.5) * jitter;
-    const y = y0 + ((y1 - y0) * i) / stepsV;
-    ctx.lineTo(x, y);
-  }
-  for (let i = 1; i <= stepsH; i++) {
-    const x = x1 - ((x1 - x0) * i) / stepsH;
-    const y = y1 + (rng() - 0.5) * jitter;
-    ctx.lineTo(x, y);
-  }
-  for (let i = 1; i < stepsV; i++) {
-    const x = x0 + (rng() - 0.5) * jitter;
-    const y = y1 - ((y1 - y0) * i) / stepsV;
-    ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  return cv;
+function BotanicalLayerC({ fill }: { fill: string }) {
+  return (
+    <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" className="h-full w-full">
+      <g fill={fill}>
+        {/* Deep soft background foliage mass in upper-right for layered bokeh depth */}
+        <path d="M980,-30 C890,34 812,118 756,214 C824,186 902,130 976,58 Z" />
+        <path d="M840,22 C768,54 706,110 662,182 C724,162 790,114 840,22 Z" />
+        <path d="M1020,148 C930,206 854,284 796,374 C868,348 946,294 1020,220 Z" />
+        <path d="M970,356 C890,412 820,484 766,568 C836,542 908,490 970,420 Z" />
+        {/* Whisper-faint ambient leaf kiss on far lower-left edge */}
+        <path d="M-24,520 C24,536 68,572 92,620 C42,616 -4,582 -24,520 Z" opacity="0.55" />
+        <path d="M-18,618 C36,626 84,654 114,696 C62,700 12,672 -18,618 Z" opacity="0.45" />
+      </g>
+    </svg>
+  );
 }
 
 /**
- * WindowBlinds: late-afternoon sunlight streaming through angled wooden Venetian blinds onto
- * a textured limewash plaster wall, with warm directional beams, luminous cool indirect bounce
- * shadows, sunlit micro dust motes, interactive pointer tilt, and click breeze ripples.
+ * WindowBlinds: Pure-CSS sunlit window background with diagonal perspective Venetian blinds,
+ * layered swaying botanical leaf cutouts, tactile plaster grain, optional organic paper edge,
+ * and a smooth Day -> Golden Sunset -> Midnight Night sweep.
  */
 export function WindowBlinds({
-  variant = "golden",
+  time = "auto",
+  leaves = true,
+  slats = 12,
   openness = 0.58,
-  angle = 24,
-  slats = 9,
   softness = 0.55,
-  wind = 0.45,
-  dust = true,
+  wind = 0.5,
   edge = "none",
-  interactive = true,
   speed = 1,
   intensity = 1,
   mask = "none",
@@ -186,380 +238,295 @@ export function WindowBlinds({
   style,
 }: WindowBlindsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const uid = useId().replace(/:/g, "");
   const { live, reduced } = useLive(rootRef, paused);
 
+  const [autoDark, setAutoDark] = useState(false);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || time !== "auto") return;
+    const sync = () => setAutoDark(isDarkScope(el));
+    sync();
+    return watchTheme(sync);
+  }, [time]);
+
+  const resolved: ResolvedBlindsTime = resolveBlindsTime(time, autoDark);
+
+  // Track Day <-> Night transitions during render (zero initial-mount animation, React 19 lint-clean).
+  const [sweepState, setSweepState] = useState<{
+    prev: ResolvedBlindsTime;
+    dir: SweepDirection;
+    key: number;
+  }>({ prev: resolved, dir: null, key: 0 });
+
+  if (sweepState.prev !== resolved) {
+    const nextDir = resolveSweepDirection(sweepState.prev, resolved);
+    setSweepState({
+      prev: resolved,
+      dir: nextDir,
+      key: nextDir ? sweepState.key + 1 : sweepState.key,
+    });
+  }
+
   const openVal = clampOpenness(openness);
-  const angleVal = clampAngle(angle);
   const slatsVal = clampSlats(slats);
   const softVal = clampSoftness(softness);
   const windVal = clampWind(wind);
   const spVal = speedScale(speed);
   const intVal = intensityScale(intensity);
 
-  const clockRef = useRef(0);
-  const pointerRef = useRef<BlindPointerState>({
-    x: 0.5,
-    y: 0.5,
-    energy: 0,
-    openOffset: 0,
-    openVel: 0,
-    angleOffset: 0,
-    angleVel: 0,
-  });
-  const targetPtrRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0.5, y: 0.5, active: false });
-  const ripplesRef = useRef<BlindRipple[]>([]);
-  const glRendererRef = useRef<BlindsWebGLRenderer | null>(null);
-  const glAttemptedRef = useRef(false);
+  const blurs = blindsBlurPx(softVal);
+  const durs = swayDurations(spVal);
+  const isLive = live && !paused && !reduced && spVal > 0 && windVal > 0 && leaves;
 
-  // Release WebGL resources only on unmount so prop tweaks never flash or recompile shaders.
-  useEffect(() => {
-    return () => {
-      glRendererRef.current?.destroy();
-      glRendererRef.current = null;
-      glAttemptedRef.current = false;
-    };
-  }, []);
+  const isDay = resolved === "day";
+  const isSunset = resolved === "sunset";
+  const isNight = resolved === "night";
 
-  useEffect(() => {
-    const el = rootRef.current;
-    const cv = canvasRef.current;
-    if (!el || !cv) return;
+  const daySlatsBg = slatGradientCss(slatsVal, openVal, "day");
+  const sunsetSlatsBg = slatGradientCss(slatsVal, openVal, "sunset");
+  const nightSlatsBg = slatGradientCss(slatsVal, openVal, "night");
 
-    if (!glAttemptedRef.current) {
-      glAttemptedRef.current = true;
-      glRendererRef.current = createBlindsWebGLRenderer(cv);
-    }
+  const rigTransform = blindsRigTransform(resolved);
+  const blindsMask =
+    "linear-gradient(108deg, transparent 6%, rgb(0 0 0 / 0.24) 28%, rgb(0 0 0 / 0.78) 54%, #000 78%, rgb(0 0 0 / 0.92) 100%)";
 
-    const glRenderer = glRendererRef.current;
-    const ctx2d = glRenderer ? null : cv.getContext("2d");
-    if (!glRenderer && !ctx2d) return;
+  const leafFillDay = "#6D5942";
+  const leafFillSunset = "#3D261A";
+  const leafFillNight = "#040A13";
+  const leafFill = isDay ? leafFillDay : isSunset ? leafFillSunset : leafFillNight;
+  const leafBaseOpacity = isDay ? 0.155 : isSunset ? 0.25 : 0.42;
+  const scaledIntensity = Math.min(1.35, Math.max(0.15, intVal));
 
-    const motes2d = glRenderer ? null : createDustMotes(44, seed);
+  const deckleClipId = `kn-wb-deckle-${uid}`;
+  const grainFilterId = `kn-wb-grain-${uid}`;
+  const decklePoints = edge === "organic" ? organicDecklePoints(seed) : "";
 
-    let W = 1;
-    let H = 1;
-    let dpr = 1;
-    let dark = isDarkScope(el);
-    let palette: WindowBlindsPalette = resolveBlindsPalette(variant, dark);
+  const varsStyle = {
+    "--knwb-wind": String(windVal),
+    "--knwb-dur-a": `${durs.a}s`,
+    "--knwb-dur-b": `${durs.b}s`,
+    "--knwb-dur-c": `${durs.c}s`,
+  } as CSSProperties;
 
-    // Canvas 2D fallback offscreen buffers
-    let fieldW = 120;
-    let fieldH = 80;
-    let fieldCanvas = makeCanvas(fieldW, fieldH);
-    let fieldCtx = fieldCanvas.getContext("2d");
-    let fieldImage: ImageData | null = null;
-    let grainCanvas: HTMLCanvasElement | null = null;
-    let organicMaskCanvas: HTMLCanvasElement | null = null;
+  const stageStyle: CSSProperties =
+    edge === "organic" ? { ...varsStyle, clipPath: `url(#${deckleClipId})` } : varsStyle;
 
-    const recolor = () => {
-      dark = isDarkScope(el);
-      palette = resolveBlindsPalette(variant, dark);
-    };
+  const layer = (
+    <div className="absolute inset-0" style={stageStyle}>
+      {/* Shared SVG defs: static plaster micro-grain filter + optional organic torn-paper clipPath */}
+      <svg aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden">
+        <defs>
+          <filter id={grainFilterId} x="0%" y="0%" width="100%" height="100%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          {edge === "organic" && (
+            <clipPath id={deckleClipId} clipPathUnits="objectBoundingBox">
+              <polygon
+                points={decklePoints
+                  .split(" ")
+                  .map((pt) => {
+                    const [x, y] = pt.split(",");
+                    return `${(Number(x) / 1000).toFixed(4)},${(Number(y) / 1000).toFixed(4)}`;
+                  })
+                  .join(" ")}
+              />
+            </clipPath>
+          )}
+        </defs>
+      </svg>
 
-    const resize = () => {
-      const fit = fitCanvas(cv, el, 2);
-      W = fit.W;
-      H = fit.H;
-      dpr = fit.dpr;
-      if (!glRenderer) {
-        const aspect = fit.w / Math.max(1, fit.h);
-        fieldW = Math.max(64, Math.min(180, Math.round(144 * Math.min(1.4, aspect))));
-        fieldH = Math.max(48, Math.min(140, Math.round(fieldW / Math.max(0.4, aspect))));
-        fieldCanvas = makeCanvas(fieldW, fieldH);
-        fieldCtx = fieldCanvas.getContext("2d");
-        fieldImage = fieldCtx ? fieldCtx.createImageData(fieldW, fieldH) : null;
-        grainCanvas = bakeGrain2D(fit.w, fit.h, seed);
-        organicMaskCanvas = edge === "organic" ? bakeOrganicMask2D(W, H, seed) : null;
-      }
-    };
-
-    const effectiveProps = () => {
-      const p = pointerRef.current;
-      const allowInteract = interactive && !reduced && !paused;
-      const effOpen = clampOpenness(openVal + (allowInteract ? p.openOffset : 0));
-      const effAngle = clampAngle(angleVal + (allowInteract ? p.angleOffset : 0));
-      return { effOpen, effAngle };
-    };
-
-    const draw2D = (t: number) => {
-      if (!ctx2d || !fieldCtx || !fieldImage || !W || !H) return;
-      const { effOpen, effAngle } = effectiveProps();
-      const data = fieldImage.data;
-      const activeRipples = ripplesRef.current;
-
-      for (let py = 0; py < fieldH; py++) {
-        const uy = (py + 0.5) / fieldH;
-        for (let px = 0; px < fieldW; px++) {
-          const ux = (px + 0.5) / fieldW;
-          const sample = evaluateBlindsLight(ux, uy, {
-            openness: effOpen,
-            angle: effAngle,
-            slats: slatsVal,
-            softness: softVal,
-            wind: windVal,
-            time: t,
-            seed,
-            ripples: activeRipples,
-          });
-          let L = clamp(0.46 + (sample.light - 0.46) * Math.min(intVal, 1), 0, 1);
-          if (intVal > 1) {
-            const smoothL = L * L * (3 - 2 * L);
-            L = clamp(L + (smoothL - L) * (intVal - 1) * 0.55, 0, 1);
+      {/* 1. Cross-fading Atmospheric Plaster Wall Backdrops */}
+      <div
+        className="kn-wb-fade absolute inset-0"
+        style={{ background: BLINDS_MOODS.day.wallGradient, opacity: isDay ? 1 : 0 }}
+      />
+      <div
+        className="kn-wb-fade absolute inset-0"
+        style={{ background: BLINDS_MOODS.night.wallGradient, opacity: isNight ? 1 : 0 }}
+      />
+      {/* Explicit Sunset backdrop when time="sunset" */}
+      <div
+        className="kn-wb-fade absolute inset-0"
+        style={{ background: BLINDS_MOODS.sunset.wallGradient, opacity: isSunset ? 1 : 0 }}
+      />
+      {/* Transient Golden Sunset / Dawn mid-sweep backdrop ignited on Day <-> Night transitions */}
+      {!reduced && sweepState.dir && !isSunset && (
+        <div
+          key={`wall-sweep-${sweepState.key}`}
+          className={
+            sweepState.dir === "to-night"
+              ? "kn-wb-sweep-night absolute inset-0"
+              : "kn-wb-sweep-day absolute inset-0"
           }
-          const shadow = 1 - L;
-          const lit = mixRgb(palette.litBase, palette.litCore, (1 - sample.travel) * 0.6 + L * 0.3);
-          const shade = mixRgb(palette.shadeBase, palette.shadeDeep, shadow * (0.6 + 0.35 * sample.travel));
-          const baseCol = mixRgb(shade, lit, L);
-          const penBand = Math.pow(Math.max(0, Math.sin(L * Math.PI)), 1.35) * 0.32;
-          const col = mixRgb(baseCol, palette.penumbra, penBand);
+          style={{ background: BLINDS_MOODS.sunset.wallGradient }}
+        />
+      )}
 
-          const idx = (py * fieldW + px) * 4;
-          data[idx] = col[0];
-          data[idx + 1] = col[1];
-          data[idx + 2] = col[2];
-          data[idx + 3] = 255;
-        }
-      }
-      fieldCtx.putImageData(fieldImage, 0, 0);
+      {/* Subtle directional sunlight / moonlight entry glow from upper-right */}
+      <div
+        className="kn-wb-fade absolute inset-0"
+        style={{
+          background: isDay
+            ? BLINDS_MOODS.day.entryGlow
+            : isSunset
+              ? BLINDS_MOODS.sunset.entryGlow
+              : BLINDS_MOODS.night.entryGlow,
+          opacity: Math.min(1, 0.85 * scaledIntensity),
+        }}
+      />
 
-      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-      ctx2d.globalCompositeOperation = "source-over";
-      ctx2d.globalAlpha = 1;
-      ctx2d.clearRect(0, 0, W, H);
-      ctx2d.imageSmoothingEnabled = true;
-      ctx2d.drawImage(fieldCanvas, 0, 0, W, H);
+      {/* 2. Top-Right Perspective Venetian Blinds + Window Frame Rig */}
+      <div
+        className="absolute inset-0"
+        style={{
+          maskImage: blindsMask,
+          WebkitMaskImage: blindsMask,
+        }}
+      >
+        <div
+          className="kn-wb-rig absolute"
+          style={{
+            top: "-22%",
+            right: "-16%",
+            width: "96%",
+            height: "150%",
+            transformOrigin: "94% 8%",
+            transform: rigTransform,
+          }}
+        >
+          {/* Static penumbra blur container (kept separate from animated layers for 60fps & motion-guard G10) */}
+          <div
+            className="absolute inset-0"
+            style={{ filter: `blur(${blindsBlurPx(softVal).slats}px)` }}
+          >
+            {/* Day: airy delicate warm-taupe Venetian shadows over luminous cream plaster */}
+            <div
+              className="kn-wb-fade absolute inset-0"
+              style={{
+                backgroundImage: daySlatsBg,
+                mixBlendMode: "multiply",
+                opacity: isDay ? Math.min(1, 0.92 * scaledIntensity) : 0,
+              }}
+            >
+              {/* Subtle vertical window sash frame & ladder cords */}
+              <div
+                className="absolute inset-y-0 left-[44%] w-[1.8%]"
+                style={{ background: "rgb(82 64 42 / 0.11)" }}
+              />
+              <div
+                className="absolute inset-y-0 left-[76%] w-[0.9%]"
+                style={{ background: "rgb(82 64 42 / 0.08)" }}
+              />
+              <div
+                className="absolute inset-x-0 top-[44%] h-[1.6%]"
+                style={{ background: "rgb(82 64 42 / 0.09)" }}
+              />
+            </div>
 
-      if (grainCanvas) {
-        ctx2d.drawImage(grainCanvas, 0, 0, W, H);
-      }
+            {/* Sunset: warm backlit honey-amber light slits across bronze twilight */}
+            <div
+              className="kn-wb-fade absolute inset-0"
+              style={{
+                backgroundImage: sunsetSlatsBg,
+                mixBlendMode: "screen",
+                opacity: isSunset ? Math.min(1, 0.96 * scaledIntensity) : 0,
+              }}
+            >
+              <div
+                className="absolute inset-y-0 left-[44%] w-[1.8%]"
+                style={{ background: "rgb(48 28 16 / 0.22)" }}
+              />
+            </div>
 
-      // Soft warm/cool window entry bloom
-      if (palette.bloomAlpha > 0.005) {
-        const bx = effAngle >= 0 ? W * 0.08 : W * 0.92;
-        const by = H * 0.25;
-        const rad = Math.max(W, H) * 0.72;
-        const bg = ctx2d.createRadialGradient(bx, by, 0, bx, by, rad);
-        bg.addColorStop(0, rgbCss(palette.bloom, palette.bloomAlpha * 0.42 * Math.min(intVal, 1.2)));
-        bg.addColorStop(1, rgbCss(palette.bloom, 0));
-        ctx2d.fillStyle = bg;
-        ctx2d.fillRect(0, 0, W, H);
-      }
+            {/* Transient Sunset backlit slits peaking mid-sweep during Day <-> Night */}
+            {!reduced && sweepState.dir && !isSunset && (
+              <div
+                key={`slit-sweep-${sweepState.key}`}
+                className={
+                  sweepState.dir === "to-night"
+                    ? "kn-wb-sweep-night absolute inset-0"
+                    : "kn-wb-sweep-day absolute inset-0"
+                }
+                style={{
+                  backgroundImage: sunsetSlatsBg,
+                  mixBlendMode: "screen",
+                }}
+              />
+            )}
 
-      // Sunlit dust motes (brighten ONLY inside sunlit bands)
-      if (dust && motes2d) {
-        for (let i = 0; i < motes2d.length; i++) {
-          const m = motes2d[i]!;
-          const [mx, my] = evalMotePosition(m, t, windVal);
-          const s = evaluateBlindsLight(mx, my, {
-            openness: effOpen,
-            angle: effAngle,
-            slats: slatsVal,
-            softness: softVal,
-            wind: windVal,
-            time: t,
-            seed,
-            ripples: activeRipples,
-          });
-          const gate = clamp((s.light - 0.28) / 0.56, 0, 1);
-          const alpha = Math.pow(gate, 1.55) * m.bright * (dark ? 0.85 : 0.7) * Math.min(intVal, 1.2);
-          if (alpha <= 0.015) continue;
-          const x = mx * W;
-          const y = my * H;
-          const r = m.radius * dpr * (0.9 + 0.35 * gate);
-          const g = ctx2d.createRadialGradient(x, y, 0, x, y, r * 2.1);
-          g.addColorStop(0, rgbCss(palette.moteColor, alpha));
-          g.addColorStop(0.5, rgbCss(palette.moteColor, alpha * 0.35));
-          g.addColorStop(1, rgbCss(palette.moteColor, 0));
-          ctx2d.fillStyle = g;
-          ctx2d.beginPath();
-          ctx2d.arc(x, y, r * 2.1, 0, Math.PI * 2);
-          ctx2d.fill();
-        }
-      }
+            {/* Night: whisper-faint cool moonlit slate-blue light slits across midnight navy */}
+            <div
+              className="kn-wb-fade absolute inset-0"
+              style={{
+                backgroundImage: nightSlatsBg,
+                mixBlendMode: "screen",
+                opacity: isNight ? Math.min(1, 0.92 * scaledIntensity) : 0,
+              }}
+            >
+              <div
+                className="absolute inset-y-0 left-[44%] w-[1.8%]"
+                style={{ background: "rgb(6 12 22 / 0.28)" }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
 
-      if (edge === "organic" && organicMaskCanvas) {
-        ctx2d.globalCompositeOperation = "destination-in";
-        ctx2d.globalAlpha = 1;
-        ctx2d.drawImage(organicMaskCanvas, 0, 0, W, H);
-        ctx2d.globalCompositeOperation = "source-over";
-      }
-    };
+      {/* 3. Layered Swaying Botanical Leaf & Branch Shadow Cutouts (Prime Durations: 13s, 17s, 23s) */}
+      {leaves && (
+        <div
+          className="kn-wb-fade absolute inset-0"
+          style={{
+            mixBlendMode: isDay ? "multiply" : "normal",
+            opacity: Math.min(1, scaledIntensity),
+          }}
+        >
+          {/* Far out-of-focus background foliage depth wash (23s prime loop) */}
+          <div
+            className="absolute inset-0"
+            style={{ filter: `blur(${blurs.leafFar}px)`, opacity: leafBaseOpacity * 0.65 }}
+          >
+            <div className="kn-wb-sway-c absolute inset-0">
+              <BotanicalLayerC fill={leafFill} />
+            </div>
+          </div>
 
-    const draw = (t: number) => {
-      if (!W || !H) return;
-      if (glRenderer) {
-        const { effOpen, effAngle } = effectiveProps();
-        const active = ripplesRef.current;
-        const ripTuple = (idx: number): [number, number, number, number] => {
-          const r = active[idx];
-          if (!r) return [0, 0, 99, 0];
-          const age = t - r.startTime;
-          if (age < 0 || age > RIPPLE_LIFETIME) return [0, 0, 99, 0];
-          return [r.x, r.y, age, r.strength];
-        };
+          {/* Mid-right trailing willow/olive sprigs crossing lower blinds (17s prime loop) */}
+          <div
+            className="absolute inset-0"
+            style={{ filter: `blur(${blurs.leafMid}px)`, opacity: leafBaseOpacity * 0.86 }}
+          >
+            <div className="kn-wb-sway-b absolute inset-0">
+              <BotanicalLayerB fill={leafFill} />
+            </div>
+          </div>
 
-        glRenderer.render({
-          width: W,
-          height: H,
-          dpr,
-          time: t,
-          openness: effOpen,
-          angle: effAngle,
-          slats: slatsVal,
-          softness: softVal,
-          wind: windVal,
-          intensity: intVal,
-          dust,
-          edge,
-          dark,
-          seed,
-          ripples: [ripTuple(0), ripTuple(1), ripTuple(2)],
-          palette,
-        });
-      } else {
-        draw2D(t);
-      }
-    };
+          {/* Upper-right primary arched bough breaking up the blind slats (13s prime loop) */}
+          <div
+            className="absolute inset-0"
+            style={{ filter: `blur(${blurs.leafNear}px)`, opacity: leafBaseOpacity }}
+          >
+            <div className="kn-wb-sway-a absolute inset-0">
+              <BotanicalLayerA fill={leafFill} />
+            </div>
+          </div>
+        </div>
+      )}
 
-    recolor();
-    resize();
-    // Draw one crisp composed frame immediately (also covers paused, speed=0, and reduced motion).
-    draw(clockRef.current);
-
-    const ro = new ResizeObserver(() => {
-      resize();
-      draw(clockRef.current);
-    });
-    ro.observe(el);
-
-    const unTheme = watchTheme(() => {
-      recolor();
-      draw(clockRef.current);
-    });
-
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-    };
-    const onContextRestored = () => {
-      glRendererRef.current?.destroy();
-      glRendererRef.current = createBlindsWebGLRenderer(cv);
-      draw(clockRef.current);
-    };
-    cv.addEventListener("webglcontextlost", onContextLost);
-    cv.addEventListener("webglcontextrestored", onContextRestored);
-
-    const canRun = live && !reduced && !paused && spVal > 0;
-    const continuousMotion = windVal > 0 || dust;
-    let raf = 0;
-    let last = performance.now();
-
-    const needsWakeLoop = () => {
-      if (continuousMotion) return true;
-      const p = pointerRef.current;
-      if (targetPtrRef.current.active) return true;
-      if (ripplesRef.current.length > 0) return true;
-      return (
-        p.energy > 0.004 ||
-        Math.abs(p.openOffset) > 0.001 ||
-        Math.abs(p.openVel) > 0.001 ||
-        Math.abs(p.angleOffset) > 0.01 ||
-        Math.abs(p.angleVel) > 0.01
-      );
-    };
-
-    const tick = (now: number) => {
-      raf = 0;
-      const rawDt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-      last = now;
-      clockRef.current += rawDt * spVal;
-
-      const target = targetPtrRef.current;
-      stepBlindPointer(pointerRef.current, target.x, target.y, target.active && interactive, rawDt);
-
-      if (ripplesRef.current.length > 0) {
-        ripplesRef.current = ripplesRef.current.filter((r) => clockRef.current - r.startTime < RIPPLE_LIFETIME);
-      }
-
-      draw(clockRef.current);
-      if (canRun && needsWakeLoop()) {
-        raf = requestAnimationFrame(tick);
-      }
-    };
-
-    const ensureLoop = () => {
-      if (!canRun || raf) return;
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (!interactive || !canRun) return;
-      if (e.pointerType === "touch") return;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      const nx = (e.clientX - r.left) / r.width;
-      const ny = (e.clientY - r.top) / r.height;
-      const inside = nx >= -0.04 && nx <= 1.04 && ny >= -0.04 && ny <= 1.04;
-      targetPtrRef.current = { x: clamp(nx, 0, 1), y: clamp(ny, 0, 1), active: inside };
-      if (inside) ensureLoop();
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (!interactive || !canRun) return;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      const nx = (e.clientX - r.left) / r.width;
-      const ny = (e.clientY - r.top) / r.height;
-      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
-      const list = ripplesRef.current.filter((item) => clockRef.current - item.startTime < RIPPLE_LIFETIME);
-      list.push({ x: nx, y: ny, startTime: clockRef.current, strength: 1 });
-      if (list.length > 3) list.shift();
-      ripplesRef.current = list;
-      ensureLoop();
-    };
-
-    const onPointerLeave = () => {
-      targetPtrRef.current.active = false;
-    };
-
-    document.addEventListener("pointermove", onPointerMove, { passive: true });
-    document.addEventListener("pointerdown", onPointerDown, { passive: true });
-    el.addEventListener("pointerleave", onPointerLeave, { passive: true });
-
-    if (canRun && continuousMotion) {
-      raf = requestAnimationFrame(tick);
-    }
-
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      cv.removeEventListener("webglcontextlost", onContextLost);
-      cv.removeEventListener("webglcontextrestored", onContextRestored);
-      document.removeEventListener("pointermove", onPointerMove);
-      document.removeEventListener("pointerdown", onPointerDown);
-      el.removeEventListener("pointerleave", onPointerLeave);
-      ro.disconnect();
-      unTheme();
-    };
-  }, [
-    variant,
-    openVal,
-    angleVal,
-    slatsVal,
-    softVal,
-    windVal,
-    dust,
-    edge,
-    interactive,
-    spVal,
-    intVal,
-    paused,
-    seed,
-    live,
-    reduced,
-  ]);
-
-  const isLive = live && !paused && spVal > 0 && (windVal > 0 || dust);
+      {/* 4. Ultra-Subtle Static Plaster / Cotton Paper Micro-Grain (Zero Flicker) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          filter: `url(#${grainFilterId})`,
+          opacity: isDay ? 0.032 : isSunset ? 0.042 : 0.036,
+          mixBlendMode: isDay ? "multiply" : "soft-light",
+        }}
+      />
+    </div>
+  );
 
   return (
     <BackgroundFrame
@@ -568,9 +535,10 @@ export function WindowBlinds({
       live={isLive}
       mask={mask}
       focus={focus}
+      css={WINDOW_BLINDS_CSS}
       className={className}
       style={style}
-      layer={<canvas ref={canvasRef} className="absolute inset-0" />}
+      layer={layer}
     >
       {children}
     </BackgroundFrame>

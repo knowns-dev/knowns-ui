@@ -23,15 +23,17 @@ export function resolveRgba(el: HTMLElement, css: string): [number, number, numb
   return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, d[3] ?? 0];
 }
 
-/** Calls `cb` when the theme may have changed: a class, style or data-theme change on <html>, or the OS scheme. */
+/** Calls `cb` when the theme may have changed: a class, style or data-theme change on <html>, a custom `kn-theme-change` event, or the OS scheme. */
 export function watchTheme(cb: () => void): () => void {
   const mo = new MutationObserver(cb);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-kn-style"] });
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   scheme.addEventListener("change", cb);
+  window.addEventListener("kn-theme-change", cb);
   return () => {
     mo.disconnect();
     scheme.removeEventListener("change", cb);
+    window.removeEventListener("kn-theme-change", cb);
   };
 }
 

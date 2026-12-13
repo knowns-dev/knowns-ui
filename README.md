@@ -74,11 +74,11 @@ Registry dependencies (the core types, the run store, icons) come along automati
 
 ## What's in Free
 
-224 components and blocks (281 registry items with their dependencies), MIT licensed. Newest first:
+228 components and blocks (285 registry items with their dependencies), MIT licensed. Newest first:
 
 - **Agent views (17):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 5 more.
-- **Chat (10):** Clarify Choice, File Result, Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
-- **Components (90):** Resolve Entrance, Card Input, Emoji Picker, Issue Chip, Pill Picker, Pixel Wave, Related Links, Role Picker, Scroll Stage, Social Post, Team Switcher, Uploader, and 78 more.
+- **Chat (11):** Ghost Prompt Input, Clarify Choice, File Result, Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
+- **Components (93):** AI Autofill Field, ASCII Motion Card, Theme Morph Toggle, Resolve Entrance, Card Input, Emoji Picker, Issue Chip, Pill Picker, Pixel Wave, Related Links, Role Picker, Scroll Stage, and 81 more.
 - **Blocks (73):** Weather Card, Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, Typed Search Demo, Use Case Rail, Funnel Chart, Order Summary, Payment Form, Receipt Card, Release Path, Reply Wall, and 61 more.
 - **Motion and illustrations (34):** Water Caustics, Window Blinds, Leaf Shadow, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, and 22 more.
 

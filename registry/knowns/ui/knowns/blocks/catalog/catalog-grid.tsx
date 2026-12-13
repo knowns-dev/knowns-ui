@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="catalog-grid" type="block" title="Catalog grid" description="A catalogue page: category tabs with counts over a grid of thumbnail cards with New and Pro badges, plus a Sketch kit for quiet monochrome thumbnails in one visual language and skeleton placeholders for cards waiting to go live." */
 
-import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Autopilot, type AutoStep } from "./autopilot";
 import { Toggle } from "../../toggle-group";
@@ -204,16 +204,13 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-const Poster = createContext<PosterMode>("still");
-
 /** The poster layer: a thumbnail drawing scaled to the card, or a placeholder. */
 const POSTER = "absolute inset-0 grid place-items-center p-3 [&>img]:size-full [&>img]:object-contain [&>svg]:size-full";
 
 type LiveCtx = { mode: "view"; observe: (id: string, el: Element) => () => void; mounted: ReadonlySet<string>; inView: ReadonlySet<string> } | { mode: "hover" };
-const Live = createContext<LiveCtx | null>(null);
 
 /** Rows of cards mounted as soon as the grid hydrates, before any scroll or observer callback. */
-const EAGER_ROWS = 4;
+const EAGER_ROWS = 2;
 
 /** Card columns at a container width, matching the breakpoints in gridColumns. */
 function columnsAt(size: "card" | "page", width: number, columns?: 2 | 3 | 5): number {
@@ -416,7 +413,7 @@ function LivePreview({ width, render, align = "top", onShown }: { width: number 
   const applied = useRef(1);
   useLayoutEffect(() => {
     applied.current = fitScale || 1;
-  });
+  }, [fitScale]);
   const unsized = size === null;
   useLayoutEffect(() => {
     const el = inner.current;
@@ -447,14 +444,26 @@ function LivePreview({ width, render, align = "top", onShown }: { width: number 
   const ready = width === "fit" ? fitScale > 0 : true;
   // A lazy preview mounts empty first (and a docs page mounts hidden until its example is placed): wait until something
   // visible has painted in it, so the layer never fades in over the poster while still blank.
+  // For fixed-width block previews (width !== "fit"), check the slot child in O(1) instead of running contentBox()
+  // across 600+ descendant nodes with getComputedStyle().
   const [has, setHas] = useState(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     let raf = 0;
+    const isPainted = () => {
+      const first = el.querySelector("[data-live-slot] > *") as HTMLElement | null;
+      if (!first) return false;
+      if (width !== "fit") {
+        if (first.offsetWidth > 0 || first.offsetHeight > 0) return true;
+        const r = first.getBoundingClientRect();
+        return r.width > 1 || r.height > 1;
+      }
+      return Boolean(contentBox(el, 1));
+    };
     const check = () => {
       raf = 0;
-      if (el.querySelector("[data-live-slot] > *") && contentBox(el, 1)) {
+      if (isPainted()) {
         setHas(true);
         mo.disconnect();
       }
@@ -462,13 +471,13 @@ function LivePreview({ width, render, align = "top", onShown }: { width: number 
     const mo = new MutationObserver(() => {
       if (!raf) raf = requestAnimationFrame(check);
     });
-    mo.observe(el, { childList: true, subtree: true, attributes: true });
+    mo.observe(el, { childList: true, subtree: true });
     check();
     return () => {
       mo.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [width]);
   const visible = shown && ready && has;
   useEffect(() => {
     onShown?.(visible);
@@ -564,17 +573,34 @@ function Badge({ children, tone }: { children: ReactNode; tone: "new" | "pro" | 
   );
 }
 
-/** One card: the thumbnail, then the title and count. The whole card is the link. */
-export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void; autopilot?: Record<string, AutoStep[]> }) {
+type CardLiveState = "live" | "inView" | "hover" | "off";
+
+/** One card: the thumbnail, then the title and count. The whole card is the link. Memoized so scrolling only re-renders cards whose live slot changed. */
+export const CatalogCard = memo(function CatalogCard({
+  item,
+  countNoun = "example",
+  onSelect,
+  autopilot,
+  autopilotSteps,
+  liveState = "off",
+  observe,
+  posterMode: mode = "still",
+}: {
+  item: CatalogItem;
+  countNoun?: string;
+  onSelect?: (item: CatalogItem) => void;
+  autopilot?: Record<string, AutoStep[]>;
+  autopilotSteps?: AutoStep[];
+  liveState?: CardLiveState;
+  observe?: (id: string, el: Element) => () => void;
+  posterMode?: PosterMode;
+}) {
   const count = countLabel(item.count, countNoun);
-  const live = useContext(Live);
-  const mode = useContext(Poster);
   const thumbRef = useRef<HTMLSpanElement>(null);
-  const observe = live?.mode === "view" ? live.observe : undefined;
   const hasPreview = Boolean(item.preview);
   // "hover" mode: live while the pointer is on the card (a mouse only) or focus is inside it.
   const [hot, setHot] = useState(false);
-  const hover = live?.mode === "hover";
+  const hover = liveState === "hover";
   // A true crossfade: the poster is never touched. The live layer (backdrop and preview as one) fades in over it once it has content, and fades back out on leave before it unmounts, so no frame is emptier than the poster.
   const [shownLive, setShownLive] = useState(false);
   useEffect(() => {
@@ -582,14 +608,15 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
     if (!observe || !hasPreview || !el) return;
     return observe(item.id, el);
   }, [observe, hasPreview, item.id]);
-  const isLive = Boolean(item.preview && (live?.mode === "hover" ? hot : live?.mode === "view" && live.mounted.has(item.id)));
+  const isLive = Boolean(item.preview && (hover ? hot : liveState === "live"));
   const inline = Boolean(item.inline && item.preview);
   // A real picture instead of a grey poster, whenever the demo cannot be live here: on a device that never goes live,
   // and for a card in view that is still waiting its turn under the cap. Uses the item's own still frame when it can
   // freeze one, else the poster (thumb, then placeholder).
-  const waitingInView = mode === "live" && Boolean(live?.mode === "view" && live.inView.has(item.id)) && !isLive;
+  const waitingInView = mode === "live" && liveState === "inView" && !isLive;
   const stillFrame = (mode === "still" || waitingInView) && Boolean(item.preview) && !inline && Boolean(item.pausable);
   const running = isLive || stillFrame;
+  const steps = autopilotSteps ?? autopilot?.[item.id];
   const [mounted, setMounted] = useState(false);
   if (running && !mounted) setMounted(true);
   useEffect(() => {
@@ -636,7 +663,7 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
   const overlay = mounted && item.preview && !inline && (
     <span className={cn("group/ov pointer-events-none absolute inset-x-0 top-0 block aspect-[16/10] overflow-hidden rounded-[12px] bg-[color-mix(in_srgb,var(--foreground)_3%,var(--card))] text-foreground transition-opacity ease-(--kn-ease-out) motion-reduce:transition-none", "duration-(--kn-dur-fast)", running && shownLive ? "opacity-100" : "opacity-0")} data-catalog-state={isLive ? "live" : "still"}>
       <LivePreview width={item.previewWidth ?? 720} align={item.previewAlign} render={() => (
-          <Autopilot steps={autopilot?.[item.id] ?? []}>{item.preview?.({ live: isLive, paused: !isLive })}</Autopilot>
+          <Autopilot steps={steps ?? []}>{item.preview?.({ live: isLive, paused: !isLive })}</Autopilot>
         )} onShown={setShownLive} />
       {/* Soft edges, so a sliced demo reads as "more there" instead of a guillotine: a bottom fade, and a narrower one
           on the right where a demo wider than the frame runs off it. A "fit" sample only fades where it is cropped. */}
@@ -675,7 +702,7 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
           aria-hidden="true"
           title={item.pro ? "Pro" : "Pro variants"}
           className={cn(
-            "pointer-events-none absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-card/90 backdrop-blur-xs",
+            "pointer-events-none absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-card/95",
             item.pro
               ? "shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent)]"
               : "border border-dashed border-[color-mix(in_srgb,var(--foreground)_26%,transparent)]",
@@ -686,7 +713,7 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
       )}
     </div>
   );
-}
+});
 
 /**
  * A template card: a crisp 16:10 (1440x900) first-screen hero preview, the template's name with a Free or Pro badge,
@@ -695,36 +722,80 @@ export function CatalogCard({ item, countNoun = "example", onSelect, autopilot }
  */
 const MOBILE_POSTER_MEDIA = "(hover: none), (max-width: 767px)";
 
-export function TemplateCard({ item, countNoun = "screen", onSelect, eager = false }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void; eager?: boolean }) {
+export function TemplateCard({ item, countNoun = "screen", onSelect, eager = false, priority = false }: { item: CatalogItem; countNoun?: string; onSelect?: (item: CatalogItem) => void; eager?: boolean; priority?: boolean }) {
   const count = countLabel(item.count, countNoun);
   const shot = item.shot;
-  const loading = eager ? "eager" : "lazy";
+  const shotRef = useRef<HTMLSpanElement>(null);
+  const lightImgRef = useRef<HTMLImageElement>(null);
+  const darkImgRef = useRef<HTMLImageElement>(null);
+  const [nearView, setNearView] = useState(eager);
+  const [pendingReveal, setPendingReveal] = useState(false);
+
+  // Flip lazy cards to eager well before they enter the viewport so fast scrolls never reveal blank boxes.
+  useEffect(() => {
+    if (nearView || !shot) return;
+    const el = shotRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setNearView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "900px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [nearView, shot]);
+
+  // Only fade in images that are not yet decoded on the client; SSR and already-cached shots paint immediately at opacity-100.
+  useLayoutEffect(() => {
+    if (!shot) return;
+    const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+    const activeImg = isDark && shot.dark ? darkImgRef.current : lightImgRef.current;
+    if (activeImg && !(activeImg.complete && activeImg.naturalWidth > 0)) {
+      setPendingReveal(true);
+    }
+  }, [shot]);
+
+  const markLoaded = useCallback(() => setPendingReveal(false), []);
+  const loading = nearView ? "eager" : "lazy";
+  const fetchPriority = priority ? "high" : undefined;
+  const imgReveal = cn("transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", pendingReveal ? "opacity-0" : "opacity-100");
   const body = (
     <>
       <span
+        ref={shotRef}
         data-slot="template-shot"
-        className="relative block aspect-[16/10] w-full overflow-hidden rounded-2xl bg-card text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_1px_2px_color-mix(in_srgb,var(--foreground)_6%,transparent)] transition-shadow duration-(--kn-dur) ease-(--kn-ease-out) group-hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_10px_28px_-14px_color-mix(in_srgb,var(--foreground)_24%,transparent)] motion-reduce:transition-none"
+        className="relative block aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted/40 text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_1px_2px_color-mix(in_srgb,var(--foreground)_6%,transparent)] transition-shadow duration-(--kn-dur) ease-(--kn-ease-out) group-hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_10px_28px_-14px_color-mix(in_srgb,var(--foreground)_24%,transparent)] motion-reduce:transition-none"
       >
+        {shot && pendingReveal && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-muted/55 motion-safe:animate-pulse" />
+        )}
         {shot ? (
           <>
             {shot.posterLight ? (
               <picture>
                 <source media={MOBILE_POSTER_MEDIA} srcSet={shot.posterLight} />
-                <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} decoding="async" className={cn("block h-full w-full object-cover object-top", shot.dark && "dark:hidden")} />
+                <img ref={lightImgRef} src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} fetchPriority={fetchPriority} decoding="async" onLoad={markLoaded} onError={markLoaded} className={cn("block h-full w-full object-cover object-top", imgReveal, shot.dark && "dark:hidden")} />
               </picture>
             ) : (
               /* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */
-              <img src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} decoding="async" className={cn("block h-full w-full object-cover object-top", shot.dark && "dark:hidden")} />
+              <img ref={lightImgRef} src={shot.light} alt={shot.alt} width={shot.width} height={shot.height} loading={loading} fetchPriority={fetchPriority} decoding="async" onLoad={markLoaded} onError={markLoaded} className={cn("block h-full w-full object-cover object-top", imgReveal, shot.dark && "dark:hidden")} />
             )}
             {shot.dark &&
               (shot.posterDark ? (
                 <picture>
                   <source media={MOBILE_POSTER_MEDIA} srcSet={shot.posterDark} />
-                  <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} decoding="async" className="hidden h-full w-full object-cover object-top dark:block" />
+                  <img ref={darkImgRef} src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} fetchPriority={fetchPriority} decoding="async" onLoad={markLoaded} onError={markLoaded} className={cn("hidden h-full w-full object-cover object-top dark:block", imgReveal)} />
                 </picture>
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element -- the kit is framework-neutral; a Next app can pass an optimized URL */
-                <img src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} decoding="async" className="hidden h-full w-full object-cover object-top dark:block" />
+                <img ref={darkImgRef} src={shot.dark} alt="" aria-hidden="true" width={shot.width} height={shot.height} loading={loading} fetchPriority={fetchPriority} decoding="async" onLoad={markLoaded} onError={markLoaded} className={cn("hidden h-full w-full object-cover object-top dark:block", imgReveal)} />
               ))}
           </>
         ) : (
@@ -829,33 +900,53 @@ export function CatalogGrid({
   const base = useMemo(() => filterCatalog(items, "all", query, tier), [items, query, tier]);
   const counts = useMemo(() => categoryCounts(base, cats), [base, cats]);
   const shown = useMemo(() => filterCatalog(base, sections ? "all" : category), [base, sections, category]);
-  // The rows at the top of the page: four rows at the grid's current column count, live at hydration. On a narrow
-  // screen they are the opening set and the cap is 2, so they take turns with the rows that scroll into view: the
-  // page keeps playing further down instead of spending its whole budget on the first screen. They are the cards the
-  // page shows first, so in the sections layout the eager set follows the sections, not the flat list.
+  // The opening rows at the top of the page (at most liveMax, following section order) go live immediately on
+  // hydration and rotate out once scrolled away, so total mounted live cards strictly stays within liveMax.
   const liveMax = effectiveMaxLive(maxLive, narrow);
-  const eagerCount = narrow ? liveMax : columns * EAGER_ROWS;
-  const eagerOrder = useMemo(() => (narrow && sections ? cats.flatMap((c) => filterCatalog(base, c)) : shown), [narrow, sections, cats, base, shown]);
+  const eagerCount = narrow ? liveMax : Math.min(liveMax, columns * EAGER_ROWS);
+  const eagerOrder = useMemo(() => (sections ? cats.flatMap((c) => filterCatalog(base, c)) : shown), [sections, cats, base, shown]);
   const eager = useMemo(() => eagerOrder.slice(0, eagerCount).map((i) => i.id), [eagerOrder, eagerCount]);
-  const viewCtx = useLiveManager(liveAllowed && liveOn === "view", liveMax, eager, narrow);
+  const viewCtx = useLiveManager(liveAllowed && liveOn === "view", liveMax, eager, true);
   const liveCtx = useMemo<LiveCtx | null>(() => (liveAllowed && liveOn === "hover" ? { mode: "hover" } : viewCtx), [liveAllowed, liveOn, viewCtx]);
+  const observeCard = liveCtx?.mode === "view" ? liveCtx.observe : undefined;
   const labelOf = (id: string) => (id === "all" ? "All" : (labels[id] ?? id));
   const gridCls = gridColumns(size, columnsProp);
   // Before the device is checked (first paint, server render) the notice says what most devices will do, matching the
   // placeholders CSS shows then; a device that never goes live switches to its own line once checked.
   const notice = typeof liveNotice === "function" ? liveNotice({ live: mode !== "still", narrow }) : liveNotice;
-  const cardVis =
-    size === "page"
+  // Template grids hold ~30 static images; skipping content-visibility:auto lets near-viewport images preload smoothly instead of flashing empty dark boxes on scroll.
+  const cardVis = templates
+    ? "-m-1 p-1 [contain:layout_style]"
+    : size === "page"
       ? "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       : "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_240px]";
-  const crispCount = templates ? 2 : 4;
+  const crispCount = templates ? 6 : 4;
+  const cardLiveState = (id: string): CardLiveState => {
+    if (!liveCtx) return "off";
+    if (liveCtx.mode === "hover") return "hover";
+    if (liveCtx.mounted.has(id)) return "live";
+    if (liveCtx.inView.has(id)) return "inView";
+    return "off";
+  };
   const grid = (list: typeof shown, offset = 0) => (
     <ul data-size={size} className={gridCls}>
       {list.map((item, idx) => {
         const globalIdx = offset + idx;
         return (
           <li key={item.id} className={cn("flex min-w-0", globalIdx >= crispCount && cardVis)}>
-            {templates ? <TemplateCard item={item} countNoun={noun} onSelect={onSelect} eager={globalIdx < 2} /> : <CatalogCard item={item} countNoun={noun} onSelect={onSelect} autopilot={autopilot} />}
+            {templates ? (
+              <TemplateCard item={item} countNoun={noun} onSelect={onSelect} eager={globalIdx < 6} priority={globalIdx < 2} />
+            ) : (
+              <CatalogCard
+                item={item}
+                countNoun={noun}
+                onSelect={onSelect}
+                autopilotSteps={autopilot?.[item.id]}
+                liveState={cardLiveState(item.id)}
+                observe={observeCard}
+                posterMode={mode}
+              />
+            )}
           </li>
         );
       })}
@@ -876,8 +967,6 @@ export function CatalogGrid({
   const status = [query.trim() || tier !== "all" || (!sections && category !== "all") ? `${shown.length} shown` : ""].filter(Boolean).join("");
 
   return (
-    <Live.Provider value={liveCtx}>
-    <Poster.Provider value={mode}>
     <section aria-label="Catalog" ref={gridRef} className={cn("@container w-full", className)}>
       {notice ? (
         <div data-slot="catalog-live-notice" className="mb-5 text-[13.5px] text-muted-foreground">
@@ -941,8 +1030,6 @@ export function CatalogGrid({
         {status}
       </p>
     </section>
-    </Poster.Provider>
-    </Live.Provider>
   );
 }
 

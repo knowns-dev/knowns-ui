@@ -51,6 +51,8 @@ export interface DocsPreviewProps {
   fullscreen?: boolean;
   /** URL of a page that renders just this preview. Enables the viewport and theme buttons. */
   frame?: (o: DocsPreviewFrameOptions) => string;
+  /** Extra key segment that reloads the iframe when an external preview option (such as style) changes. */
+  frameKey?: string;
   viewports?: PreviewViewport[];
   /** Zoom steps, e.g. [0.5, 0.75, 1] for full-page blocks. Hidden with one step or none. */
   zoomLevels?: number[];
@@ -58,6 +60,12 @@ export interface DocsPreviewProps {
   themeSwitch?: boolean;
   /** Extra buttons at the start of the toolbar. */
   toolbar?: ReactNode;
+  /** Optional inline CSS custom properties applied to the inline preview surface. */
+  previewStyle?: CSSProperties;
+  /** Optional `data-kn-style` attribute applied to the inline preview surface. */
+  previewDataStyle?: string;
+  /** Optional `data-kn-surface` attribute applied to the inline preview surface (e.g. frosted). */
+  previewDataSurface?: string;
   /** No inner padding (for previews that bring their own spacing). */
   flush?: boolean;
   /** Minimum preview height in px. */
@@ -297,10 +305,14 @@ export function DocsPreview({
   replay = true,
   fullscreen = true,
   frame,
+  frameKey,
   viewports = ["mobile", "tablet", "desktop"],
   zoomLevels,
   themeSwitch,
   toolbar,
+  previewStyle,
+  previewDataStyle,
+  previewDataSurface,
   flush,
   minHeight = 0,
   className,
@@ -405,22 +417,27 @@ export function DocsPreview({
     return () => ro.disconnect();
   }, [full, panel, framed]);
 
+  const inlineStyle: CSSProperties | undefined =
+    previewStyle || zoom !== 1 || full
+      ? {
+          ...(previewStyle ?? {}),
+          ...(zoom !== 1 ? { zoom } : {}),
+          ...(full
+            ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, 0, panelH, zoom) } as CSSProperties)
+            : {}),
+        }
+      : undefined;
+
   const body = framed ? (
-    <Frame key={`${viewport}-${theme}-${run}`} src={frame!({ viewport, theme })} width={VIEWPORT_WIDTH[viewport]} zoom={zoom} minHeight={Math.max(240, inlineHeight)} measured={measured} fill={full} />
+    <Frame key={`${viewport}-${theme}-${frameKey ?? ""}-${run}`} src={frame!({ viewport, theme })} width={VIEWPORT_WIDTH[viewport]} zoom={zoom} minHeight={Math.max(240, inlineHeight)} measured={measured} fill={full} />
   ) : (
     <div
       ref={preview}
+      data-kn-preview-stage=""
+      data-kn-style={previewDataStyle}
+      data-kn-surface={previewDataSurface}
       /* In full screen, --kn-full-h is the height left under the toolbar (in this zoom's units): a preview that is itself an iframe can use it, e.g. h-[var(--kn-full-h,720px)]. --kn-demo-h is what is left for the demo itself, after the padding and the controls row: a canvas-like demo sizes to it, e.g. h-[var(--kn-demo-h,560px)], and keeps its inline height outside full screen. */
-      style={
-        zoom !== 1 || full
-          ? {
-              ...(zoom !== 1 ? { zoom } : {}),
-              ...(full
-                ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, 0, panelH, zoom) } as CSSProperties)
-                : {}),
-            }
-          : undefined
-      }
+      style={inlineStyle}
       // Full screen: no inset, so a stage demo's pattern reaches the window edges. Inline keeps its padding.
       className={cn(!flush && (full ? "p-0" : "p-3 sm:p-4"))}>
       <div key={run} style={minHeight ? { minHeight } : undefined}>
@@ -468,7 +485,12 @@ export function DocsPreview({
           {/* Tools and Copy share one cell: they cross-fade, and Copy stays at the right edge. */}
           <div className="grid justify-items-end">
             <div role="toolbar" aria-label="Preview tools" data-kn-m="" inert={copyOn} className={cn("col-start-1 row-start-1 flex items-center", swapFade(!copyOn))}>
-              {toolbar}
+              {toolbar && (
+                <>
+                  {toolbar}
+                  <Sep />
+                </>
+              )}
               {frame && viewports.length > 1 && (
                 <div className="hidden items-center sm:flex">
                   <SegmentedControl
@@ -476,7 +498,15 @@ export function DocsPreview({
                     aria-label="Preview width"
                     value={viewport}
                     onValueChange={(v) => setViewport(v as PreviewViewport)}
-                    options={[...viewports].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((v) => ({ value: v, label: VIEWPORT_LABEL[v], icon: ICONS[v] }))}
+                    options={[...viewports]
+                      .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
+                      .map((v) => ({
+                        value: v,
+                        icon: ICONS[v],
+                        label: <span className="sr-only">{VIEWPORT_LABEL[v]}</span>,
+                        title: VIEWPORT_LABEL[v],
+                        ariaLabel: VIEWPORT_LABEL[v],
+                      }))}
                   />
                   <Sep />
                 </div>

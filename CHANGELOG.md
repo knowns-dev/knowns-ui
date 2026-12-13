@@ -2,6 +2,36 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.15.0 (2026-12-13) - Coding Agent Workspace, Style Studio, Floorplan & Perch templates, and 4 AI micro-interactions
+
+Introduces the 6-screen Coding Agent Workspace Pro template, Style Studio at /studio with live preview themes and the style-language skill, Kanso Atelier Floorplan and Perch Agent Notch Pro landing templates, four new Free AI micro-interaction components (AI Autofill Field, ASCII Motion Card, Ghost Prompt Input, Theme Morph Toggle), a rebuilt pure-CSS Window Blinds rig, and a compact icon-only preview viewport switcher.
+
+### Added
+
+- **AI Autofill Field** `ai-autofill-field`
+  Form field and batch group for AI-suggested values: every autofilled value carries a subtle tinted surface and source chip until accepted, dismissed, or edited directly, with staggered batch autofill and Accept all.
+- **ASCII Motion Card** `ascii-motion-card`
+  Card pairing editorial copy with a baked-atlas ASCII canvas synchronized with AsciiField, supporting Wave, Topography, Pulse, and Matrix presets, interactive hover and click ripples, and automatic offscreen and reduced-motion pausing.
+- **Ghost Prompt Input** `ghost-prompt-input`
+  Chat and command input with inline follow-up ghost prompts after the caret, a clickable Tab key chip to accept, word-by-word acceptance, and arrow or pager cycling across multiple suggestions.
+- **Style Studio, live preview themes, and style-language skill** `docs-preview`
+  Added Style Studio at /studio with six visual styles (Ink, Dew, Toplight, Chamfer, Blueprint, Swiss), a 120fps endless 3D-lens component canvas showcasing 55 real Free and Pro components, live Style and accent Theme switchers beside the compact icon-only viewport bar on component docs pages, CLI --style flags, and the free style-language agent skill.
+- **Theme Morph Toggle** `theme-morph-toggle`
+  Tactile light and dark theme switch with an orbital eclipse SVG morph between sun and crescent moon, pill, medallion, and labeled variants, and radial clip-path View Transitions with reduced-motion fallback.
+
+### Changed
+
+- **Compact icon-only Desktop, Tablet and Phone viewport switcher in DocsPreview** `docs-preview`, `segmented-control`
+  Compacted the Desktop, Tablet and Phone viewport segmented control in DocsPreview to icon-only buttons matching the full-screen template preview toolbar, preserving aria-label, hover title tooltips, sr-only labels and keyboard radio semantics. Added optional title and ariaLabel props to SegmentedOption for icon-only segmented controls.
+- **Pure-CSS Sunlit Window Blinds with swaying leaves and Day-Sunset-Night sweep** `window-blinds`
+  Rebuilt Window Blinds as a lightweight pure-CSS and inline-SVG sunlit window rig (removing the WebGL shader) with feathered perspective Venetian blinds, three layered swaying botanical leaf cutouts on prime CSS breeze loops, a 1.4s Day to Golden Sunset to Midnight Night atmospheric sweep, organic torn-paper framing, and Spacebar/click toggle demo.
+
+### Pro
+
+- Coding Agent Workspace Pro template (Pro): https://ui.knowns.dev/changelog#0.15.0-template-coding-workspace
+- Kanso Atelier Floorplan Landing Pro template (Pro): https://ui.knowns.dev/changelog#0.15.0-template-floorplan-landing
+- Perch Agent Notch Landing Pro template (Pro): https://ui.knowns.dev/changelog#0.15.0-template-perch-landing
+
 ## 0.14.0 (2026-12-11) - Weather Card, Window Blinds, Water Caustics, and studio Inspect
 
 Introduces three new Free components (Weather Card with four atmospheric skies, Window Blinds sunlit plaster shadows, and Water Caustics optical water refraction), upgrades Inspect and Showcase Stage with light and dark studio frames and mirrored 3D pairs, replaces preview Pro pills with the 4-point star icon, and adds undulating Dot Ripple waves to the home and /motion heroes.
