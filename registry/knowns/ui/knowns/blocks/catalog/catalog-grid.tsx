@@ -8,7 +8,8 @@ import { Toggle } from "../../toggle-group";
 import { SegmentedControl } from "../../segmented-control";
 import { Input } from "../../input";
 import { CATALOG_TIERS, categoryCounts, countLabel, effectiveMaxLive, filterCatalog, gridColumns, orderCategories, pickLiveRowGroups, posterFor, posterMode, sampleScale, tierCounts, type CatalogTier, type LiveCard, type PosterMode } from "./catalog-utils";
-export { CatalogPlaceholder, type CatalogPlaceholderShape } from "./placeholder";
+import { CatalogPlaceholder, type CatalogPlaceholderShape } from "./placeholder";
+export { CatalogPlaceholder, type CatalogPlaceholderShape };
 
 export interface CatalogShot {
   light: string;
@@ -610,9 +611,9 @@ export const CatalogCard = memo(function CatalogCard({
   }, [observe, hasPreview, item.id]);
   const isLive = Boolean(item.preview && (hover ? hot : liveState === "live"));
   const inline = Boolean(item.inline && item.preview);
-  // A real picture instead of a grey poster, whenever the demo cannot be live here: on a device that never goes live,
-  // and for a card in view that is still waiting its turn under the cap. Uses the item's own still frame when it can
-  // freeze one, else the poster (thumb, then placeholder).
+  // Pausable cards waiting their turn under the cap freeze into their still frame on top; non-pausable cards keep
+  // the shared CatalogPlaceholder skeleton while waiting for a live slot, and only fall back to `thumb` on devices
+  // that never go live (reduced motion, Save-Data, live off, or hover mode).
   const waitingInView = mode === "live" && liveState === "inView" && !isLive;
   const stillFrame = (mode === "still" || waitingInView) && Boolean(item.preview) && !inline && Boolean(item.pausable);
   const running = isLive || stillFrame;
@@ -624,8 +625,7 @@ export const CatalogCard = memo(function CatalogCard({
     const t = window.setTimeout(() => setMounted(false), 140);
     return () => window.clearTimeout(t);
   }, [running]);
-  // In view but not live yet: a drawing, never the skeleton (the still frame above covers cards that can freeze).
-  const poster = waitingInView ? (item.thumb ? "thumb" : "placeholder") : posterFor(mode, { preview: hasPreview, inline, placeholder: item.placeholder != null });
+  const poster = posterFor(mode, { preview: hasPreview, inline, placeholder: item.placeholder != null });
   // Extras go in visually hidden text after the visible title, count and description, so the accessible name starts with what is shown (WCAG 2.5.3, label in name).
   const extras = [item.kind ?? null, item.pro ? "Pro" : item.proVariants ? "Pro variants" : null, item.isNew ? "New" : null, count].filter(Boolean).join(", ");
   const body = (
@@ -774,7 +774,7 @@ export function TemplateCard({ item, countNoun = "screen", onSelect, eager = fal
         className="relative block aspect-[16/10] w-full overflow-hidden rounded-2xl bg-muted/40 text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent),0_1px_2px_color-mix(in_srgb,var(--foreground)_6%,transparent)] transition-shadow duration-(--kn-dur) ease-(--kn-ease-out) group-hover:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_10px_28px_-14px_color-mix(in_srgb,var(--foreground)_24%,transparent)] motion-reduce:transition-none"
       >
         {shot && pendingReveal && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-muted/55 motion-safe:animate-pulse" />
+          <CatalogPlaceholder className="pointer-events-none absolute inset-0 p-4" />
         )}
         {shot ? (
           <>

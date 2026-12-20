@@ -181,3 +181,26 @@ export function SkeletonGate({ loading, skeleton, children, className }: Skeleto
     </div>
   );
 }
+
+/**
+ * Shared preview skeleton for catalog cards, template shots, motion clips, and preview iframes.
+ * Built from `Skeleton` so every waiting preview on a page shares the single synchronized light sweep.
+ */
+export function PreviewPlaceholder({ className, slot = "preview-placeholder" }: { className?: string; slot?: string }) {
+  return (
+    <span aria-hidden="true" data-slot={slot} data-shape="card" className={cn("flex size-full flex-col gap-[7%] self-stretch", className)}>
+      <span className="flex items-center gap-[4%]">
+        <Skeleton className="size-4 flex-none rounded-full" />
+        <span className="flex flex-1 flex-col gap-1.5">
+          <Skeleton className="h-2 w-2/5 rounded-[3px]" />
+          <Skeleton className="h-1.5 w-1/4 rounded-[3px]" />
+        </span>
+      </span>
+      <span className="flex flex-col gap-1.5">
+        <Skeleton className="h-1.5 w-full rounded-[3px]" />
+        <Skeleton className="h-1.5 w-5/6 rounded-[3px]" />
+      </span>
+      <Skeleton className="min-h-0 w-full flex-1 rounded-[8px]" />
+    </span>
+  );
+}

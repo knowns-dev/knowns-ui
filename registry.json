@@ -1411,6 +1411,36 @@
       ]
     },
     {
+      "name": "agent-playground",
+      "type": "registry:block",
+      "title": "Agent Playground",
+      "description": "Edit a prompt, tune the model, then inspect the output and trace of a cancellable agent run.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/agent-loader.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/combobox.json",
+        "https://ui.knowns.dev/r/dialog.json",
+        "https://ui.knowns.dev/r/kbd.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/slider.json",
+        "https://ui.knowns.dev/r/textarea.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/agents/agent-playground.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/agents/agent-playground.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/agents/agent-playground-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/agents/agent-playground-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "area-trend-card",
       "type": "registry:block",
       "title": "Area trend card",
@@ -1754,6 +1784,32 @@
           "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-field-utils.ts",
           "type": "registry:component",
           "target": "components/ui/knowns/blocks/backgrounds/dither-field-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "dither-gradient",
+      "type": "registry:block",
+      "title": "Dither Gradient",
+      "description": "Ordered Bayer and halftone dithered multi-stop fluid gradient rendered on crisp integer pixel cells via WebGL2 with WebGL1 and Canvas 2D fallback, smooth pointer swirl interaction, offscreen pausing, and static reduced-motion framing.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-gradient.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-gradient.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-gradient-shader.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-gradient-shader.ts"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/backgrounds/dither-gradient-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/backgrounds/dither-gradient-utils.ts"
         }
       ]
     },
@@ -2178,6 +2234,30 @@
       ]
     },
     {
+      "name": "transfer-modal",
+      "type": "registry:block",
+      "title": "Transfer modal",
+      "description": "Review one outbound payment, send it, and land on a success state: Confirm glides to full width with cross-blurred status swaps while the card softens into a soft single-accent wash, then an upward luminous wave unveils the green success view and draws the Done check.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/spinner.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/transfer-modal.tsx",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/transfer-modal.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/blocks/checkout/transfer-modal-utils.ts",
+          "type": "registry:component",
+          "target": "components/ui/knowns/blocks/checkout/transfer-modal-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "cookie-consent",
       "type": "registry:block",
       "title": "Cookie consent",
@@ -2446,6 +2526,7 @@
         "https://ui.knowns.dev/r/knowns-core.json",
         "https://ui.knowns.dev/r/code-block.json",
         "https://ui.knowns.dev/r/segmented-control.json",
+        "https://ui.knowns.dev/r/skeleton.json",
         "https://ui.knowns.dev/r/tooltip.json"
       ],
       "files": [
@@ -4911,6 +4992,27 @@
           "path": "registry/knowns/ui/knowns/ghost-text/ghost-utils.ts",
           "type": "registry:ui",
           "target": "components/ui/knowns/ghost-text/ghost-utils.ts"
+        }
+      ]
+    },
+    {
+      "name": "grain-gradient",
+      "type": "registry:ui",
+      "title": "Grain Gradient",
+      "description": "Zero-dependency WebGL2/WebGL1 procedural shader gradient with 35mm analog film grain, anti-banding dithering, 6 original presets (Moss, Velvet, Ceramic, Fjord, Dusk, Parchment) with distinct fluid mesh, silk-curtain, mist, and painterly geometry, seamless circular looping, pointer parallax, offscreen pause, reduced-motion support, and Canvas 2D fallback.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/grain-gradient/grain-gradient.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/grain-gradient/grain-gradient.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/grain-gradient/grain-gradient-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/grain-gradient/grain-gradient-utils.ts"
         }
       ]
     },

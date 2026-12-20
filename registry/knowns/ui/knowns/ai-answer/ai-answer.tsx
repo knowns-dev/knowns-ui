@@ -262,7 +262,7 @@ export function AiAnswer({
     <article
       aria-label={question ? `Answer: ${question}` : "Answer"}
       className={cn(
-        "@container min-w-0 text-[14px] text-foreground",
+        "@container w-full min-w-0 text-[14px] text-foreground",
         card && "rounded-2xl border bg-card p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),inset_0_1px_0_color-mix(in_srgb,white_4%,transparent)]",
         className,
       )}

@@ -2,6 +2,57 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.16.0 (2026-12-21) - MCP Apps previews, Dither Weather, Agent Playground, Background Tools, and Workflow Builder
+
+Ships interactive MCP Apps previews for components and Motion Library across ChatGPT, Claude, Antigravity App, VS Code, and Cursor, adds new Free and Pro components (Agent Playground, Dither Weather, Dither Gradient, Grain Gradient, Dot Morph Status, Lens Carousel, Transfer Modal, Video Flow Studio, Slider ruler scale), launches free background generator tools at /tools, upgrades Workflow Builder with live agent canvas configuration and execution tracing, and introduces split Motion, Component, and Pro pricing with the Winter stage.
+
+### Added
+
+- **Agent Playground** `agent-playground`
+  Try a prompt, follow the agent’s steps and copy the result. Restore the prompt, model and temperature from the last successful run.
+- **Christmas lights on the homepage and Motion**
+  Star lights and snow-covered pines frame the two headlines, with snow along the tops of the action buttons and the four homepage cards. Falling snow stays within each hero and stops when your device requests reduced motion.
+- **Dither Gradient background** `dither-gradient`
+  Added Dither Gradient, a Free WebGL2 ordered Bayer and halftone multi-stop fluid gradient background with WebGL1 and Canvas 2D fallback, pointer swirl interaction, offscreen pausing, and interactive Customize controls.
+- **Grain Gradient** `grain-gradient`
+  Zero-dependency WebGL2/WebGL1 procedural shader gradient with 35mm analog film grain, six original presets (Moss, Velvet, Ceramic, Fjord, Dusk, Parchment) with distinct fluid mesh, silk-curtain, mist, and painterly geometry, seamless circular looping, pointer parallax, offscreen and reduced-motion pausing, and Canvas 2D fallback.
+- **Interactive MCP Apps previews for components and Motion Library**
+  Added MCP Apps UI resources (`ui://knowns-ui/component-preview.html` and `ui://knowns-ui/motion-preview.html`) to the Knowns UI MCP server (`/mcp`) with dual MCP Apps and OpenAI Apps SDK support plus Antigravity side panel entrypoints. ChatGPT, Claude, Antigravity App, VS Code, Cursor, and other MCP Apps hosts can now render live interactive component previews with theme toggling and copyable install commands, plus direct-video Motion Library galleries and detail players.
+- **Ruler scale for Slider** `slider`
+  Use the ruler option to show a ridged handle and a scale that highlights nearby ticks as you hover or drag.
+- **Transfer Modal** `transfer-modal`
+  A review card for one outbound payment that softens while money is in flight, raises a single-accent wash, then sweeps an upward luminous wave to unveil a green success state while Confirm glides into a full-width Done. The state machine guards double confirms and late answers, and the card traps focus, submits on Enter, closes on Escape before sending, and honors reduced motion.
+
+### Changed
+
+- **A larger headline for the Motion library**
+  Motion now shares the homepage’s winter night design, with larger type and taller controls for copying the install command and connecting MCP.
+- **Browse Components and Motion from the homepage**
+  The holiday hero brings four interactive previews under the same night sky, with new icons for Components and Motion. GitHub Copilot joins the agent logos alongside Gemini.
+  The night sky fades into the page, and the snow lifts with each card on hover.
+  The Winter Sale badge links directly to pricing.
+- **Live MCP Apps demo video with chapter controls on the home page**
+  Replaced the static MCP command trace on the home page with a real screen recording of Knowns UI MCP Apps rendering interactive component and Motion Library previews inside an AI agent workspace, complete with interactive chapter pills and one-click MCP URL copy.
+- **Split Motion, Component and Pro bundle pricing, clip tiers and Winter stage**
+  Split pricing into Motion ($29 early / $60 regular lifetime, or $3.99/mo), Component ($49 / $89 lifetime), Pro bundle ($69 / $110 lifetime-only for new buyers, legacy Pro monthly owners keep full access), and Team ($149 / $249), backed by D1 migration 0033, Polar sync, multi-product entitlements, upgrade credits and checkout guards. Added Free vs Premium Motion clip tiers, a shared 5/day free prompt copy quota across web and MCP, plan-aware MCP limits, Premium badges and filters on /motion, and the Winter Night aurora DitherField pricing stage.
+
+### Pro
+
+- Configure and test an agent on the canvas (Pro): https://ui.knowns.dev/changelog#0.16.0-agent-builder-canvas
+- Dither Weather block (Pro): https://ui.knowns.dev/changelog#0.16.0-dither-weather
+- Dot Morph Status (Pro): https://ui.knowns.dev/changelog#0.16.0-dot-morph-status
+- Lens Carousel (Pro): https://ui.knowns.dev/changelog#0.16.0-lens-carousel
+- Video Flow Studio (Pro): https://ui.knowns.dev/changelog#0.16.0-video-flow-studio
+- A monochrome canvas and an interactive execution timeline (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-builder-execution-scale
+- Align steps and navigate connected nodes (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-alignment
+- Follow a simulated workflow run (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-builder-trace
+- Follow compact workflow steps and curved connections (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-compact
+- Preview workflow steps and inspect each run (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-interactions
+- Restore brand-colored provider logos and green completion badges (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-brand-logos
+- A clearer opening view in Workflow Builder (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-builder-viewport
+- Follow model, memory and tool calls inside the agent run (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-agent-activity
+- Make room for steps inserted on short connections (Pro): https://ui.knowns.dev/changelog#0.16.0-workflow-splice-spacing
+
 ## 0.15.0 (2026-12-13) - Coding Agent Workspace, Style Studio, Floorplan & Perch templates, and 4 AI micro-interactions
 
 Introduces the 6-screen Coding Agent Workspace Pro template, Style Studio at /studio with live preview themes and the style-language skill, Kanso Atelier Floorplan and Perch Agent Notch Pro landing templates, four new Free AI micro-interaction components (AI Autofill Field, ASCII Motion Card, Ghost Prompt Input, Theme Morph Toggle), a rebuilt pure-CSS Window Blinds rig, and a compact icon-only preview viewport switcher.

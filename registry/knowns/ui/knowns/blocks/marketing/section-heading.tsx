@@ -97,7 +97,7 @@ export function ActionButton({
   );
 }
 
-/** A text link with an arrow, for "Learn more" under a feature. */
+/** A text link with a learn-more arrow that slides and reveals its shaft on hover. */
 export function ArrowLink({ action, className }: { action: MarketingAction; className?: string }) {
   return (
     <a
@@ -105,12 +105,32 @@ export function ArrowLink({ action, className }: { action: MarketingAction; clas
       onClick={action.onClick}
       target={action.external ? "_blank" : undefined}
       rel={action.external ? "noreferrer" : undefined}
-      className={cn("group/arrow inline-flex w-fit items-center gap-1 rounded-lg text-[14px] font-semibold text-foreground", focusRing, className)}
+      className={cn(
+        "group/arrow inline-flex w-fit items-center gap-1.5 rounded-lg text-[14px] font-semibold text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:text-[color:var(--kn-accent,var(--primary))] motion-reduce:transition-none",
+        focusRing,
+        className,
+      )}
     >
-      {action.label}
-      <span aria-hidden="true" className="text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/arrow:text-foreground">
-        →
-      </span>
+      <span>{action.label}</span>
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="size-3.5 overflow-visible text-muted-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/arrow:text-current motion-reduce:transition-none"
+      >
+        <path
+          d="M3 8h9"
+          className="origin-right scale-x-0 opacity-0 transition-[transform,opacity] duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/arrow:scale-x-100 group-hover/arrow:opacity-100 motion-reduce:transition-none"
+        />
+        <path
+          d="M6.5 4.25 10.25 8 6.5 11.75"
+          className="transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover/arrow:translate-x-[2.5px] motion-reduce:transition-none"
+        />
+      </svg>
     </a>
   );
 }

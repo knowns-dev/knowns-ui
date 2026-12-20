@@ -102,6 +102,8 @@ export interface SliderProps<T extends SliderValue = number> {
   disabled?: boolean;
   /** Ticks on the track; give a label to show it underneath. */
   marks?: (number | SliderMark)[];
+  /** A graduated scale with a ridged handle. Supply marks to choose the spacing. */
+  ruler?: boolean;
   /** Value bubble over the thumb: while dragging or focused from the keyboard (true), or all the time. */
   tooltip?: boolean | "always";
   /** Turns a value into text for the bubble, the readout and screen readers. */
@@ -149,6 +151,7 @@ export function Slider<T extends SliderValue = number>({
   size = "md",
   disabled = false,
   marks,
+  ruler = false,
   tooltip = false,
   formatValue = String,
   label,
@@ -178,6 +181,7 @@ export function Slider<T extends SliderValue = number>({
   const thumbs = useRef<(HTMLSpanElement | null)[]>([]);
   const active = useRef(-1);
   const [dragging, setDragging] = useState(-1);
+  const [hoverTick, setHoverTick] = useState<number | null>(null);
   const [keyFocus, setKeyFocus] = useState(-1);
 
   const out = (list: number[]) => (isRange ? [list[0], list[1]] : list[0]) as T;
@@ -205,6 +209,7 @@ export function Slider<T extends SliderValue = number>({
     const hit = thumbs.current.findIndex((t) => t && t.contains(e.target as Node));
     const i = hit >= 0 ? hit : closestThumb(latest.current, v);
     active.current = i;
+    if (ruler) setHoverTick(null);
     setDragging(i);
     setKeyFocus(-1);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -213,6 +218,10 @@ export function Slider<T extends SliderValue = number>({
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (ruler && !disabled && e.pointerType === "mouse" && active.current < 0 && window.matchMedia("(hover: hover)").matches) {
+      const rect = track.current!.getBoundingClientRect();
+      setHoverTick(Math.round(100 * (e.clientX - rect.left) / Math.max(1, rect.width)));
+    }
     if (active.current < 0) return;
     update(active.current, fromPointer(e.clientX));
   };
@@ -236,7 +245,8 @@ export function Slider<T extends SliderValue = number>({
     if (list !== before) onValueCommit?.(out(list));
   };
 
-  const ticks = (marks ?? []).map((m) => (typeof m === "number" ? { value: m } : m)).filter((m) => m.value >= min && m.value <= max);
+  const scale = ruler && !marks ? Array.from({ length: 51 }, (_, i) => min + (max - min) * i / 50) : marks;
+  const ticks = (scale ?? []).map((m) => (typeof m === "number" ? { value: m } : m)).filter((m) => m.value >= min && m.value <= max);
   const labelled = ticks.some((m) => m.label !== undefined);
   const lo = isRange ? (values[0] ?? min) : min;
   const hi = isRange ? (values[1] ?? max) : (values[0] ?? min);
@@ -262,25 +272,38 @@ export function Slider<T extends SliderValue = number>({
         id={id}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerLeave={ruler ? () => setHoverTick(null) : undefined}
         onPointerUp={end}
         onPointerCancel={end}
         className={cn(
           "relative flex touch-none items-center select-none [-webkit-touch-callout:none]",
-          s.height,
+          ruler ? "h-9 pointer-coarse:h-11" : s.height,
           s.pad,
           // Room for the value bubble, so it never covers the label row.
           tooltip && "mt-6",
           disabled ? "cursor-not-allowed" : "cursor-pointer",
         )}
       >
-        <div ref={track} className={cn("relative w-full rounded-full bg-[color-mix(in_srgb,var(--foreground)_11%,transparent)]", s.track)}>
-          <span
+        <div ref={track} className={cn("relative w-full", ruler ? "h-6" : ["rounded-full bg-[color-mix(in_srgb,var(--foreground)_11%,transparent)]", s.track])}>
+          {!ruler && <span
             aria-hidden="true"
             className="absolute inset-y-0 rounded-full bg-primary"
             style={{ left: `${percent(lo, min, max)}%`, width: `${percent(hi, min, max) - percent(lo, min, max)}%` }}
-          />
-          {ticks.map((m) => {
+          />}
+          {ticks.map((m, i) => {
             const inside = m.value >= lo && m.value <= hi;
+            if (ruler) {
+              const x = percent(m.value, min, max);
+              const target = dragging >= 0 ? percent(values[dragging] ?? min, min, max) : disabled ? null : hoverTick;
+              const proximity = target === null ? 0 : Math.max(0, 1 - Math.abs(x - target) / 10);
+              return <span key={m.value} aria-hidden="true" style={{ left: x + "%", transform: "scaleY(" + (1 + proximity * 0.5) + ")" }}
+                className={cn(
+                  "pointer-events-none absolute top-1/2 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                  "transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transform-none motion-reduce:transition-none",
+                  i % 5 === 0 ? "h-5" : "h-3",
+                  inside ? "bg-primary" : "bg-foreground/20",
+                )} />;
+            }
             return (
               <span
                 key={m.value}
@@ -330,10 +353,11 @@ export function Slider<T extends SliderValue = number>({
                   "motion-reduce:scale-100 motion-reduce:hover:scale-100",
                   focusRing,
                   dragging === i ? "z-20" : "z-10",
-                  s.thumb,
+                  ruler ? "grid h-7 w-4 place-items-center rounded-[6px]!" : s.thumb,
                 )}
                 style={{ left: `${pct}%` }}
               >
+                {ruler && <span aria-hidden="true" className="h-3 w-[5px] border-x border-foreground/45" />}
                 {thumbName && (
                   <span id={`${base}-t${i}`} className="sr-only">
                     {thumbName}

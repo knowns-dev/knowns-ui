@@ -6,9 +6,11 @@
  * or the other theme loads it in an iframe from `frame`, so media queries and the theme really apply.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn, writeClipboard } from "@/registry/knowns/lib/knowns/utils";
 import { CodeBlock } from "../../code-block/code-block";
 import { SegmentedControl } from "../../segmented-control";
+import { PreviewPlaceholder } from "../../skeleton";
 import { Tooltip } from "../../tooltip";
 import { demoHeightCss, fitScale, frameHeight, parseViewport, VIEWPORT_KEY, VIEWPORT_WIDTH, type PreviewViewport } from "./docs-utils";
 
@@ -51,6 +53,11 @@ export interface DocsPreviewProps {
   fullscreen?: boolean;
   /** URL of a page that renders just this preview. Enables the viewport and theme buttons. */
   frame?: (o: DocsPreviewFrameOptions) => string;
+  /**
+   * Render Tablet / Phone / opposite-theme previews inside a same-origin iframe via React portal
+   * so external <Customize> controls stay live-synced with the framed preview (zero state desync).
+   */
+  portalFrame?: boolean;
   /** Extra key segment that reloads the iframe when an external preview option (such as style) changes. */
   frameKey?: string;
   viewports?: PreviewViewport[];
@@ -269,21 +276,216 @@ function Frame({ src, width, zoom, minHeight, measured, fill }: { src: string; w
     tellRef.current = tell;
   });
   useEffect(tell, [tell]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setLoaded(false);
+    const t = setTimeout(() => setLoaded(true), 2500);
+    return () => clearTimeout(t);
+  }, [src]);
+  const onLoad = useCallback(() => {
+    setLoaded(true);
+    tell();
+  }, [tell]);
   const w = width ?? (avail ? avail / zoom : 0);
   const scale = width ? fitScale(width, avail - 32, zoom) : zoom;
   const h = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : height;
   return (
     <div ref={box} className="flex justify-center overflow-hidden py-4">
-      <div style={{ width: w * scale, height: h * scale }} className={cn("relative shrink-0", width && "rounded-xl shadow-[0_0_0_1px_var(--border)]")}>
+      <div style={{ width: w * scale, height: h * scale }} className={cn("relative shrink-0 overflow-hidden", width && "rounded-xl shadow-[0_0_0_1px_var(--border)]")}>
+        {!loaded && (
+          <PreviewPlaceholder className="pointer-events-none absolute inset-0 z-10 bg-background p-5" />
+        )}
         <iframe
           ref={ref}
           src={src}
           title="Preview"
           loading="lazy"
-          onLoad={tell}
+          onLoad={onLoad}
+          style={{ width: w, height: h, transform: `scale(${scale})` }}
+          className={cn(
+            "absolute top-0 left-0 origin-top-left border-0 border-border bg-background transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
+            width && "rounded-xl",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
+        />
+      </div>
+    </div>
+  );
+}
+
+const PORTAL_SRC_DOC = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>";
+
+/** Mirror parent stylesheets and <style> tags into a same-origin portal iframe document. */
+function syncPortalStyles(targetDoc: Document) {
+  const head = targetDoc.head;
+  if (!head) return;
+  for (const old of [...head.querySelectorAll("[data-kn-portal-style]")]) old.remove();
+  for (const node of [...document.head.querySelectorAll('link[rel="stylesheet"], style')]) {
+    const clone = targetDoc.importNode(node, true) as HTMLElement;
+    clone.setAttribute("data-kn-portal-style", "1");
+    head.appendChild(clone);
+  }
+}
+
+/** Keep portal iframe <html> classes (fonts, theme tokens) synced while enforcing preview-only light/dark theme. */
+function syncPortalTheme(targetDoc: Document, theme: PreviewTheme) {
+  const html = targetDoc.documentElement;
+  if (!html) return;
+  const kept = [...document.documentElement.classList].filter((c) => c !== "dark" && c !== "light");
+  html.className = [...kept, theme].join(" ");
+  html.style.colorScheme = theme;
+  if (targetDoc.body) {
+    targetDoc.body.className = "m-0 bg-background text-foreground antialiased";
+  }
+}
+
+/**
+ * Same-origin iframe that portals React `children` into its own document body: real media queries
+ * at Phone (390px) and Tablet (768px) widths and isolated Light/Dark theming, while sharing the exact
+ * React state tree with external <Customize> controls on the parent page.
+ */
+function PortalFrame({
+  width,
+  theme,
+  zoom,
+  minHeight,
+  measured,
+  fill,
+  flush,
+  previewStyle,
+  previewDataStyle,
+  previewDataSurface,
+  children,
+}: {
+  width: number | null;
+  theme: PreviewTheme;
+  zoom: number;
+  minHeight: number;
+  measured: boolean;
+  fill?: boolean;
+  flush?: boolean;
+  previewStyle?: CSSProperties;
+  previewDataStyle?: string;
+  previewDataSurface?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [mountNode, setMountNode] = useState<HTMLElement | null>(null);
+  const [posted, setPosted] = useState<number | null>(null);
+  const [avail, setAvail] = useState(0);
+  const [vh, setVh] = useState(0);
+  const height = frameHeight(posted, minHeight, measured);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setAvail(el.clientWidth));
+    ro.observe(el);
+    setAvail(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!fill) return;
+    const on = () => setVh(window.innerHeight);
+    on();
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [fill]);
+
+  const attach = useCallback(() => {
+    const ifr = ref.current;
+    const doc = ifr?.contentDocument;
+    if (!doc || !doc.body) return;
+    syncPortalStyles(doc);
+    syncPortalTheme(doc, theme);
+    let root = doc.body.querySelector<HTMLElement>("[data-kn-portal-root]");
+    if (!root) {
+      root = doc.createElement("div");
+      root.setAttribute("data-kn-portal-root", "");
+      doc.body.appendChild(root);
+    }
+    setMountNode((prev) => (prev === root ? prev : root));
+  }, [theme]);
+
+  useEffect(() => {
+    const ifr = ref.current;
+    if (ifr?.contentDocument?.readyState === "complete") attach();
+  }, [attach]);
+
+  // Keep stylesheets, theme, and hoisted <style> tags synced into the iframe document.
+  useEffect(() => {
+    const doc = ref.current?.contentDocument;
+    if (!doc || !mountNode) return;
+    syncPortalTheme(doc, theme);
+    // Notify canvas/layout observers inside the iframe when theme switches.
+    try {
+      ref.current?.contentWindow?.dispatchEvent(new Event("resize"));
+    } catch {
+      /* ignore cross-realm edge cases in synthetic DOMs */
+    }
+  }, [theme, mountNode]);
+
+  useEffect(() => {
+    const doc = ref.current?.contentDocument;
+    if (!doc || !mountNode || typeof MutationObserver === "undefined") return;
+    const mo = new MutationObserver(() => syncPortalStyles(doc));
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [mountNode]);
+
+  // Auto-size iframe height to match its portaled content.
+  useEffect(() => {
+    if (!mountNode) return;
+    const measure = () => {
+      const next = Math.ceil(Math.max(mountNode.scrollHeight, mountNode.offsetHeight));
+      if (next > 0) setPosted(next);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(mountNode);
+    return () => ro.disconnect();
+  }, [mountNode, width, flush]);
+
+  const w = width ?? (avail ? avail / zoom : 0);
+  const scale = width ? fitScale(width, avail - 32, zoom) : zoom;
+  const h = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : height;
+  const filledH = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : null;
+
+  const portalWrapperStyle: CSSProperties = {
+    ...(previewStyle ?? {}),
+    ...(filledH
+      ? ({ "--kn-frame-h": `${filledH}px`, "--kn-demo-h": `${Math.max(200, filledH - (flush ? 0 : 32))}px`, minHeight: `${filledH}px` } as CSSProperties)
+      : {}),
+  };
+
+  return (
+    <div ref={box} className="flex justify-center overflow-hidden py-4">
+      <div style={{ width: w * scale, height: h * scale }} className={cn("relative shrink-0", width && "rounded-xl shadow-[0_0_0_1px_var(--border)]")}>
+        <iframe
+          ref={ref}
+          title="Preview"
+          srcDoc={PORTAL_SRC_DOC}
+          data-kn-portal-frame=""
+          onLoad={attach}
           style={{ width: w, height: h, transform: `scale(${scale})` }}
           className={cn("absolute top-0 left-0 origin-top-left border-0 border-border bg-background", width && "rounded-xl")}
         />
+        {mountNode &&
+          createPortal(
+            <div
+              data-kn-preview-stage=""
+              data-kn-style={previewDataStyle}
+              data-kn-surface={previewDataSurface}
+              style={portalWrapperStyle}
+              className={cn("flex w-full min-w-0 flex-col justify-center", !flush && "p-3 sm:p-4")}
+            >
+              <div className="w-full min-w-0">{children}</div>
+            </div>,
+            mountNode,
+          )}
       </div>
     </div>
   );
@@ -305,6 +507,7 @@ export function DocsPreview({
   replay = true,
   fullscreen = true,
   frame,
+  portalFrame = false,
   frameKey,
   viewports = ["mobile", "tablet", "desktop"],
   zoomLevels,
@@ -351,8 +554,9 @@ export function DocsPreview({
   // Whether the inline preview was ever measured taller than the floor: a width restored from storage opens framed, with nothing measured.
   const [measured, setMeasured] = useState(false);
 
-  const framed = Boolean(frame) && (viewport !== "desktop" || theme !== pageTheme);
-  const showTheme = Boolean(frame) && (themeSwitch ?? true);
+  const hasFrameControls = Boolean(frame || portalFrame);
+  const framed = hasFrameControls && (viewport !== "desktop" || theme !== pageTheme);
+  const showTheme = hasFrameControls && (themeSwitch ?? true);
 
   // Remember the inline height so the iframe opens at about the same size.
   useEffect(() => {
@@ -429,7 +633,25 @@ export function DocsPreview({
       : undefined;
 
   const body = framed ? (
-    <Frame key={`${viewport}-${theme}-${frameKey ?? ""}-${run}`} src={frame!({ viewport, theme })} width={VIEWPORT_WIDTH[viewport]} zoom={zoom} minHeight={Math.max(240, inlineHeight)} measured={measured} fill={full} />
+    portalFrame ? (
+      <PortalFrame
+        key={run}
+        width={VIEWPORT_WIDTH[viewport]}
+        theme={theme}
+        zoom={zoom}
+        minHeight={Math.max(240, inlineHeight)}
+        measured={measured}
+        fill={full}
+        flush={flush}
+        previewStyle={previewStyle}
+        previewDataStyle={previewDataStyle}
+        previewDataSurface={previewDataSurface}
+      >
+        {children}
+      </PortalFrame>
+    ) : (
+      <Frame key={`${viewport}-${theme}-${frameKey ?? ""}-${run}`} src={frame!({ viewport, theme })} width={VIEWPORT_WIDTH[viewport]} zoom={zoom} minHeight={Math.max(240, inlineHeight)} measured={measured} fill={full} />
+    )
   ) : (
     <div
       ref={preview}
@@ -491,7 +713,7 @@ export function DocsPreview({
                   <Sep />
                 </>
               )}
-              {frame && viewports.length > 1 && (
+              {hasFrameControls && viewports.length > 1 && (
                 <div className="hidden items-center sm:flex">
                   <SegmentedControl
                     size="sm"
@@ -574,7 +796,7 @@ export function DocsPreview({
           >
             {/* The example fills the space above the controls, so a stage demo's own pattern reaches the edges. */}
             <div className={cn(full && "flex min-h-0 flex-1 flex-col [&>*]:h-full")}>{body}</div>
-            {panel && !framed && (
+            {panel && (!framed || portalFrame) && (
               <div ref={panelRef} data-docs-preview-panel="" className={cn("border-t px-3 py-3 sm:px-4", full && "sticky bottom-0 mt-auto bg-background")}>
                 {panel}
               </div>
