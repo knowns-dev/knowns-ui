@@ -7,6 +7,8 @@
 
 # Knowns UI
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-knowns-dev-knowns-ui-9280953e/badge.svg)](https://www.tensorblock.co/mcp/servers/github-knowns-dev-knowns-ui-9280953e)
+
 The UI kit for AI products.<br>
 Every screen your AI product needs: agent views and chat, app screens, marketing sections and backgrounds. React and Tailwind, copied into your repo with the shadcn CLI.
 
