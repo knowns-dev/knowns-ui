@@ -1,0 +1,59 @@
+/* surface-theming.css
+ * Zero-dependency OKLCH semantic surface hierarchy, native color-scheme parity,
+ * hairline borders, and transition-free theme-switch guard.
+ */
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.994 0 0);
+  --foreground: oklch(0.165 0 0);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.962 0 0);
+  --muted-foreground: oklch(0.47 0 0);
+  --border: oklch(0.905 0 0);
+  --accent: oklch(0.205 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --accent-soft: oklch(0.955 0 0);
+  --ring: oklch(0.32 0 0);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.965 0 0);
+  --card: oklch(0.18 0 0);
+  --muted: oklch(0.225 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --border: oklch(0.275 0 0);
+  --accent: oklch(0.94 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  --accent-soft: oklch(0.24 0 0);
+  --ring: oklch(0.76 0 0);
+}
+
+/* Primary elevated surface with subtle hairline ring */
+.kn-st-surface {
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* Muted recessed well for controls and previews */
+.kn-st-well {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+/* Accessible semantic focus outline */
+.kn-st-focus:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Suppress transition storms during one-frame theme switches */
+[data-theme-switching],
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
+}

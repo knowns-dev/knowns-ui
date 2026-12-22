@@ -12,15 +12,68 @@ export interface DateRange {
 export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const startOfMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
-/** Same day of month `n` months later, clamped to that month's length (Jan 31 + 1 → Feb 28/29). */
+export const endOfMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0);
+export const quarterStart = (d: Date) => new Date(d.getFullYear(), Math.floor(d.getMonth() / 3) * 3, 1);
+
+/** Same day of month `n` months later, clamped to that month's length (Jan 31 + 1 -> Feb 28/29). */
 export function addMonths(d: Date, n: number) {
   const first = new Date(d.getFullYear(), d.getMonth() + n, 1);
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last));
 }
-export const sameDay = (a?: Date | null, b?: Date | null) => !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+export const sameDay = (a?: Date | null, b?: Date | null) =>
+  !!a && !!b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
 /** -1, 0 or 1 by calendar day (time of day ignored). */
 export const compareDay = (a: Date, b: Date) => Math.sign(startOfDay(a).getTime() - startOfDay(b).getTime());
+
+/** Exact calendar-day delta `b - a` (immune to 23h/25h DST transitions). */
+export function diffDays(a: Date, b: Date): number {
+  const ua = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((ub - ua) / 86400000);
+}
+
+/** Inclusive count of calendar days in a range (1 when `from` and `to` are the same day or `to` is omitted). */
+export function inclusiveDays(range: DateRange): number {
+  return Math.abs(diffDays(range.from, range.to ?? range.from)) + 1;
+}
+
+/** Whole-month difference `to - from`. */
+export function monthDelta(from: Date, to: Date): number {
+  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+}
+
+/** First day of the week containing `d` (weekStartsOn: 0 Sunday .. 6 Saturday). */
+export function startOfWeek(d: Date, weekStartsOn = 1): Date {
+  const offset = (d.getDay() - weekStartsOn + 7) % 7;
+  return addDays(startOfDay(d), -offset);
+}
+
+/** Last day of the week containing `d`. */
+export function endOfWeek(d: Date, weekStartsOn = 1): Date {
+  return addDays(startOfWeek(d, weekStartsOn), 6);
+}
+
+/** Locale first day of week (0 Sunday .. 6 Saturday) via `Intl.Locale#getWeekInfo`, with safe fallback. */
+export function localeWeekStartsOn(locale?: string, fallback = 1): number {
+  try {
+    const tag = locale ?? Intl.DateTimeFormat().resolvedOptions().locale;
+    if (!tag || typeof Intl.Locale !== "function") return fallback;
+    const loc = new Intl.Locale(tag) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay?: number };
+      weekInfo?: { firstDay?: number };
+    };
+    const info = typeof loc.getWeekInfo === "function" ? loc.getWeekInfo() : loc.weekInfo;
+    const fd = info?.firstDay;
+    if (typeof fd === "number" && fd >= 1 && fd <= 7) return fd % 7;
+  } catch {
+    // Fallback when Intl.Locale or weekInfo is unavailable
+  }
+  return fallback;
+}
+
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** True when `d` is outside [min, max] (either bound optional, inclusive). */
@@ -35,7 +88,7 @@ export function clampDay(d: Date, min?: Date, max?: Date) {
 }
 
 /**
- * The 6×7 days shown for a month, starting on `weekStartsOn` (0 Sunday … 6 Saturday). Days of
+ * The 6x7 days shown for a month, starting on `weekStartsOn` (0 Sunday .. 6 Saturday). Days of
  * neighbouring months are `null`, so two months side by side don't repeat days.
  */
 export function monthDays(year: number, month: number, weekStartsOn = 1): (Date | null)[] {
@@ -87,8 +140,7 @@ export function moveFocus(d: Date, key: string, opts: { weekStartsOn?: number; s
   }
 }
 
-
-/** Narrow weekday names in display order, e.g. ["M", "T", …] - plus long names for screen readers. */
+/** Narrow weekday names in display order, e.g. ["M", "T", ...] plus long names for screen readers. */
 export function weekdayNames(locale?: string, weekStartsOn = 1): { short: string; long: string }[] {
   const short = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
   const long = new Intl.DateTimeFormat(locale, { weekday: "long" });
@@ -98,7 +150,6 @@ export function weekdayNames(locale?: string, weekStartsOn = 1): { short: string
     return { short: short.format(d), long: long.format(d) };
   });
 }
-
 
 /**
  * The days of one month on a week grid, as dates. `outside` fills the lead and the tail with the neighbouring months' days

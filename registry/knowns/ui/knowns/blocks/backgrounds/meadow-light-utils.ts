@@ -1,19 +1,19 @@
-/** @registry part-of="leaf-shadow" */
+/** @registry part-of="meadow-light" */
 import { mulberry32 } from "./bg-utils";
 
-/** Visual surface styles for LeafShadow. */
-export type LeafShadowVariant = "grass" | "crayon" | "pastel" | "meadow" | "paper";
+/** Visual surface styles for MeadowLight. */
+export type MeadowLightVariant = "meadow" | "paper" | "grass" | "crayon" | "pastel";
 
-export const LEAF_SHADOW_VARIANTS: readonly LeafShadowVariant[] = ["grass", "crayon", "pastel", "meadow", "paper"] as const;
+export const MEADOW_LIGHT_VARIANTS: readonly MeadowLightVariant[] = ["meadow", "paper", "grass", "crayon", "pastel"] as const;
 
-/** Edge framing style for LeafShadow. */
-export type LeafShadowEdge = "bleed" | "organic";
+/** Edge framing style for MeadowLight. */
+export type MeadowLightEdge = "bleed" | "organic";
 
-export const LEAF_SHADOW_EDGES: readonly LeafShadowEdge[] = ["bleed", "organic"] as const;
+export const MEADOW_LIGHT_EDGES: readonly MeadowLightEdge[] = ["bleed", "organic"] as const;
 
 export type Rgb = [number, number, number];
 
-export interface LeafShadowPalette {
+export interface MeadowLightPalette {
   /** Sunlit base fill. */
   litBase: Rgb;
   /** Bright sunlit highlight tone (blade tips, paper tooth, golden haze). */
@@ -122,23 +122,23 @@ export function clampSoftness(softness = 0.55): number {
 }
 
 /** Stable integer variant index for shader uniforms. */
-export function variantIndex(variant: LeafShadowVariant): number {
+export function variantIndex(variant: MeadowLightVariant): number {
   switch (variant) {
-    case "grass":
-      return 0;
-    case "crayon":
-      return 1;
-    case "pastel":
-      return 2;
     case "meadow":
-      return 3;
+      return 0;
     case "paper":
+      return 1;
+    case "grass":
+      return 2;
+    case "crayon":
+      return 3;
+    case "pastel":
       return 4;
   }
 }
 
 /** Stable integer edge index for shader uniforms. */
-export function edgeIndex(edge: LeafShadowEdge): number {
+export function edgeIndex(edge: MeadowLightEdge): number {
   return edge === "organic" ? 1 : 0;
 }
 
@@ -167,7 +167,7 @@ export function rgbCss(c: Rgb, alpha = 1): string {
  * Art-directed high-contrast botanical palettes for all 5 tactile surfaces across Light and Dark modes.
  * Calibrated for unmistakable sunlight-vs-canopy-shade contrast (never murky uniform grey fog).
  */
-const LIGHT_PALETTES: Record<LeafShadowVariant, LeafShadowPalette> = {
+const LIGHT_PALETTES: Record<MeadowLightVariant, MeadowLightPalette> = {
   grass: {
     litBase: [236, 242, 178],
     litHigh: [248, 251, 208],
@@ -213,19 +213,19 @@ const LIGHT_PALETTES: Record<LeafShadowVariant, LeafShadowPalette> = {
     shadowAlpha: 0.98,
   },
   paper: {
-    litBase: [250, 247, 239],
-    litHigh: [255, 253, 248],
-    litMid: [238, 234, 220],
-    shadeBase: [154, 156, 142],
-    shadeDeep: [108, 112, 100],
-    shadeMid: [192, 191, 178],
-    bloom: [255, 248, 224],
-    bloomAlpha: 0.16,
-    shadowAlpha: 0.94,
+    litBase: [248, 244, 234],
+    litHigh: [255, 253, 247],
+    litMid: [236, 230, 214],
+    shadeBase: [116, 120, 110],
+    shadeDeep: [68, 73, 66],
+    shadeMid: [172, 173, 160],
+    bloom: [255, 246, 218],
+    bloomAlpha: 0.18,
+    shadowAlpha: 0.96,
   },
 };
 
-const DARK_PALETTES: Record<LeafShadowVariant, LeafShadowPalette> = {
+const DARK_PALETTES: Record<MeadowLightVariant, MeadowLightPalette> = {
   grass: {
     litBase: [142, 194, 134],
     litHigh: [188, 228, 168],
@@ -271,25 +271,25 @@ const DARK_PALETTES: Record<LeafShadowVariant, LeafShadowPalette> = {
     shadowAlpha: 0.98,
   },
   paper: {
-    litBase: [64, 78, 98],
-    litHigh: [94, 112, 138],
-    litMid: [44, 54, 70],
-    shadeBase: [14, 18, 26],
-    shadeDeep: [7, 10, 15],
-    shadeMid: [28, 36, 48],
-    bloom: [176, 204, 240],
-    bloomAlpha: 0.14,
-    shadowAlpha: 0.96,
+    litBase: [74, 88, 108],
+    litHigh: [112, 130, 156],
+    litMid: [46, 56, 72],
+    shadeBase: [13, 17, 25],
+    shadeDeep: [6, 9, 14],
+    shadeMid: [28, 36, 49],
+    bloom: [184, 210, 244],
+    bloomAlpha: 0.15,
+    shadowAlpha: 0.97,
   },
 };
 
 /** Resolve the full palette for a variant + theme, incorporating optional user light/shadow color overrides. */
 export function resolvePalette(
-  variant: LeafShadowVariant,
+  variant: MeadowLightVariant,
   dark: boolean,
   lightOverride?: Rgb | null,
   shadowOverride?: Rgb | null,
-): LeafShadowPalette {
+): MeadowLightPalette {
   const base = dark ? DARK_PALETTES[variant] : LIGHT_PALETTES[variant];
   let litBase = base.litBase;
   let litHigh = base.litHigh;

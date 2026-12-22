@@ -1,12 +1,12 @@
 "use client";
-/** @registry name="leaf-shadow" type="block" title="Leaf Shadow" description="High-contrast dappled sunlight filtering through swaying tree leaves over five tactile surfaces: grass, crayon, pastel, meadow and paper. Zero-dependency WebGL2 shader with Canvas 2D fallback, optional organic edges, pointer breeze & click gusts, offscreen pause, and a still composed frame under reduced motion." */
+/** @registry name="meadow-light" type="block" title="Meadow Light" description="High-contrast dappled sunlight filtering through swaying tree leaves over five tactile surfaces: golden wildflower meadow (default), sunlit architectural paper, directional grass, waxy crayon and soft pastel. Zero-dependency WebGL2 shader with Canvas 2D fallback, optional organic edges, pointer breeze & click gusts, offscreen pause, and a still composed frame under reduced motion." */
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useLive } from "@/registry/knowns/ui/knowns/illustrations/use-in-view";
 import { BackgroundFrame } from "./background-frame";
 import { fitCanvas, resolveRgba, watchTheme } from "./bg-canvas";
 import { mulberry32, type BgFocus, type BgMask } from "./bg-utils";
-import { createLeafWebGLRenderer, type LeafWebGLRenderer } from "./leaf-shadow-shader";
+import { createMeadowLightWebGLRenderer, type MeadowLightWebGLRenderer } from "./meadow-light-shader";
 import {
   boughSway,
   clampDensity,
@@ -23,20 +23,20 @@ import {
   shadowBufferSize,
   sunVector,
   type ClickGust,
-  type LeafShadowEdge,
-  type LeafShadowPalette,
-  type LeafShadowVariant,
+  type MeadowLightEdge,
+  type MeadowLightPalette,
+  type MeadowLightVariant,
   type PointerState,
   type Rgb,
-} from "./leaf-shadow-utils";
+} from "./meadow-light-utils";
 
-export type { LeafShadowEdge, LeafShadowVariant } from "./leaf-shadow-utils";
+export type { MeadowLightEdge, MeadowLightVariant } from "./meadow-light-utils";
 
-export interface LeafShadowProps {
-  /** Tactile surface finish. Default "grass" for vivid dappled canopy over directional grass blades. */
-  variant?: LeafShadowVariant;
+export interface MeadowLightProps {
+  /** Tactile surface finish. Default "meadow" for golden-hour dappled canopy over painterly meadow tufts and wildflowers. */
+  variant?: MeadowLightVariant;
   /** Edge treatment: "bleed" fills edge-to-edge; "organic" feathers ragged grass/crayon/pastel edges over transparent background. Default "bleed". */
-  edge?: LeafShadowEdge;
+  edge?: MeadowLightEdge;
   /** Breeze sway speed and amplitude, 0 to 2. 0 holds still. Default 1. */
   wind?: number;
   /** Canopy leaf coverage, 0.2 to 1. Default 0.58. */
@@ -88,8 +88,8 @@ function bakeSurfacePlate2D(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  variant: LeafShadowVariant,
-  palette: LeafShadowPalette,
+  variant: MeadowLightVariant,
+  palette: MeadowLightPalette,
   mode: "lit" | "shade",
   seed: number,
 ): void {
@@ -109,23 +109,37 @@ function bakeSurfacePlate2D(
   const scale = Math.max(0.65, Math.min(1.6, Math.sqrt(area) / 720));
 
   if (variant === "paper") {
-    const flecks = Math.min(4800, Math.max(900, Math.round(area / 210)));
+    const flecks = Math.min(5400, Math.max(1100, Math.round(area / 190)));
     for (let i = 0; i < flecks; i++) {
       const x = rng() * w;
       const y = rng() * h;
-      const r = (0.5 + rng() * 1.2) * scale;
-      ctx.fillStyle = rgbCss(rng() > 0.48 ? hi : lo, 0.08 + rng() * 0.14);
+      const r = (0.5 + rng() * 1.15) * scale;
+      ctx.fillStyle = rgbCss(rng() > 0.46 ? hi : lo, 0.09 + rng() * 0.14);
       ctx.fillRect(x, y, r, r);
     }
-    const fibers = Math.min(340, Math.max(70, Math.round(area / 3200)));
+    /* Subtle orthogonal linen weave + rag fibers */
+    const threads = Math.min(260, Math.max(70, Math.round(area / 3600)));
     ctx.lineCap = "round";
+    for (let i = 0; i < threads; i++) {
+      const x = rng() * w;
+      const y = rng() * h;
+      const len = (10 + rng() * 24) * scale;
+      const horizontal = i % 2 === 0;
+      ctx.strokeStyle = rgbCss(rng() > 0.5 ? hi : lo, 0.055 + rng() * 0.075);
+      ctx.lineWidth = 0.6 * scale;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (horizontal ? len : 0), y + (horizontal ? 0 : len));
+      ctx.stroke();
+    }
+    const fibers = Math.min(240, Math.max(55, Math.round(area / 4200)));
     for (let i = 0; i < fibers; i++) {
       const x = rng() * w;
       const y = rng() * h;
-      const len = (5 + rng() * 14) * scale;
+      const len = (5 + rng() * 13) * scale;
       const a = rng() * Math.PI * 2;
-      ctx.strokeStyle = rgbCss(rng() > 0.5 ? hi : lo, 0.07 + rng() * 0.1);
-      ctx.lineWidth = 0.65 * scale;
+      ctx.strokeStyle = rgbCss(rng() > 0.5 ? hi : lo, 0.07 + rng() * 0.09);
+      ctx.lineWidth = 0.6 * scale;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
@@ -274,7 +288,7 @@ function drawLeafSilhouette(
 }
 
 /** Builds an organic ragged edge mask canvas for the Canvas 2D fallback when edge="organic". */
-function bakeOrganicMask2D(w: number, h: number, variant: LeafShadowVariant, seed: number): HTMLCanvasElement {
+function bakeOrganicMask2D(w: number, h: number, variant: MeadowLightVariant, seed: number): HTMLCanvasElement {
   const mask = makeCanvas(w, h);
   const mctx = mask.getContext("2d");
   if (!mctx) return mask;
@@ -317,13 +331,14 @@ function bakeOrganicMask2D(w: number, h: number, variant: LeafShadowVariant, see
 }
 
 /**
- * LeafShadow: high-contrast dappled sunlight filtering through swaying tree foliage over five tactile
- * surfaces (grass, crayon, pastel, meadow, paper). Driven by a zero-dependency WebGL2 fragment shader
- * with automatic Canvas 2D fallback, optional organic feathered edges for framed swatches, interactive
- * pointer parting & click breeze waves, offscreen pause, and a single composed frame under reduced motion.
+ * MeadowLight: high-contrast dappled sunlight filtering through swaying tree foliage over five tactile
+ * surfaces (golden wildflower meadow by default, plus sunlit architectural paper, grass, crayon, and pastel).
+ * Driven by a zero-dependency WebGL2 fragment shader with automatic Canvas 2D fallback, optional organic
+ * feathered edges for framed swatches, interactive pointer parting & click breeze waves, offscreen pause,
+ * and a single composed frame under reduced motion.
  */
-export function LeafShadow({
-  variant = "grass",
+export function MeadowLight({
+  variant = "meadow",
   edge = "bleed",
   wind = 1,
   density = 0.58,
@@ -339,7 +354,7 @@ export function LeafShadow({
   children,
   className,
   style,
-}: LeafShadowProps) {
+}: MeadowLightProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { live, reduced } = useLive(rootRef, paused);
@@ -352,7 +367,7 @@ export function LeafShadow({
   const pointerRef = useRef<PointerState>({ x: 0.5, y: 0.5, energy: 0, vx: 0, vy: 0 });
   const targetPointerRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0.5, y: 0.5, active: false });
   const gustsRef = useRef<ClickGust[]>([]);
-  const glRendererRef = useRef<LeafWebGLRenderer | null>(null);
+  const glRendererRef = useRef<MeadowLightWebGLRenderer | null>(null);
   const glAttemptedRef = useRef(false);
 
   // Clean up WebGL resources only when the component unmounts so prop changes never flash or recompile
@@ -371,7 +386,7 @@ export function LeafShadow({
 
     if (!glAttemptedRef.current) {
       glAttemptedRef.current = true;
-      glRendererRef.current = createLeafWebGLRenderer(cv);
+      glRendererRef.current = createMeadowLightWebGLRenderer(cv);
     }
 
     const glRenderer = glRendererRef.current;
@@ -639,7 +654,7 @@ export function LeafShadow({
     };
     const onContextRestored = () => {
       glRendererRef.current?.destroy();
-      glRendererRef.current = createLeafWebGLRenderer(cv);
+      glRendererRef.current = createMeadowLightWebGLRenderer(cv);
       draw(clockRef.current);
     };
     cv.addEventListener("webglcontextlost", onContextLost);
@@ -727,7 +742,7 @@ export function LeafShadow({
   return (
     <BackgroundFrame
       ref={rootRef}
-      name="leaf-shadow"
+      name="meadow-light"
       live={live && !paused && wVal > 0}
       mask={mask}
       focus={focus}

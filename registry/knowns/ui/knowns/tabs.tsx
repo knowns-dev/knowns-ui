@@ -1,10 +1,11 @@
 "use client";
-/** @registry name="tabs" type="ui" title="Tabs" description="Tabs in underline, pill and button styles, horizontal or vertical, with icons, counts, overflow scrolling and a sliding indicator." */
+/** @registry name="tabs" type="ui" title="Tabs" description="Tabs in underline, pill and button styles, horizontal or vertical, with draggable spring indicator, overflow scrolling and directional panel transitions." */
 
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -12,9 +13,22 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { useIndicator } from "@/registry/knowns/lib/knowns/motion";
+import { createSpring, EASE, MOTION, prefersReducedMotion, SPRING, stretchFor, type SpringHandle } from "@/registry/knowns/lib/knowns/motion";
+import {
+  clampDragLeft,
+  computeContentOverflow,
+  createVelocityTracker,
+  DRAG_SCALE,
+  DRAG_THRESHOLD_PX,
+  nearestPillIndex,
+  PANEL_SLIDE_OFFSET_PX,
+  panelDirection,
+  projectCoastCenter,
+  SCROLL_INSET_PX,
+} from "./pill-track-utils";
 
 export type TabsVariant = "underline" | "pill" | "button";
 export type TabsSize = "sm" | "md";
@@ -30,6 +44,7 @@ type Ctx = {
   orientation: TabsOrientation;
   activationMode: TabsActivation;
   fullWidth: boolean;
+  draggable: boolean;
   /** Link mode: the triggers are links, the list is a nav landmark. */
   links: boolean;
   /** Tab that takes Tab-key focus when no tab is selected (first enabled one). */
@@ -116,6 +131,8 @@ export interface TabsProps {
   activationMode?: TabsActivation;
   /** Horizontal only: tabs share the full width equally. */
   fullWidth?: boolean;
+  /** Horizontal non-link tabs: allow dragging the active pill or indicator across triggers. Default true. */
+  draggable?: boolean;
   /**
    * Link mode, for tabs that are routes: give each TabsTrigger an `href` and it renders as a link, so Ctrl or Cmd click opens a
    * new tab. The list becomes a nav landmark (name it with aria-label on TabsList) and the selected link gets aria-current="page";
@@ -136,6 +153,7 @@ export function Tabs({
   orientation = "horizontal",
   activationMode = "automatic",
   fullWidth = false,
+  draggable = true,
   links = false,
   children,
   className,
@@ -154,12 +172,32 @@ export function Tabs({
   }, []);
   const id = useId();
   const current = value ?? own;
-  const set = (v: string) => {
-    if (value === undefined) setOwn(v);
-    if (v !== current) onValueChange?.(v);
-  };
+  const set = useCallback(
+    (v: string) => {
+      if (value === undefined) setOwn(v);
+      if (v !== current) onValueChange?.(v);
+    },
+    [value, current, onValueChange],
+  );
   return (
-    <TabsCtx.Provider value={{ value: current, set, id, variant, size, orientation, activationMode, fullWidth, links, fallback, setFallback, panels, registerPanel }}>
+    <TabsCtx.Provider
+      value={{
+        value: current,
+        set,
+        id,
+        variant,
+        size,
+        orientation,
+        activationMode,
+        fullWidth,
+        draggable,
+        links,
+        fallback,
+        setFallback,
+        panels,
+        registerPanel,
+      }}
+    >
       <div
         data-orientation={orientation}
         className={cn(orientation === "vertical" ? "flex flex-row items-start gap-6" : "flex flex-col gap-3", className)}
@@ -172,7 +210,8 @@ export function Tabs({
 
 /* ── List ── */
 
-const EASE = "ease-(--kn-ease-out)";
+const EASE_OUT_CLASS = "ease-(--kn-ease-out)";
+const PILL_ITEM_SELECTOR = ":scope > [data-pill-item]:not([disabled]):not([data-disabled])";
 
 const WRAP: Record<TabsVariant, Record<TabsOrientation, string>> = {
   underline: { horizontal: "w-full", vertical: "" },
@@ -209,37 +248,130 @@ export interface TabsListProps {
   variant?: TabsVariant;
   size?: TabsSize;
   fullWidth?: boolean;
+  /** Overrides Tabs.draggable for this list. */
+  draggable?: boolean;
   /** Underline, horizontal: the first label sits on the list's start edge, with no leading padding, so it lines up with a title above. The line under it starts there too. */
   flush?: boolean;
 }
+
+type IndicatorSprings = {
+  x: SpringHandle;
+  y: SpringHandle;
+  w: SpringHandle;
+  h: SpringHandle;
+  scale: SpringHandle;
+  stop: () => void;
+};
 
 export function TabsList({ children, className, "aria-label": label, "aria-labelledby": labelledBy, ...over }: TabsListProps) {
   const t = useTabs();
   const variant = over.variant ?? t.variant;
   const vertical = t.orientation === "vertical";
   const fullWidth = !vertical && (over.fullWidth ?? t.fullWidth);
+  const canDrag = !vertical && !t.links && (over.draggable ?? t.draggable);
   const list = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const isDraggingRef = useRef(false);
+  const pendingVelocityRef = useRef<number | undefined>(undefined);
+  const hasScrolledRef = useRef(false);
   const [ind, setInd] = useState<(Box & { instant: boolean }) | null>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
+
+  const latestRef = useRef({ value: t.value, set: t.set, variant, orientation: t.orientation, flush: over.flush, canDrag });
+  useLayoutEffect(() => {
+    latestRef.current = { value: t.value, set: t.set, variant, orientation: t.orientation, flush: over.flush, canDrag };
+  });
+
+  const [springs] = useState<IndicatorSprings>(() => {
+    const paint = () => {
+      const el = indicatorRef.current;
+      if (!el) return;
+      const [x, y, w, h, sc] = [sx.value, sy.value, sw.value, sh.value, scale.value];
+      const dragging = isDraggingRef.current;
+      const vert = Math.abs(sy.velocity) > Math.abs(sx.velocity);
+      const pull = dragging ? 0 : vert ? stretchFor(sy.velocity, h) : stretchFor(sx.velocity, w);
+      const back = dragging ? 0 : vert ? (sy.velocity < 0 ? pull : 0) : sx.velocity < 0 ? pull : 0;
+      const tx = vert ? x : x - back;
+      const ty = vert ? y - back : y;
+      el.style.transform =
+        Math.abs(sc - 1) > 0.0005
+          ? `translate3d(${tx}px, ${ty}px, 0) scale(${sc})`
+          : `translate3d(${tx}px, ${ty}px, 0)`;
+      el.style.width = `${vert ? w : w + pull}px`;
+      el.style.height = `${vert ? h + pull : h}px`;
+    };
+    const cfg = { ...SPRING.glide, rest: 0.1 };
+    const sx = createSpring(0, { config: cfg, onUpdate: paint });
+    const sy = createSpring(0, { config: cfg, onUpdate: paint });
+    const sw = createSpring(0, { config: cfg, onUpdate: paint });
+    const sh = createSpring(0, { config: cfg, onUpdate: paint });
+    const scale = createSpring(1, { config: { ...SPRING.glide, rest: 0.001 }, onUpdate: paint });
+    return {
+      x: sx,
+      y: sy,
+      w: sw,
+      h: sh,
+      scale,
+      stop: () => {
+        sx.stop();
+        sy.stop();
+        sw.stop();
+        sh.stop();
+        scale.stop();
+      },
+    };
+  });
+
+  useEffect(() => () => springs.stop(), [springs]);
+
+  const placeIndicator = useCallback(
+    (box: Box, instant: boolean, velocity?: number) => {
+      if (instant || prefersReducedMotion()) {
+        springs.x.jump(box.x);
+        springs.y.jump(box.y);
+        springs.w.jump(box.w);
+        springs.h.jump(box.h);
+        springs.scale.jump(1);
+      } else {
+        springs.x.set(box.x, velocity !== undefined ? { velocity } : undefined);
+        springs.y.set(box.y);
+        springs.w.set(box.w);
+        springs.h.set(box.h);
+        springs.scale.set(1);
+      }
+    },
+    [springs],
+  );
 
   const tabs = () => [...(list.current?.querySelectorAll<HTMLElement>(":scope > [data-value]") ?? [])];
   const isOff = (b: HTMLElement) => (b as HTMLButtonElement).disabled || b.getAttribute("aria-disabled") === "true";
   const isSel = (b: HTMLElement) => b.getAttribute("aria-selected") === "true" || b.getAttribute("aria-current") === "page";
 
-  /** Measure the selected tab, the overflow edges, and the tab that takes focus when none is selected. */
+  /** Measure the selected tab, accurate content-based overflow edges, and fallback focus target. */
   const measure = useCallback(() => {
     const l = list.current;
-    if (!l) return;
+    if (!l || isDraggingRef.current) return;
     const all = tabs();
     const sel = all.find(isSel);
     if (sel) {
       const rtl = getComputedStyle(l).direction === "rtl";
       const first = over.flush && !vertical && variant === "underline" && sel === all[0];
-      const r = indicatorRect(variant, t.orientation, { x: sel.offsetLeft, y: sel.offsetTop, w: sel.offsetWidth, h: sel.offsetHeight }, first ? (rtl ? "end" : "start") : undefined);
+      const r = indicatorRect(
+        variant,
+        t.orientation,
+        { x: sel.offsetLeft, y: sel.offsetTop, w: sel.offsetWidth, h: sel.offsetHeight },
+        first ? (rtl ? "end" : "start") : undefined,
+      );
       setInd((p) => (p && p.x === r.x && p.y === r.y && p.w === r.w && p.h === r.h ? p : { ...r, instant: !p }));
     } else setInd(null);
     if (!vertical) {
-      const e = fadeEdges(l.scrollLeft, l.clientWidth, l.scrollWidth);
+      const last = all[all.length - 1];
+      const padRight = Number.parseFloat(getComputedStyle(l).paddingRight) || 0;
+      const ov = computeContentOverflow(last ? last.offsetLeft + last.offsetWidth : null, padRight, l.clientWidth, l.scrollLeft, l.scrollWidth);
+      l.toggleAttribute("data-overflowing", ov.overflowing);
+      l.toggleAttribute("data-at-start", ov.atStart);
+      l.toggleAttribute("data-at-end", ov.atEnd);
+      const e = { start: ov.overflowing && !ov.atStart, end: ov.overflowing && !ov.atEnd };
       setEdges((p) => (p.start === e.start && p.end === e.end ? p : e));
     }
     const fb = sel ? null : (all.find((b) => !isOff(b))?.dataset.value ?? null);
@@ -253,11 +385,26 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
 
   useLayoutEffect(() => {
     const l = list.current;
-    if (!l || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measure());
-    ro.observe(l);
-    tabs().forEach((b) => ro.observe(b));
-    return () => ro.disconnect();
+    if (!l) return;
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => measure()) : null;
+    const observeAll = () => {
+      if (ro) {
+        ro.disconnect();
+        ro.observe(l);
+        for (const b of tabs()) ro.observe(b);
+      }
+      measure();
+    };
+    observeAll();
+    const mo =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => observeAll())
+        : null;
+    mo?.observe(l, { childList: true, attributes: true, subtree: true, attributeFilter: ["data-pill-item"] });
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+    };
   }, [measure, children]);
 
   /* Keep the selected tab in view when it changes (scroll the list only, never the page). */
@@ -265,10 +412,132 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
     const l = list.current;
     const sel = tabs().find(isSel);
     if (!l || !sel || vertical) return;
-    const pad = 24;
-    if (sel.offsetLeft - pad < l.scrollLeft) l.scrollLeft = Math.max(0, sel.offsetLeft - pad);
-    else if (sel.offsetLeft + sel.offsetWidth + pad > l.scrollLeft + l.clientWidth) l.scrollLeft = sel.offsetLeft + sel.offsetWidth + pad - l.clientWidth;
+    const start = sel.offsetLeft - SCROLL_INSET_PX;
+    const end = sel.offsetLeft + sel.offsetWidth + SCROLL_INSET_PX - l.clientWidth;
+    const nextLeft = l.scrollLeft > start ? start : l.scrollLeft < end ? end : null;
+    const smooth = hasScrolledRef.current && !prefersReducedMotion();
+    hasScrolledRef.current = true;
+    if (nextLeft !== null) {
+      if (typeof l.scrollTo === "function") l.scrollTo({ left: Math.max(0, nextLeft), behavior: smooth ? "smooth" : "instant" });
+      else l.scrollLeft = Math.max(0, nextLeft);
+    }
   }, [t.value, vertical]);
+
+  // Direct manipulation: drag the active indicator across horizontal tabs with rubber-band and 80ms velocity carry.
+  useEffect(() => {
+    const l = list.current;
+    const thumb = indicatorRef.current;
+    if (!l || !thumb || !canDrag) return;
+
+    let drag: { pointerId: number; startX: number; target: HTMLElement | null } | null = null;
+    let active = false;
+    const tracker = createVelocityTracker();
+    const toContentX = (event: PointerEvent) => event.clientX - l.getBoundingClientRect().left + l.scrollLeft;
+    const getItems = () => Array.from(l.querySelectorAll<HTMLElement>(PILL_ITEM_SELECTOR));
+
+    const boxForItem = (item: HTMLElement, all: HTMLElement[]): Box => {
+      const { variant: v, orientation: o, flush } = latestRef.current;
+      const rtl = getComputedStyle(l).direction === "rtl";
+      const first = flush && o === "horizontal" && v === "underline" && item === all[0];
+      return indicatorRect(v, o, { x: item.offsetLeft, y: item.offsetTop, w: item.offsetWidth, h: item.offsetHeight }, first ? (rtl ? "end" : "start") : undefined);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 || !event.isPrimary || !latestRef.current.canDrag) return;
+      const item = (event.target as Element | null)?.closest<HTMLElement>(PILL_ITEM_SELECTOR);
+      if (!item || item.dataset.value !== latestRef.current.value) return;
+      drag = { pointerId: event.pointerId, startX: event.clientX, target: item };
+      tracker.reset();
+      tracker.push(toContentX(event));
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const contentX = toContentX(event);
+      if (!active) {
+        if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD_PX) return;
+        active = true;
+        isDraggingRef.current = true;
+        try {
+          l.setPointerCapture(event.pointerId);
+        } catch {}
+        thumb.toggleAttribute("data-dragging", true);
+        if (!prefersReducedMotion() && latestRef.current.variant === "pill") {
+          springs.scale.set(DRAG_SCALE);
+        }
+      }
+
+      const items = getItems();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+
+      tracker.push(contentX);
+      const nearestIdx = nearestPillIndex(
+        items.map((el) => ({ left: el.offsetLeft, width: el.offsetWidth })),
+        contentX,
+      );
+      const nearest = nearestIdx >= 0 ? items[nearestIdx] ?? null : null;
+      if (nearest && nearest !== drag.target) {
+        drag.target = nearest;
+        const box = boxForItem(nearest, items);
+        springs.w.set(box.w);
+      }
+
+      const firstBox = boxForItem(first, items);
+      const lastBox = boxForItem(last, items);
+      const thumbWidth = springs.w.value || firstBox.w;
+      const rawLeft = contentX - thumbWidth / 2;
+      const min = firstBox.x;
+      const max = lastBox.x + lastBox.w - thumbWidth;
+      springs.x.jump(clampDragLeft(rawLeft, min, max));
+    };
+
+    const onPointerEnd = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const cancelled = event.type === "pointercancel";
+      drag = null;
+      if (!active) return;
+
+      active = false;
+      isDraggingRef.current = false;
+      thumb.removeAttribute("data-dragging");
+      try {
+        if (l.hasPointerCapture(event.pointerId)) l.releasePointerCapture(event.pointerId);
+      } catch {}
+
+      const velocity = cancelled ? 0 : tracker.velocity();
+      const items = getItems();
+      const projected = projectCoastCenter(springs.x.value, springs.w.value, velocity);
+      const nearestIdx = cancelled
+        ? -1
+        : nearestPillIndex(
+            items.map((el) => ({ left: el.offsetLeft, width: el.offsetWidth })),
+            projected,
+          );
+      const target = nearestIdx >= 0 ? items[nearestIdx] ?? null : null;
+      const nextVal = target?.dataset.value;
+
+      if (nextVal && nextVal !== latestRef.current.value) {
+        pendingVelocityRef.current = velocity;
+        latestRef.current.set(nextVal);
+      } else {
+        const currentEl = items.find((el) => el.dataset.value === latestRef.current.value);
+        if (currentEl) placeIndicator(boxForItem(currentEl, items), false, velocity);
+      }
+    };
+
+    l.addEventListener("pointerdown", onPointerDown);
+    l.addEventListener("pointermove", onPointerMove);
+    l.addEventListener("pointerup", onPointerEnd);
+    l.addEventListener("pointercancel", onPointerEnd);
+    return () => {
+      l.removeEventListener("pointerdown", onPointerDown);
+      l.removeEventListener("pointermove", onPointerMove);
+      l.removeEventListener("pointerup", onPointerEnd);
+      l.removeEventListener("pointercancel", onPointerEnd);
+    };
+  }, [canDrag, placeIndicator, springs]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const all = tabs();
@@ -287,16 +556,16 @@ export function TabsList({ children, className, "aria-label": label, "aria-label
     const tab = all[next];
     if (!tab) return;
     tab.focus();
-    if (t.activationMode === "automatic") t.set(tab.dataset.value!);
+    if (t.activationMode === "automatic" && tab.dataset.value !== undefined) t.set(tab.dataset.value);
   };
 
   const mask = vertical ? undefined : fadeMask(edges);
-  // The indicator rides the glide spring (lib useIndicator): it retargets mid-flight on a quick second pick and
-  // stretches up to 15% along its travel while it moves fast. The first measure puts it in place at once.
-  const { ref: indicatorRef, place } = useIndicator<HTMLSpanElement>();
   useLayoutEffect(() => {
-    if (ind) place(ind, ind.instant);
-  }, [ind, place]);
+    if (!ind || isDraggingRef.current) return;
+    const velocity = pendingVelocityRef.current;
+    pendingVelocityRef.current = undefined;
+    placeIndicator(ind, ind.instant, velocity);
+  }, [ind, placeIndicator]);
 
   const Outer = t.links ? "nav" : "div";
   return (
@@ -368,7 +637,7 @@ export interface TabsTriggerProps {
   disabled?: boolean;
   /** Glyph before the label. */
   icon?: ReactNode;
-  /** Count or short text after the label, e.g. 12 → "Runs 12". Read as part of the tab name. */
+  /** Count or short text after the label, e.g. 12 -> "Runs 12". Read as part of the tab name. */
   badge?: ReactNode;
   /** Link mode (inside `<Tabs links>`): the destination. The trigger renders as a link, so Ctrl or Cmd click opens a new tab. */
   href?: string;
@@ -398,10 +667,12 @@ export function TabsTrigger({ value, children, disabled, icon, badge, href, onCl
     <Tag
       {...tagProps}
       data-value={value}
+      data-pill-item={disabled ? undefined : ""}
+      data-disabled={disabled ? "" : undefined}
       onClick={onPress}
       className={cn(
         "relative z-10 inline-flex cursor-pointer items-center font-medium whitespace-nowrap select-none",
-        `transition-colors duration-(--kn-dur-fast) ${EASE}`,
+        `transition-colors duration-(--kn-dur-fast) ${EASE_OUT_CLASS}`,
         vertical ? cn("w-full justify-start text-left", VERTICAL_SIZE[t.size], t.variant === "button" ? "" : "rounded-[8px]") : cn(TRIGGER_SIZE[t.variant][t.size], TRIGGER_SHAPE[t.variant], "justify-center"),
         t.fullWidth && !vertical ? "min-w-0 flex-1" : "flex-none",
         selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -466,5 +737,132 @@ export function TabsContent({
     >
       {children}
     </div>
+  );
+}
+
+/* ── Directional panel transitions ── */
+
+const SLIDE_FROM_OPACITY = 0.45;
+const FILTER_FROM_OPACITY = 0.5;
+
+export interface PanelTransitionProps {
+  /** Active tab or filter value; a change plays the entrance. */
+  value: string;
+  /** Classes applied to the inner panel wrapper. */
+  className?: string;
+  children?: ReactNode;
+}
+
+export interface TabPanelTransitionProps extends PanelTransitionProps {
+  /** Tab values in display order; determines which side the panel glides in from. */
+  order: readonly string[];
+}
+
+/**
+ * Delays a panel transition until async placeholder rows are replaced by the
+ * new query's rows. Adjusts during render without extra effect commits.
+ */
+export function useSettledValue<T extends string>(value: T, isPlaceholderData: boolean): T {
+  const [settled, setSettled] = useState(value);
+  if (!isPlaceholderData && settled !== value) setSettled(value);
+  return settled;
+}
+
+function usePanelEntrance(value: string, order: readonly string[] | null) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const prevRef = useRef(value);
+  const orderRef = useRef(order);
+  useLayoutEffect(() => {
+    orderRef.current = order;
+  });
+
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = value;
+    const frame = frameRef.current;
+    const panel = panelRef.current;
+    if (prev === value || !frame || !panel) return;
+
+    if (prefersReducedMotion() || typeof panel.animate !== "function") {
+      frame.removeAttribute("data-entering");
+      return;
+    }
+
+    const direction = panelDirection(orderRef.current, prev, value);
+    frame.toggleAttribute("data-entering", direction !== 0);
+
+    const animation =
+      direction === 0
+        ? panel.animate([{ opacity: FILTER_FROM_OPACITY }, { opacity: 1 }], { duration: MOTION.fast, easing: EASE.out })
+        : panel.animate(
+            [
+              { opacity: SLIDE_FROM_OPACITY, transform: `translateX(${direction * PANEL_SLIDE_OFFSET_PX}px)` },
+              { opacity: 1, transform: "translateX(0px)" },
+            ],
+            { duration: MOTION.glide, easing: EASE.glide },
+          );
+
+    let current = true;
+    void animation.finished
+      ?.then(() => {
+        if (current) frame.removeAttribute("data-entering");
+      })
+      .catch(() => {});
+
+    return () => {
+      current = false;
+      animation.cancel();
+      frame.removeAttribute("data-entering");
+    };
+  }, [value]);
+
+  return { frameRef, panelRef };
+}
+
+function PanelFrame({
+  frameRef,
+  panelRef,
+  className,
+  children,
+}: {
+  frameRef: Ref<HTMLDivElement>;
+  panelRef: Ref<HTMLDivElement>;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div ref={frameRef} data-slot="panel-transition" className="min-w-0 data-[entering]:overflow-x-clip">
+      <div ref={panelRef} className={cn("min-w-0", className)}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Enter-only 8px directional glide for the region a tab strip swaps. Moving to
+ * a later tab glides in from the right; moving earlier glides in from the left.
+ * First render, identical values and reduced-motion sessions settle instantly.
+ */
+export function TabPanelTransition({ value, order, className, children }: TabPanelTransitionProps) {
+  const { frameRef, panelRef } = usePanelEntrance(value, order);
+  return (
+    <PanelFrame frameRef={frameRef} panelRef={panelRef} className={className}>
+      {children}
+    </PanelFrame>
+  );
+}
+
+/**
+ * Enter-only opacity cross-fade for a list re-filtered by a segmented control.
+ * First render, identical values and reduced-motion sessions settle instantly.
+ */
+export function FilterPanelTransition({ value, className, children }: PanelTransitionProps) {
+  const { frameRef, panelRef } = usePanelEntrance(value, null);
+  return (
+    <PanelFrame frameRef={frameRef} panelRef={panelRef} className={className}>
+      {children}
+    </PanelFrame>
   );
 }

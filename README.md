@@ -10,7 +10,7 @@
 The UI kit for AI products.<br>
 Every screen your AI product needs: agent views and chat, app screens, marketing sections and backgrounds. React and Tailwind, copied into your repo with the shadcn CLI.
 
-[Docs](https://knowns-ui.com/docs/introduction) · [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks) · [Pricing](https://knowns-ui.com/pricing)
+[Docs](https://knowns-ui.com/docs/introduction) · [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks) · [Skills](https://knowns-ui.com/skills) · [Pricing](https://knowns-ui.com/pricing)
 
 </div>
 
@@ -74,13 +74,13 @@ Registry dependencies (the core types, the run store, icons) come along automati
 
 ## What's in Free
 
-232 components and blocks (289 registry items with their dependencies), MIT licensed. Newest first:
+238 components and blocks (295 registry items with their dependencies), MIT licensed. Newest first:
 
 - **Agent views (17):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 5 more.
 - **Chat (11):** Ghost Prompt Input, Clarify Choice, File Result, Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
-- **Components (94):** Grain Gradient, Slider, AI Autofill Field, ASCII Motion Card, Theme Morph Toggle, Resolve Entrance, Card Input, Emoji Picker, Issue Chip, Pill Picker, Pixel Wave, Related Links, and 82 more.
-- **Blocks (75):** Agent Playground, Transfer Modal, Weather Card, Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, Typed Search Demo, Use Case Rail, Funnel Chart, Order Summary, Payment Form, Receipt Card, and 63 more.
-- **Motion and illustrations (35):** Dither Gradient, Water Caustics, Window Blinds, Leaf Shadow, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, and 23 more.
+- **Components (98):** Locked Action, Bottom Nav, Copy Tile, Floating Scroller, Grain Gradient, Slider, AI Autofill Field, ASCII Motion Card, Theme Morph Toggle, Resolve Entrance, Card Input, Emoji Picker, and 86 more.
+- **Blocks (77):** Currency Summary, Onboarding Steps, Reading Comfort, Agent Playground, Transfer Modal, Weather Card, Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, Typed Search Demo, Use Case Rail, Funnel Chart, and 65 more.
+- **Motion and illustrations (35):** Dither Gradient, Water Caustics, Window Blinds, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, and 23 more.
 
 Browse them all, with live examples and the install command for each: [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks).
 
@@ -98,7 +98,7 @@ Browse them all, with live examples and the install command for each: [Component
 
 ## Using with AI
 
-Install the agent skill with `npx knowns-ui@latest skill`: it teaches your coding agent the kit's visual rules (type, spacing, colour, motion) so new screens match. Connect it to the Knowns UI MCP server (`https://knowns-ui.com/mcp`), point it at one component's JSON (`https://ui.knowns.dev/r/<name>.json`), or give it the docs as text (`https://knowns-ui.com/llms.txt`). Setup for Claude Code, Cursor, VS Code and Codex: https://knowns-ui.com/docs/ai-and-mcp
+Install the agent skill with `npx knowns-ui@latest skill`: it teaches your coding agent the kit's visual rules (type, spacing, colour, motion) so new screens match. Install any of the 24 free UI and motion skills from `skills/` with `npx knowns-ui@latest skill add <slug|all>` or `npx skills add knowns-dev/knowns-ui --skill knu-<slug>` ([Skills Hub](https://knowns-ui.com/skills)). Connect to the Knowns UI MCP server (`https://knowns-ui.com/mcp`), point it at one component's JSON (`https://ui.knowns.dev/r/<name>.json`), or give it the docs as text (`https://knowns-ui.com/llms.txt`). Setup for Claude Code, Cursor, VS Code and Codex: https://knowns-ui.com/docs/ai-and-mcp
 
 ## Contributing
 

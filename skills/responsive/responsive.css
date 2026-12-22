@@ -1,0 +1,70 @@
+/* responsive.css (knu-responsive)
+ * Zero-dependency adaptive workspace primitives:
+ * - Dynamic viewport shell with safe-area & virtual keyboard inset (--kn-kb)
+ * - Sticky-safe overflow-x: clip
+ * - Intrinsic wrapping card grids
+ * - Pointer-gated hover reveals and 44px touch targets
+ */
+
+:root {
+  --kn-kb: 0px;
+  --kn-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Sticky-safe horizontal overflow prevention (never use overflow-x: hidden with sticky children) */
+.kn-ws-clip {
+  overflow-x: clip;
+}
+
+/* Full-height workspace shell with svh fallback, dvh active, and keyboard lift */
+.kn-ws-shell {
+  min-height: 100svh;
+  min-height: 100dvh;
+  overflow-x: clip;
+  padding-bottom: calc(var(--kn-safe-bottom) + var(--kn-kb));
+}
+
+/* Pinned chat composer bar that stays cleanly above notch and mobile keyboard */
+.kn-ws-composer {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: max(0.75rem, calc(var(--kn-safe-bottom) + var(--kn-kb)));
+}
+
+/* Intrinsic responsive grid that wraps before squeezing cards */
+.kn-ws-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.25rem;
+}
+
+/* Hover actions remain visible on touch; hidden until hover/focus only on fine pointers */
+.kn-ws-hover-action {
+  opacity: 1;
+  transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kn-ws-hover-action {
+    opacity: 0;
+  }
+
+  .kn-ws-row:hover .kn-ws-hover-action,
+  .kn-ws-row:focus-within .kn-ws-hover-action,
+  .kn-ws-hover-action:focus-visible {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .kn-ws-touch {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kn-ws-hover-action {
+    transition: none;
+  }
+}

@@ -1,0 +1,114 @@
+/* Reusable loading primitives. Set --knu-bone and --knu-bone-sheen from your theme tokens. */
+.knu-bone {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--knu-bone, color-mix(in oklab, currentColor 9%, transparent));
+}
+.knu-bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--knu-bone-sheen, color-mix(in oklab, currentColor 4%, transparent)), transparent);
+  transform: translateX(-100%);
+  animation: knu-bone-sheen 1.6s cubic-bezier(.4, 0, .6, 1) infinite;
+}
+.knu-bone[data-landed]::after { animation: none; opacity: 0; }
+@keyframes knu-bone-sheen { to { transform: translateX(100%); } }
+
+.knu-skeleton-slot { display: grid; }
+.knu-skeleton-slot > * { grid-area: 1 / 1; }
+.knu-skeleton-handoff {
+  animation: knu-skeleton-in 420ms cubic-bezier(.2, 0, 0, 1) both;
+  animation-delay: var(--knu-delay, 0ms);
+}
+@keyframes knu-skeleton-in {
+  from { opacity: 0; filter: blur(4px); transform: translateY(3px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+.knu-spinner {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  animation: knu-spinner-in 200ms cubic-bezier(.2, 0, 0, 1) both;
+}
+.knu-spinner svg { width: 100%; height: 100%; animation: knu-spinner-turn 1.8s linear infinite; }
+.knu-spinner-track { fill: none; stroke: currentColor; stroke-opacity: .14; stroke-width: 2.4; }
+.knu-spinner-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 26 74;
+  animation: knu-spinner-breathe 1.4s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+@keyframes knu-spinner-in { from { opacity: 0; transform: scale(.9); } }
+@keyframes knu-spinner-turn { to { transform: rotate(360deg); } }
+@keyframes knu-spinner-breathe { 50% { stroke-dasharray: 44 56; } }
+
+.knu-progress {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--knu-bone, color-mix(in oklab, currentColor 9%, transparent));
+}
+.knu-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform-origin: left center;
+  transform: scaleX(var(--knu-progress, 0));
+}
+.knu-progress-glow {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--knu-progress, 0) * 100%);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor, transparent 68%);
+  opacity: .28;
+  transform: translate(-50%, -50%);
+  animation: knu-progress-glow 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes knu-progress-glow { 50% { opacity: .6; } }
+
+.knu-optimistic-pop { animation: knu-pop 350ms cubic-bezier(.2, 0, 0, 1) both; }
+.knu-optimistic-deflate { animation: knu-deflate 420ms cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes knu-pop {
+  0% { transform: scale(1); }
+  22% { transform: scale(.9); }
+  55% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes knu-deflate { 40% { transform: scale(.88); } 100% { transform: scale(1); } }
+
+.knu-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knu-bone::after,
+  .knu-skeleton-handoff,
+  .knu-spinner,
+  .knu-spinner svg,
+  .knu-spinner-arc,
+  .knu-progress-glow,
+  .knu-optimistic-pop,
+  .knu-optimistic-deflate {
+    animation: none !important;
+  }
+  .knu-skeleton-handoff { opacity: 1; filter: none; transform: none; }
+  .knu-progress-glow { display: none; }
+}

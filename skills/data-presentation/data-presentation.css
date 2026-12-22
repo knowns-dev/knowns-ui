@@ -1,0 +1,11 @@
+/* Keep labels in reading order and comparable digits on the same edge. */
+.knu-values { border-collapse: collapse; width: 100%; }
+.knu-values :is(th, td) { padding: .6rem .75rem; text-align: start; }
+.knu-values tr + tr { border-block-start: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 12%, transparent); }
+.knu-values [data-number], .knu-number {
+  text-align: end;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+.knu-values-scroll { max-inline-size: 100%; overflow-x: auto; }

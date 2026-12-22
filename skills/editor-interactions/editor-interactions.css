@@ -1,0 +1,213 @@
+/* Editor interaction primitives. Pair with your own surface tokens. */
+.knu-editor-shell {
+  position: relative;
+  color: var(--foreground, #18181b);
+  background: var(--background, #ffffff);
+  font: 15px/1.55 system-ui, sans-serif;
+}
+.knu-editor {
+  outline: none;
+  min-height: 140px;
+  padding: 14px 16px;
+  counter-reset: knu-ordered;
+}
+.knu-editor > * { position: relative; margin: 0; }
+.knu-editor > * + * { margin-top: 6px; }
+.knu-editor h1 { font-size: 1.875em; font-weight: 650; letter-spacing: -0.022em; line-height: 1.2; margin-top: 10px; }
+.knu-editor h2 { font-size: 1.4em; font-weight: 620; letter-spacing: -0.016em; line-height: 1.3; margin-top: 8px; }
+.knu-editor h3 { font-size: 1.15em; font-weight: 600; letter-spacing: -0.01em; margin-top: 6px; }
+.knu-editor blockquote {
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in oklab, currentColor 22%, transparent);
+  color: color-mix(in oklab, currentColor 72%, transparent);
+}
+.knu-editor pre {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, currentColor 7%, transparent);
+  font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+}
+.knu-editor hr {
+  border: 0;
+  border-top: 1px solid color-mix(in oklab, currentColor 14%, transparent);
+  margin: 12px 0;
+}
+.knu-editor .knu-list-item {
+  position: relative;
+  padding-left: 1.55em;
+}
+.knu-editor .knu-list-item::before {
+  position: absolute;
+  left: 0.1em;
+  color: color-mix(in oklab, currentColor 55%, transparent);
+  content: "";
+}
+.knu-editor .knu-list-item[data-list="bullet"]::before { content: "\2022"; }
+.knu-editor .knu-list-item[data-list="ordered"]::before {
+  counter-increment: knu-ordered;
+  content: counter(knu-ordered) ".";
+  font-variant-numeric: tabular-nums;
+}
+.knu-editor .knu-list-item[data-list="todo"]::before {
+  content: "";
+  top: 0.2em;
+  width: 0.95em;
+  height: 0.95em;
+  border: 1.5px solid color-mix(in oklab, currentColor 35%, transparent);
+  border-radius: 4px;
+}
+.knu-editor .knu-list-item[data-list="todo"][data-checked="true"]::before {
+  background: var(--option-blue, #2563eb);
+  border-color: var(--option-blue, #2563eb);
+}
+.knu-editor [data-placeholder]::after {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  color: color-mix(in oklab, currentColor 38%, transparent);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.knu-editor .knu-list-item[data-placeholder]::after { inset-inline-start: 1.55em; }
+.knu-editor .knu-mention {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--option-blue, #2563eb) 12%, transparent);
+  color: color-mix(in oklab, var(--option-blue, #2563eb) 82%, currentColor);
+  font-weight: 550;
+  white-space: nowrap;
+  user-select: none;
+}
+.knu-editor strong { font-weight: 680; }
+.knu-editor em { font-style: italic; }
+.knu-editor code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: color-mix(in oklab, currentColor 8%, transparent);
+  font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.knu-editor s { opacity: 0.62; }
+
+.knu-menu-pop {
+  position: absolute;
+  z-index: 40;
+  min-width: 232px;
+  max-height: 264px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--popover, var(--background, #ffffff));
+  color: inherit;
+  border: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06);
+  transform-origin: top left;
+  animation: knu-editor-pop 200ms cubic-bezier(.2, 0, 0, 1) both;
+}
+@keyframes knu-editor-pop {
+  from { opacity: 0; transform: scale(.96) translateY(-3px); }
+}
+.knu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 500 13px/1.25 inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.knu-option[data-active="true"], .knu-option:hover {
+  background: color-mix(in oklab, currentColor 7%, transparent);
+}
+.knu-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knu-option small { color: color-mix(in oklab, currentColor 52%, transparent); font-size: 12px; font-weight: 450; }
+.knu-option kbd {
+  font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: color-mix(in oklab, currentColor 50%, transparent);
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklab, currentColor 6%, transparent);
+}
+.knu-option mark {
+  color: inherit;
+  background: color-mix(in oklab, var(--option-blue, #2563eb) 16%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.knu-option-avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--option-blue, #2563eb) 16%, transparent);
+  color: color-mix(in oklab, var(--option-blue, #2563eb) 82%, currentColor);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.knu-toolbar {
+  position: absolute;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--popover, var(--background, #ffffff));
+  color: inherit;
+  border: 1px solid color-mix(in oklab, currentColor 10%, transparent);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.06);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition: opacity 120ms cubic-bezier(.4, 0, .2, 1), transform 160ms cubic-bezier(.65, 0, .25, 1), visibility 0s 120ms;
+}
+.knu-toolbar[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 160ms cubic-bezier(.2, 0, 0, 1), transform 160ms cubic-bezier(.65, 0, .25, 1), visibility 0s;
+}
+.knu-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.knu-toolbar button:hover { background: color-mix(in oklab, currentColor 8%, transparent); }
+.knu-toolbar button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--option-blue, #2563eb) 14%, transparent);
+  color: color-mix(in oklab, var(--option-blue, #2563eb) 82%, currentColor);
+}
+.knu-toolbar button:focus-visible {
+  outline: 2px solid var(--option-blue, #2563eb);
+  outline-offset: 1px;
+}
+
+.knu-editor-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knu-menu-pop { animation: none; }
+  .knu-toolbar, .knu-toolbar[data-open="true"] { transition: none; transform: none; }
+}

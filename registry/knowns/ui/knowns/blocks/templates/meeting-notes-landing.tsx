@@ -637,7 +637,7 @@ function Receipt({ brand }: { brand: string }) {
         <p className="mt-1 text-center text-[10.5px] tracking-[0.18em] text-[#63666b]">REF {ref}</p>
         {/* The stub: torn off along the perforation, with the stamped button. */}
         <div className="-mx-6 mt-5 border-t-2 border-dotted border-[#17181a]/25 px-6 pt-5">
-          <a href="#pricing" className="block -rotate-[1.2deg] rounded-[6px] border-2 border-[#17181a] py-3 text-center text-[14px] font-semibold tracking-[0.22em] text-[#17181a] uppercase shadow-[inset_0_0_0_3px_var(--q-paper),inset_0_0_0_4.5px_#17181a] outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-[#17181a] hover:text-white hover:shadow-none focus-visible:ring-2 focus-visible:ring-[#17181a] focus-visible:ring-offset-2 active:scale-[.98]">
+          <a href="#pricing" className="block -rotate-[1.2deg] rounded-[6px] border-2 border-[#17181a] py-3 text-center text-[14px] font-semibold tracking-[0.22em] text-[#17181a] uppercase shadow-[inset_0_0_0_3px_var(--q-paper),inset_0_0_0_4.5px_#17181a] outline-none transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-[#17181a] hover:text-white hover:shadow-none focus-visible:ring-2 focus-visible:ring-[#17181a] focus-visible:ring-offset-2 active:scale-[.97]">
             Start recording
           </a>
         </div>

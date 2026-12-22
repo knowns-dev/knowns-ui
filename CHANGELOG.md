@@ -2,6 +2,47 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.17.0 (2026-12-22) - Media Lightbox, Preflight Dialog, Inspection Sheet, Date Craft, and 0 kB Draggable Primitives
+
+Adds 11 new Free and Pro components and blocks (Media Lightbox, Preflight Dialog, Inspection Sheet, Schedule Year Grid, Slot Matrix Board, Currency Summary, Reading Comfort, Copy Tile, Locked Action, Bottom Nav, and Floating Scroller), upgrades Segmented Control and Tabs with 0 kB draggable spring thumbs, trailing overflow menus, and WAAPI panel transitions, ships Flow Sankey, Monthly Ledger Calendar, Onboarding Steps, and the Relay Autonomous Ops landing template, upgrades DatePicker, DateRangePicker, Calendar, and RelativeTime with full Date Craft natural-language parsing, and opens Motion Library clips with a daily copy quota.
+
+### Added
+
+- **Currency Summary** `currency-summary`
+  Added Currency Summary (CurrencyHero, CurrencyFigureList, CurrencyFigureRow, MetricTileGrid, and MetricTileGridSkeleton) for mobile-safe monetary readouts with smooth progress bars, wrapping-label figure rows, and auto-spanning metric tile grids.
+- **Interactive primitives pack** `copy-tile`, `locked-action`, `bottom-nav`, `floating-scroller`
+  Added four Free base components: CopyTile for click-to-copy key-value tiles with inline confirmation, LockedAction for keyboard-focusable disabled actions with tooltip reasons and refusal shake, BottomNav for mobile bottom navigation with active capsules and keyboard auto-hide, and FloatingScroller for synced horizontal scrollbars on tall wide tables.
+- **Onboarding Steps block** `onboarding-steps`
+  First-run onboarding card that checks and verifies tasks one by one, folds finished rows into a collapsible Completed group, and settles into an all-set summary with a dashboard action.
+- **Reading Comfort** `reading-comfort`
+  Added Reading Comfort (ReadingComfortPanel, ReadingComfortDialog, and useReadingComfort) for compact theme, 3-step font scale, and 75% to 150% page zoom preferences with SSR-safe localStorage persistence.
+
+### Changed
+
+- **Date Craft upgrade for DatePicker, DateRangePicker, Calendar and RelativeTime** `date-picker`, `date-range-picker`, `calendar`
+  Upgraded the zero-dependency Intl date suite with a natural-language parser (partial completion, bare booking hours, cross-year ranges, locale ambiguity warnings, weekday conflict checks, and in-sentence highlight mode), a calm live echo chip, fixed 6-week calendars with flicker-free drag across months and 600ms arrow auto-turn, a This quarter preset, a timezone-aware summary footer with ZonedDateTime day-shift badges, and a RelativeTime component backed by one shared page timer.
+- **Draggable spring thumb, overflow segment and directional panel transitions** `segmented-control`, `tabs`
+  Upgraded SegmentedControl and Tabs with draggable spring pill thumbs (4px drag threshold, 28px rubber-band edge resistance and 80ms release velocity carry), a trailing overflow dropdown segment on SegmentedControl that adopts the sliding thumb, accurate content-based overflow detection, and native WAAPI TabPanelTransition and FilterPanelTransition helpers.
+- **Open access to all Motion Library clips with daily copy quota**
+  Removed Premium clip paywalls, badges, and tier filters across the Motion Library, API, MCP, and pricing so every reference clip is open to browse and copy. Free and Component accounts keep 5 prompt copies per UTC day across web and MCP (unlimited on Motion, Pro, and Team), and curated clips now include a Creator removal request link in the inspector.
+- **Theme Morph Toggle neutral surface tokens** `theme-morph-toggle`
+  Replaced coloured track glow shadows and secondary indigo borders with neutral elevation and sky-slate moonlight accents across pill, labeled, and button variants.
+- **Warm brass Christmas garland and obsidian winter stages**
+  Warm brass wire, cedar sprigs, and 36 gently breathing amber and ruby teardrop lights drape across the hero with responsive blown-glass crimson and gold baubles, snowflakes, and a North Star (5 on mobile, 11 on medium screens, 15 on wide screens) swaying with dual-frequency natural pendulum physics. Synced `/motion` and `/pricing` stages to the same obsidian palette and subtle silver DitherField.
+
+### Pro
+
+- Flow Sankey (Pro): https://ui.knowns.dev/changelog#0.17.0-flow-sankey
+- Inspection Sheet (Pro): https://ui.knowns.dev/changelog#0.17.0-inspection-sheet
+- Media Lightbox (Pro): https://ui.knowns.dev/changelog#0.17.0-media-lightbox
+- Monthly Ledger Calendar block (Pro): https://ui.knowns.dev/changelog#0.17.0-monthly-ledger-calendar
+- Preflight Dialog (Pro): https://ui.knowns.dev/changelog#0.17.0-preflight-dialog
+- Relay Autonomous Ops Landing template (Pro): https://ui.knowns.dev/changelog#0.17.0-template-relay-landing
+- Schedule Year Grid (Pro): https://ui.knowns.dev/changelog#0.17.0-schedule-year-grid
+- Slot Matrix Board (Pro): https://ui.knowns.dev/changelog#0.17.0-slot-matrix-board
+- Flagship landing templates editorial refresh (Pro): https://ui.knowns.dev/changelog#0.17.0-flagship-landings-art-direction
+- Visual token and utility cleanup for Pro studio blocks (Pro): https://ui.knowns.dev/changelog#0.17.0-pro-blocks-visual-tokens
+
 ## 0.16.0 (2026-12-21) - MCP Apps previews, Dither Weather, Agent Playground, Background Tools, and Workflow Builder
 
 Ships interactive MCP Apps previews for components and Motion Library across ChatGPT, Claude, Antigravity App, VS Code, and Cursor, adds new Free and Pro components (Agent Playground, Dither Weather, Dither Gradient, Grain Gradient, Dot Morph Status, Lens Carousel, Transfer Modal, Video Flow Studio, Slider ruler scale), launches free background generator tools at /tools, upgrades Workflow Builder with live agent canvas configuration and execution tracing, and introduces split Motion, Component, and Pro pricing with the Winter stage.

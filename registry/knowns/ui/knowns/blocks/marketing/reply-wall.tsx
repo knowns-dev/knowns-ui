@@ -101,7 +101,7 @@ export function ReplyWall({
     <section
       data-slot="reply-wall"
       aria-labelledby={title ? titleId : undefined}
-      className={cn("mx-auto w-full max-w-6xl px-4 sm:px-6", spacing === "tight" ? "py-10 sm:py-14" : "py-16 sm:py-24", className)}
+      className={cn("mx-auto w-full max-w-6xl px-4 sm:px-6 [content-visibility:auto] [contain-intrinsic-size:auto_620px]", spacing === "tight" ? "py-10 sm:py-14" : "py-16 sm:py-24", className)}
     >
       <SectionHeading {...heading} eyebrow={eyebrow} title={title && <span id={titleId}>{title}</span>} lead={lead} align={align} className={cn("mb-8 sm:mb-10", align === "start" && "max-w-2xl")} />
       {!still && (

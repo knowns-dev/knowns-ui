@@ -1,0 +1,30 @@
+/** @registry part-of="reading-comfort" */
+export {
+  ReadingComfortDialog,
+  ReadingComfortPanel,
+  useReadingComfort,
+  type ReadingComfortDialogProps,
+  type ReadingComfortPanelProps,
+  type UseReadingComfortOptions,
+} from "./reading-comfort";
+export {
+  DEFAULT_READING_COMFORT,
+  DEFAULT_READING_STORAGE_KEY,
+  READING_FONT_SCALE,
+  READING_FONT_SIZES,
+  READING_THEMES,
+  READING_ZOOM_MAX,
+  READING_ZOOM_MIN,
+  READING_ZOOM_STEP,
+  clampReadingZoom,
+  getReadingComfortStorageKey,
+  getReadingComfortStyle,
+  getReadingFontScale,
+  isDefaultReadingComfort,
+  isReadingFontSize,
+  isReadingTheme,
+  parseReadingComfortSnapshot,
+  type ReadingComfortSettings,
+  type ReadingFontSize,
+  type ReadingTheme,
+} from "./reading-comfort-utils";

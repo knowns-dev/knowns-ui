@@ -24,6 +24,10 @@ export interface TooltipProps {
   disabled?: boolean;
   /** Show a small rotated square pointer on the edge facing the trigger. Default false. */
   arrow?: boolean;
+  /** Controlled open state (solo Tooltip only). */
+  open?: boolean;
+  /** Called when the tooltip asks to open or close. */
+  onOpenChange?: (open: boolean) => void;
   /** Classes for the inline wrapper around the trigger. */
   className?: string;
   /** Style of the inline wrapper, for a trigger that has to be placed (a segment over a bar, say). */
@@ -101,8 +105,14 @@ export function Tooltip(props: TooltipProps) {
   return api ? <GroupedTooltip {...props} api={api} /> : <SoloTooltip {...props} />;
 }
 
-function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, arrow, className, style: wrapStyle }: TooltipProps) {
-  const [want, setWant] = useState(false);
+function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, arrow, open: controlledOpen, onOpenChange, className, style: wrapStyle }: TooltipProps) {
+  const [ownWant, setOwnWant] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const want = controlled ? controlledOpen : ownWant;
+  const setWant = (next: boolean) => {
+    if (!controlled) setOwnWant(next);
+    if (next !== want) onOpenChange?.(next);
+  };
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const id = useId();
 
@@ -160,9 +170,9 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
       style={wrapStyle}
       onPointerEnter={(e) => e.pointerType !== "touch" && show()}
       onPointerLeave={() => hide()}
-      onPointerDown={() => hide(true)}
-      // A press from the keyboard (Enter or Space on a button) closes it too.
-      onClick={() => hide(true)}
+      onPointerDown={() => !controlled && hide(true)}
+      // A press from the keyboard (Enter or Space on a button) closes it too when uncontrolled.
+      onClick={() => !controlled && hide(true)}
       onFocus={(e) => (e.target as HTMLElement).matches?.(":focus-visible") && show(true)}
       onBlur={() => hide(true)}
       aria-describedby={child ? undefined : describedBy}

@@ -1,13 +1,13 @@
 "use client";
 /** @registry name="catalog-grid" type="block" title="Catalog grid" description="A catalogue page: category tabs with counts over a grid of thumbnail cards with New and Pro badges, plus a Sketch kit for quiet monochrome thumbnails in one visual language and skeleton placeholders for cards waiting to go live." */
 
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { Autopilot, type AutoStep } from "./autopilot";
 import { Toggle } from "../../toggle-group";
 import { SegmentedControl } from "../../segmented-control";
 import { Input } from "../../input";
-import { CATALOG_TIERS, categoryCounts, countLabel, effectiveMaxLive, filterCatalog, gridColumns, orderCategories, pickLiveRowGroups, posterFor, posterMode, sampleScale, tierCounts, type CatalogTier, type LiveCard, type PosterMode } from "./catalog-utils";
+import { CATALOG_TIERS, DEFAULT_FLAT_PROGRESSIVE_THRESHOLD, DEFAULT_INITIAL_ITEMS, DEFAULT_INITIAL_SECTIONS, DEFAULT_ITEM_BATCH, DEFAULT_MAX_LIVE, DEFAULT_SECTION_BATCH, HEAVY_MAX_LIVE, LIVE_IDLE_TIMEOUT_MS, LIVE_STAGGER_BATCH, LIVE_STAGGER_MS, categoryCounts, countLabel, effectiveLiveBudget, filterCatalog, gridColumns, orderCategories, pickLiveIds, posterFor, posterMode, sampleScale, tierCounts, type CatalogTier, type LiveCard, type PosterMode } from "./catalog-utils";
 import { CatalogPlaceholder, type CatalogPlaceholderShape } from "./placeholder";
 export { CatalogPlaceholder, type CatalogPlaceholderShape };
 
@@ -69,6 +69,8 @@ export interface CatalogItem {
    * something to operate. Off on devices that do go live: they run the demo in place.
    */
   pausable?: boolean;
+  /** Warm this card's code while scrolling toward it. Does not mount or play a demo. */
+  preload?: () => Promise<void>;
   /**
    * Render `preview` in the card itself, unscaled, instead of as a scaled overlay on the thumbnail. It is called with
    * `live: false` until the card goes live (and always with Save-Data and reduced motion), so it shows its still,
@@ -126,10 +128,29 @@ export interface CatalogGridProps {
    */
   autopilot?: Record<string, AutoStep[]>;
   /**
-   * Most live previews mounted at once; the least recently seen is unmounted first. Default 12, and 2 at most on a
-   * narrow screen, where the cards take turns as they scroll into view.
+   * Most live previews mounted at once; the least recently seen is unmounted first. Default 8 on desktop (tightened to
+   * 6 when a heavy WebGL/Canvas card is visible), and 2 at most on a narrow screen.
    */
   maxLive?: number;
+  /** Optional item ids that run WebGL/Canvas scenes and tighten the desktop cap to `heavyMaxLive` when visible. */
+  heavyIds?: ReadonlySet<string>;
+  /** Tighter desktop cap applied whenever a card in `heavyIds` is visible (default 6). */
+  heavyMaxLive?: number;
+  /**
+   * Initial number of category sections rendered in unfiltered `layout="sections"` mode (default 3 when more than 3
+   * sections exist; pass 0 or Infinity to disable progressive section loading). Any search, tier, or category filter
+   * immediately filters across all items.
+   */
+  initialSections?: number;
+  /** How many additional sections to reveal per progressive scroll sentinel trigger (default 3). */
+  sectionBatch?: number;
+  /**
+   * Initial number of cards rendered in large unfiltered flat grids (`layout="tabs"`, when items exceed 48). Defaults
+   * to 36 (pass 0 or Infinity to disable). Any filter immediately searches across all items.
+   */
+  initialItems?: number;
+  /** How many additional cards to reveal per progressive scroll sentinel trigger in flat mode (default 36). */
+  itemBatch?: number;
   /**
    * @deprecated A card is never interactive: its demo is inert and the whole card is one link to its page. Accepted and
    * ignored, so existing callers keep compiling.
@@ -193,179 +214,385 @@ function useLiveAllowed(enabled: boolean): { allowed: boolean; known: boolean } 
 }
 
 /** True below 640px: the one-column phone layout. */
-function useNarrow(): boolean {
+function useNarrow(enabled = true): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const mq = matchMedia("(max-width: 639px)");
     const on = () => setNarrow(mq.matches);
     on();
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, []);
+  }, [enabled]);
   return narrow;
 }
 
 /** The poster layer: a thumbnail drawing scaled to the card, or a placeholder. */
 const POSTER = "absolute inset-0 grid place-items-center p-3 [&>img]:size-full [&>img]:object-contain [&>svg]:size-full";
 
-type LiveCtx = { mode: "view"; observe: (id: string, el: Element) => () => void; mounted: ReadonlySet<string>; inView: ReadonlySet<string> } | { mode: "hover" };
+export type LiveObserveFn = (key: string, el: Element, itemId?: string, preload?: CatalogItem["preload"]) => () => void;
 
-/** Rows of cards mounted as soon as the grid hydrates, before any scroll or observer callback. */
-const EAGER_ROWS = 2;
+type LiveCtx = { mode: "view"; observe: LiveObserveFn; mounted: ReadonlySet<string>; inView: ReadonlySet<string> } | { mode: "hover" };
 
-/** Card columns at a container width, matching the breakpoints in gridColumns. */
-function columnsAt(size: "card" | "page", width: number, columns?: 2 | 3 | 5): number {
-  if (size === "page") return width >= 640 ? 2 : 1;
-  if (columns === 2) return width >= 950 ? 2 : 1;
-  if (columns === 3) return width >= 900 ? 3 : width >= 640 ? 2 : 1;
-  return width >= 1080 ? 5 : width >= 640 ? 3 : 2;
+/** Shared live-demo budget context value consumed by CatalogGrid and custom strips (e.g. RecentlyAddedStrip). */
+export interface CatalogLiveBudgetValue {
+  allowed: boolean;
+  known: boolean;
+  narrow: boolean;
+  idleReady: boolean;
+  posterMode: PosterMode;
+  observe: LiveObserveFn;
+  mounted: ReadonlySet<string>;
+  inView: ReadonlySet<string>;
+  cardState: (key: string) => CardLiveState;
 }
 
-/** The grid's own width, which its container queries read, so the first rows can be counted without a viewport guess. */
-function useColumns(size: "card" | "page", max?: 2 | 3 | 5) {
-  const ref = useRef<HTMLElement>(null);
-  const [columns, setColumns] = useState(() => columnsAt(size, 0, max));
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setColumns(columnsAt(size, el.clientWidth, max));
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    measure();
-    return () => ro.disconnect();
-  }, [size, max]);
-  return { ref, columns };
+const CatalogLiveBudgetCtx = createContext<CatalogLiveBudgetValue | null>(null);
+
+/** Reads the shared page-wide live-demo budget when inside a CatalogLiveBudgetProvider, else null. */
+export function useCatalogLiveBudget(): CatalogLiveBudgetValue | null {
+  return useContext(CatalogLiveBudgetCtx);
 }
 
 /**
- * One IntersectionObserver for the grid; mounts cards that come near the viewport, at most `max` at once (LRU).
- * `eager` holds the ids of the rows at the top of the page: they mount at hydration, in one update, and are never
- * unmounted, so the first screen is never waiting on an observer callback or on the scroll settle. With
- * `eagerRotates` they are only the opening set: on a phone the cap is 2, so they take turns with the rows that scroll
- * into view instead of holding every slot for good.
+ * Defers activating live demos until after initial hydration settles (requestIdleCallback with a 180ms fallback
+ * timeout) so hydration and first user interaction remain instant.
  */
-function useLiveManager(allowed: boolean, max: number, eager: readonly string[], eagerRotates = false): LiveCtx | null {
-  const [mounted, setMounted] = useState<ReadonlySet<string>>(new Set());
-  // Has the observer reported at all? Until it has, the eager cards are taken as on screen (no flash of posters).
-  const [seen, setSeen] = useState(false);
-  // What the observer can see right now, for cards that are in view but not mounted yet: they show their own still
-  // frame instead of the skeleton, so nothing in view is ever a grey poster.
-  const [inView, setInView] = useState<ReadonlySet<string>>(new Set());
-  const visible = useRef(new Set<string>());
-  const current = useRef<ReadonlySet<string>>(new Set());
-  const ids = useRef(new Map<Element, string>());
-  const io = useRef<IntersectionObserver | null>(null);
-  const eagerKey = eager.join("|");
+function useHydrationIdle(enabled: boolean): boolean {
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!allowed) return;
-    const eagerIds = new Set(eagerKey ? eagerKey.split("|") : []);
-    const seen = visible.current;
-    // Mount and unmount only once scrolling settles, and as a transition, so a fast scroll never pays for
-    // mounting previews it is already past and frames keep their budget.
-    let idle = 0;
-    let lastScroll = 0;
-    let stagger: number[] = [];
-    const apply = (next: ReadonlySet<string>) => {
-      current.current = next;
-      startTransition(() => setMounted(next));
+    if (!enabled) {
+      setReady(false);
+      return;
+    }
+    let done = false;
+    let ric = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setReady(true);
     };
-    const commit = () => {
-      window.clearTimeout(idle);
-      const first = lastScroll === 0;
-      if (!first) {
-        const wait = 150 - (performance.now() - lastScroll);
-        if (wait > 0) {
-          idle = window.setTimeout(commit, wait);
-          return;
-        }
-      }
-      // Mount whole rows: a row never shows some cards live and some posters. Rows nearest the middle of the
-      // viewport go first, and rows are added while they fit under the cap (always at least one row). The eager
-      // rows are already live, so they do not spend the cap and are not counted here (except where `eagerRotates`
-      // says otherwise: then the eager cards on screen do spend it, and nothing more mounts on top of them).
-      const eagerLive = eagerRotates ? [...eagerIds].filter((id) => visible.current.has(id)).length : 0;
-      const budget = Math.max(0, max - eagerLive);
-      const cards: LiveCard[] = [];
-      for (const [el, id] of ids.current) {
-        if (!visible.current.has(id) || eagerIds.has(id)) continue;
-        const r = el.getBoundingClientRect();
-        cards.push({ id, top: Math.round(r.top + scrollY), height: r.height });
-      }
-      const groups = budget > 0 ? pickLiveRowGroups(cards, scrollY + innerHeight / 2, budget) : [];
-      if (first) {
-        // No scroll yet: every row in view goes live in one update, with the eager rows already live, no delay.
-        apply(new Set(groups.flat()));
-        return;
-      }
-      // Rows go live whole, one row every 160ms (nearest first), so the mounting work is spread over frames.
-      // Rows that left the set are unmounted at once; the eager rows stay (unless they take turns).
-      stagger.forEach((t) => window.clearTimeout(t));
-      stagger = [];
-      const keep = new Set([...groups.flat(), ...(eagerRotates ? [] : eagerIds)]);
-      const acc = new Set([...current.current].filter((id) => keep.has(id)));
-      let step = 0;
-      for (const g of groups) {
-        const fresh = g.some((id) => !acc.has(id));
-        const mount = () => {
-          g.forEach((id) => acc.add(id));
-          apply(new Set(acc));
-        };
-        if (!fresh) continue;
-        if (step === 0) mount();
-        else stagger.push(window.setTimeout(mount, Math.min(step, 3) * 40));
-        step++;
-      }
-      if (step === 0 && acc.size !== current.current.size) apply(new Set(acc));
-    };
-    const onScroll = () => {
-      lastScroll = performance.now();
-    };
-    addEventListener("scroll", onScroll, { passive: true });
-    io.current = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const id = ids.current.get(e.target);
-          if (!id) continue;
-          if (e.isIntersecting) visible.current.add(id);
-          else visible.current.delete(id);
-        }
-        setSeen(true);
-        setInView(new Set(visible.current));
-        // Out of view: back to the poster. Rows that no longer fit under the cap go too (an evicted card keeps its poster).
-        commit();
-      },
-      { rootMargin: "0px 0px 120px 0px" },
-    );
-    for (const el of ids.current.keys()) io.current.observe(el);
+    const timer = window.setTimeout(finish, LIVE_IDLE_TIMEOUT_MS);
+    if (typeof window.requestIdleCallback === "function") {
+      ric = window.requestIdleCallback(finish, { timeout: LIVE_IDLE_TIMEOUT_MS });
+    }
     return () => {
-      window.clearTimeout(idle);
-      stagger.forEach((t) => window.clearTimeout(t));
-      removeEventListener("scroll", onScroll);
-      io.current?.disconnect();
-      io.current = null;
-      seen.clear();
+      done = true;
+      window.clearTimeout(timer);
+      if (ric && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(ric);
+    };
+  }, [enabled]);
+  return enabled && ready;
+}
+
+type ObservedCard = { key: string; itemId: string; order: number; preload?: CatalogItem["preload"] };
+
+/**
+ * Shared IntersectionObserver and staggered live-demo scheduler.
+ * - Waits until `idleReady` (post-hydration idle) before mounting any live demo.
+ * - Unmounts offscreen or evicted demos immediately so resources return cleanly.
+ * - Staggers newly visible live demos (2 cards per 60ms tick) instead of mounting every visible card in one frame.
+ * - Tightens the desktop cap to `heavyMaxLive` whenever any heavy WebGL/Canvas card is in the active pool.
+ */
+function useSharedLiveManager(
+  allowed: boolean,
+  idleReady: boolean,
+  maxLive: number,
+  narrow: boolean,
+  heavyIds?: ReadonlySet<string>,
+  heavyMaxLive = HEAVY_MAX_LIVE,
+): { observe: LiveObserveFn; mounted: ReadonlySet<string>; inView: ReadonlySet<string>; activated: boolean } {
+  const [mounted, setMounted] = useState<ReadonlySet<string>>(() => new Set());
+  const [inView, setInView] = useState<ReadonlySet<string>>(() => new Set());
+  const [activated, setActivated] = useState(false);
+  const visible = useRef(new Set<string>());
+  const seenRef = useRef(false);
+  const current = useRef<ReadonlySet<string>>(new Set());
+  const entriesRef = useRef(new Map<Element, ObservedCard>());
+  const seqRef = useRef(0);
+  const io = useRef<IntersectionObserver | null>(null);
+  const commitNowRef = useRef<(() => void) | null>(null);
+  const scheduleCommitRef = useRef<(() => void) | null>(null);
+  const idleReadyRef = useRef(idleReady);
+  idleReadyRef.current = idleReady;
+
+  useEffect(() => {
+    if (!allowed) {
       current.current = new Set();
       setMounted(new Set());
       setInView(new Set());
+      setActivated(false);
+      return;
+    }
+    const vis = visible.current;
+    let idle = 0;
+    let lastScroll = 0;
+    let lastY = window.scrollY;
+    let direction = 0;
+    let fast = false;
+    let warmTimer = 0;
+    let pending = 0;
+    const warmed = new Set<string>();
+    let queue: ObservedCard[] = [];
+    // Only import code for nearby cards. Limit simultaneous module evaluation, especially on mobile.
+    const pump = () => {
+      warmTimer = 0;
+      while (queue.length && pending < (narrow ? 1 : 2)) {
+        const card = queue.shift()!;
+        if (!card.preload || warmed.has(card.itemId) || !entriesRef.current.size) continue;
+        warmed.add(card.itemId);
+        pending++;
+        void card.preload().catch(() => warmed.delete(card.itemId)).finally(() => { pending--; });
+      }
+      if (queue.length) warmTimer = window.setTimeout(pump, LIVE_STAGGER_MS);
     };
-  }, [allowed, max, eagerKey, eagerRotates]);
-  const observe = useCallback((id: string, el: Element) => {
-    ids.current.set(el, id);
-    io.current?.observe(el);
+    const cancelWarm = () => {
+      window.clearTimeout(warmTimer);
+      warmTimer = 0;
+      queue = [];
+    };
+    const warmAhead = (cards: ObservedCard[], playing: Set<string>) => {
+      if (!direction || !vis.size) return cancelWarm();
+      // Include visible cards in the 16-card window. Walk in the direction of travel first.
+      const first = cards.findIndex((card) => vis.has(card.key));
+      if (first < 0) return cancelWarm();
+      let last = cards.length - 1;
+      while (last > first && !vis.has(cards[last]!.key)) last--;
+      const budget = narrow ? 6 : 16;
+      const waiting = cards.filter((card) => vis.has(card.key) && !playing.has(card.key));
+      const limit = Math.max(0, budget - vis.size);
+      const ahead = cards.slice(last + 1, last + 1 + limit);
+      const behind = cards.slice(Math.max(0, first - limit), first).reverse();
+      const nearby = direction > 0 ? ahead.concat(behind) : behind.concat(ahead);
+      queue = waiting.concat(nearby).slice(0, Math.max(0, budget - playing.size))
+        .filter((card) => card.preload && !warmed.has(card.itemId));
+      if (queue.length && !warmTimer) warmTimer = window.setTimeout(pump, LIVE_STAGGER_MS);
+    };
+    let stagger: number[] = [];
+    let unregRaf = 0;
+
+    const clearTimers = () => {
+      cancelWarm();
+      window.clearTimeout(idle);
+      idle = 0;
+      stagger.forEach((t) => window.clearTimeout(t));
+      stagger = [];
+      window.clearTimeout(unregRaf);
+      unregRaf = 0;
+    };
+
+    const apply = (next: ReadonlySet<string>) => {
+      current.current = next;
+      startTransition(() => {
+        setActivated(true);
+        setMounted(next);
+      });
+    };
+
+    const SCROLL_SETTLE_MS = 140;
+
+    const commit = () => {
+      window.clearTimeout(idle);
+      idle = 0;
+      if (!idleReadyRef.current) return;
+      const now = performance.now();
+      const scrolling = lastScroll !== 0 && now - lastScroll < SCROLL_SETTLE_MS;
+      if (!scrolling && fast) {
+        fast = false;
+        direction = 0;
+      }
+      const registered = [...entriesRef.current.entries()].sort((a, b) => a[1].order - b[1].order);
+      const candidates = seenRef.current ? registered.filter(([, meta]) => vis.has(meta.key)) : registered;
+      const hasHeavy = Boolean(heavyIds && heavyIds.size > 0 && candidates.some(([, meta]) => heavyIds.has(meta.itemId)));
+      const cap = effectiveLiveBudget(maxLive, narrow, hasHeavy, heavyMaxLive);
+      const cards: LiveCard[] = candidates.map(([el, meta]) => {
+        const r = el.getBoundingClientRect();
+        return { id: meta.key, top: Math.round(r.top + scrollY), height: r.height };
+      });
+      const targetIds = pickLiveIds(cards, scrollY + innerHeight / 2, cap);
+      const targetSet = new Set(targetIds);
+      if (scrolling) {
+        // While the page is moving, warm upcoming preview code (moderate scrolls only; fast flicks cancel above) but
+        // never mount live demos mid-scroll: evaluating/rendering them drops frames. Keep only demos still on screen,
+        // then commit once scrolling settles.
+        if (!fast && direction && seenRef.current) {
+          warmAhead(registered.map(([, meta]) => meta), targetSet);
+        }
+        stagger.forEach((t) => window.clearTimeout(t));
+        stagger = [];
+        if (seenRef.current) {
+          if (current.current.size > 0) {
+            const kept = new Set([...current.current].filter((id) => vis.has(id)));
+            if (kept.size !== current.current.size) apply(kept);
+          }
+          setInView((prev) => {
+            if (prev.size === 0) return prev;
+            let dropped = false;
+            const next = new Set<string>();
+            for (const id of prev) {
+              if (vis.has(id)) next.add(id);
+              else dropped = true;
+            }
+            return dropped ? next : prev;
+          });
+        }
+        idle = window.setTimeout(commit, SCROLL_SETTLE_MS - (now - lastScroll));
+        return;
+      }
+      if (seenRef.current) {
+        setInView(new Set(vis));
+      }
+      stagger.forEach((t) => window.clearTimeout(t));
+      stagger = [];
+      if (direction && seenRef.current) {
+        warmAhead(registered.map(([, meta]) => meta), targetSet);
+      }
+      const acc = new Set([...current.current].filter((id) => targetSet.has(id)));
+      const fresh = targetIds.filter((id) => !acc.has(id));
+      if (fresh.length === 0) {
+        if (acc.size !== current.current.size) apply(new Set(acc));
+        return;
+      }
+      for (let i = 0; i < fresh.length; i += LIVE_STAGGER_BATCH) {
+        const batch = fresh.slice(i, i + LIVE_STAGGER_BATCH);
+        const step = i / LIVE_STAGGER_BATCH;
+        const mountBatch = () => {
+          for (const id of batch) acc.add(id);
+          apply(new Set(acc));
+        };
+        if (step === 0) mountBatch();
+        else stagger.push(window.setTimeout(mountBatch, step * LIVE_STAGGER_MS));
+      }
+    };
+
+    commitNowRef.current = commit;
+    scheduleCommitRef.current = () => {
+      if (unregRaf) return;
+      unregRaf = window.setTimeout(() => {
+        unregRaf = 0;
+        commit();
+      }, 0);
+    };
+
+    const onScroll = () => {
+      const now = performance.now();
+      const dy = window.scrollY - lastY;
+      const elapsed = lastScroll && now - lastScroll < SCROLL_SETTLE_MS ? now - lastScroll : 16;
+      const wasFast = fast;
+      const previousDirection = direction;
+      // Hysteresis prevents minor timing variations from switching modes every frame.
+      fast = Math.abs(dy) / Math.max(8, elapsed) > (wasFast ? 1.2 : 1.8);
+      lastY = window.scrollY;
+      lastScroll = now;
+      direction = Math.sign(dy) || direction;
+      if (fast || previousDirection !== direction) cancelWarm();
+      if (!fast && (wasFast || previousDirection !== direction)) scheduleCommitRef.current?.();
+      if (fast && stagger.length) {
+        stagger.forEach((t) => window.clearTimeout(t));
+        stagger = [];
+      }
+      window.clearTimeout(idle);
+      idle = window.setTimeout(commit, SCROLL_SETTLE_MS);
+    };
+    addEventListener("scroll", onScroll, { passive: true });
+    if (typeof IntersectionObserver !== "undefined") {
+      io.current = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            const meta = entriesRef.current.get(e.target);
+            if (!meta) continue;
+            if (e.isIntersecting) vis.add(meta.key);
+            else vis.delete(meta.key);
+          }
+          seenRef.current = true;
+          commit();
+        },
+        { rootMargin: "0px 0px 120px 0px" },
+      );
+      for (const el of entriesRef.current.keys()) io.current.observe(el);
+    }
+
+    if (idleReadyRef.current) commit();
+
     return () => {
-      ids.current.delete(el);
+      clearTimers();
+      commitNowRef.current = null;
+      scheduleCommitRef.current = null;
+      removeEventListener("scroll", onScroll);
+      io.current?.disconnect();
+      io.current = null;
+      vis.clear();
+      seenRef.current = false;
+      current.current = new Set();
+      setMounted(new Set());
+      setInView(new Set());
+      setActivated(false);
+    };
+  }, [allowed, maxLive, narrow, heavyIds, heavyMaxLive]);
+
+  // Trigger initial staggered activation as soon as post-hydration idle settles.
+  useEffect(() => {
+    if (allowed && idleReady) commitNowRef.current?.();
+  }, [allowed, idleReady]);
+
+  const observe = useCallback<LiveObserveFn>((key, el, itemId, preload) => {
+    const meta: ObservedCard = { key, itemId: itemId ?? key, order: ++seqRef.current, preload };
+    entriesRef.current.set(el, meta);
+    io.current?.observe(el);
+    if (idleReadyRef.current && !seenRef.current) scheduleCommitRef.current?.();
+    return () => {
+      entriesRef.current.delete(el);
+      visible.current.delete(key);
       io.current?.unobserve(el);
+      if (current.current.has(key) || meta.preload) scheduleCommitRef.current?.();
     };
   }, []);
-  // The eager rows are live from the first render, before any observer callback: a render-time union, not a setState in
-  // an effect, so nothing cascades. Where they take turns, one that is scrolled away gives its slot back.
-  const live = useMemo(() => {
-    if (!eagerKey) return mounted;
-    const next = new Set(mounted);
-    for (const id of eagerKey.split("|")) if (!eagerRotates || !seen || inView.has(id)) next.add(id);
-    return next;
-  }, [mounted, eagerKey, eagerRotates, seen, inView]);
-  return useMemo(() => (allowed ? ({ mode: "view", observe, mounted: live, inView } as const) : null), [allowed, observe, live, inView]);
+
+  return { observe, mounted, inView, activated };
+}
+
+export interface CatalogLiveBudgetProviderProps {
+  /** Maximum live demos across every catalog surface inside this provider on desktop (default 8). */
+  maxLive?: number;
+  /** Tighter desktop cap when a heavy WebGL/Canvas card is visible (default 6). */
+  heavyMaxLive?: number;
+  /** Optional set of item ids that run WebGL/Canvas scenes. */
+  heavyIds?: ReadonlySet<string>;
+  /** Master toggle (default true). */
+  live?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * Unifies live-demo budgeting, post-hydration idle delay, and staggered mounting across multiple catalog surfaces on
+ * the same page (for example, RecentlyAddedStrip + CatalogGrid on /components, or release groups on /new).
+ */
+export function CatalogLiveBudgetProvider({
+  maxLive = DEFAULT_MAX_LIVE,
+  heavyMaxLive = HEAVY_MAX_LIVE,
+  heavyIds,
+  live = true,
+  children,
+}: CatalogLiveBudgetProviderProps) {
+  const narrow = useNarrow();
+  const { allowed, known } = useLiveAllowed(live);
+  const idleReady = useHydrationIdle(allowed);
+  const { observe, mounted, inView, activated } = useSharedLiveManager(allowed, idleReady, maxLive, narrow, heavyIds, heavyMaxLive);
+  const mode = posterMode({ enabled: live, hover: false, known, allowed });
+  const cardState = useCallback(
+    (key: string): CardLiveState => {
+      if (!allowed || !idleReady || !activated) return "off";
+      if (mounted.has(key)) return "live";
+      if (inView.has(key)) return "inView";
+      return "off";
+    },
+    [allowed, idleReady, activated, mounted, inView],
+  );
+  const value = useMemo<CatalogLiveBudgetValue>(
+    () => ({ allowed, known, narrow, idleReady: idleReady && activated, posterMode: mode, observe, mounted, inView, cardState }),
+    [allowed, known, narrow, idleReady, activated, mode, observe, mounted, inView, cardState],
+  );
+  return <CatalogLiveBudgetCtx.Provider value={value}>{children}</CatalogLiveBudgetCtx.Provider>;
 }
 
 /** The live preview layer: laid out at `width`, scaled to the card, faded in over the poster. */
@@ -456,9 +683,10 @@ function LivePreview({ width, render, align = "top", onShown }: { width: number 
       const first = el.querySelector("[data-live-slot] > *") as HTMLElement | null;
       if (!first) return false;
       if (width !== "fit") {
-        if (first.offsetWidth > 0 || first.offsetHeight > 0) return true;
+        // The empty Autopilot wrapper fills the slot horizontally while the lazy page loads.
+        // Wait for its contents to give it height before fading out the shared skeleton.
         const r = first.getBoundingClientRect();
-        return r.width > 1 || r.height > 1;
+        return r.width > 1 && r.height > 1;
       }
       return Boolean(contentBox(el, 1));
     };
@@ -579,6 +807,7 @@ type CardLiveState = "live" | "inView" | "hover" | "off";
 /** One card: the thumbnail, then the title and count. The whole card is the link. Memoized so scrolling only re-renders cards whose live slot changed. */
 export const CatalogCard = memo(function CatalogCard({
   item,
+  liveKey,
   countNoun = "example",
   onSelect,
   autopilot,
@@ -588,17 +817,20 @@ export const CatalogCard = memo(function CatalogCard({
   posterMode: mode = "still",
 }: {
   item: CatalogItem;
+  /** Optional unique registration key for shared live-demo budgets when the same item appears in two sections. */
+  liveKey?: string;
   countNoun?: string;
   onSelect?: (item: CatalogItem) => void;
   autopilot?: Record<string, AutoStep[]>;
   autopilotSteps?: AutoStep[];
   liveState?: CardLiveState;
-  observe?: (id: string, el: Element) => () => void;
+  observe?: LiveObserveFn;
   posterMode?: PosterMode;
 }) {
   const count = countLabel(item.count, countNoun);
   const thumbRef = useRef<HTMLSpanElement>(null);
   const hasPreview = Boolean(item.preview);
+  const regKey = liveKey ?? item.id;
   // "hover" mode: live while the pointer is on the card (a mouse only) or focus is inside it.
   const [hot, setHot] = useState(false);
   const hover = liveState === "hover";
@@ -607,8 +839,8 @@ export const CatalogCard = memo(function CatalogCard({
   useEffect(() => {
     const el = thumbRef.current;
     if (!observe || !hasPreview || !el) return;
-    return observe(item.id, el);
-  }, [observe, hasPreview, item.id]);
+    return observe(regKey, el, item.id, item.inline ? undefined : item.preload);
+  }, [observe, hasPreview, regKey, item.id, item.inline, item.preload]);
   const isLive = Boolean(item.preview && (hover ? hot : liveState === "live"));
   const inline = Boolean(item.inline && item.preview);
   // Pausable cards waiting their turn under the cap freeze into their still frame on top; non-pausable cards keep
@@ -622,10 +854,18 @@ export const CatalogCard = memo(function CatalogCard({
   if (running && !mounted) setMounted(true);
   useEffect(() => {
     if (running) return;
+    // Offscreen cards unmount immediately to free React/Canvas/WebGL work; in-view cards crossfade cleanly.
+    if (liveState === "off") {
+      setMounted(false);
+      return;
+    }
     const t = window.setTimeout(() => setMounted(false), 140);
     return () => window.clearTimeout(t);
-  }, [running]);
+  }, [running, liveState]);
   const poster = posterFor(mode, { preview: hasPreview, inline, placeholder: item.placeholder != null });
+  // Once the opaque live preview covers the card, pause/unmount the animated placeholder underneath so active
+  // live cards do not keep painting hidden skeleton sweep gradients every frame.
+  const hideCoveredPlaceholder = Boolean(running && shownLive && poster === "placeholder");
   // Extras go in visually hidden text after the visible title, count and description, so the accessible name starts with what is shown (WCAG 2.5.3, label in name).
   const extras = [item.kind ?? null, item.pro ? "Pro" : item.proVariants ? "Pro variants" : null, item.isNew ? "New" : null, count].filter(Boolean).join(", ");
   const body = (
@@ -643,7 +883,7 @@ export const CatalogCard = memo(function CatalogCard({
             <span className={cn(POSTER, "motion-safe:hidden")}>{item.thumb}</span>
           </>
         ) : (
-          <span className={POSTER}>{poster === "placeholder" ? item.placeholder : item.thumb}</span>
+          <span className={POSTER}>{poster === "placeholder" ? (hideCoveredPlaceholder ? null : item.placeholder) : item.thumb}</span>
         )}
       </span>
       <span className="mt-2.5 block min-w-0 px-0.5">
@@ -683,6 +923,7 @@ export const CatalogCard = memo(function CatalogCard({
   );
   return (
     <div
+      data-off={mode === "live" && liveState === "off" ? "" : undefined}
       className="group/live relative flex w-full min-w-0"
       onPointerEnter={hover ? (e) => e.pointerType === "mouse" && setHot(true) : undefined}
       onPointerLeave={hover ? () => setHot(false) : undefined}
@@ -851,7 +1092,13 @@ export function CatalogGrid({
   size: sizeProp,
   columns: columnsProp,
   live: liveProp = true,
-  maxLive = 12,
+  maxLive = DEFAULT_MAX_LIVE,
+  heavyIds,
+  heavyMaxLive = HEAVY_MAX_LIVE,
+  initialSections,
+  sectionBatch = DEFAULT_SECTION_BATCH,
+  initialItems,
+  itemBatch = DEFAULT_ITEM_BATCH,
   autopilot,
   liveNotice,
   liveOn = "view",
@@ -866,12 +1113,18 @@ export function CatalogGrid({
   variant = "card",
   className,
 }: CatalogGridProps) {
-  const narrow = useNarrow();
+  const sharedBudget = useCatalogLiveBudget();
+  const useShared = Boolean(sharedBudget && liveProp && !variant.includes("template") && liveOn === "view");
+  const localNarrow = useNarrow(!useShared);
+  const narrow = useShared ? sharedBudget!.narrow : localNarrow;
   const templates = variant === "template";
   const size = sizeProp ?? (templates ? "page" : "card");
-  const { ref: gridRef, columns } = useColumns(size, columnsProp);
   const wantLive = liveProp && !templates && items.some((i) => i.preview);
-  const { allowed: liveAllowed, known } = useLiveAllowed(wantLive);
+  const localLive = useLiveAllowed(wantLive && !useShared);
+  const liveAllowed = useShared ? sharedBudget!.allowed && wantLive : localLive.allowed;
+  const known = useShared ? sharedBudget!.known : localLive.known;
+  const localIdleReady = useHydrationIdle(liveAllowed && !useShared && liveOn === "view");
+  const localMgr = useSharedLiveManager(liveAllowed && !useShared && liveOn === "view", localIdleReady, maxLive, narrow, heavyIds, heavyMaxLive);
   const mode = posterMode({ enabled: wantLive, hover: liveOn === "hover", known, allowed: liveAllowed });
   const noun = countNoun ?? (templates ? "screen" : undefined);
   const [own, setOwn] = useState(defaultCategory);
@@ -900,30 +1153,31 @@ export function CatalogGrid({
   const base = useMemo(() => filterCatalog(items, "all", query, tier), [items, query, tier]);
   const counts = useMemo(() => categoryCounts(base, cats), [base, cats]);
   const shown = useMemo(() => filterCatalog(base, sections ? "all" : category), [base, sections, category]);
-  // The opening rows at the top of the page (at most liveMax, following section order) go live immediately on
-  // hydration and rotate out once scrolled away, so total mounted live cards strictly stays within liveMax.
-  const liveMax = effectiveMaxLive(maxLive, narrow);
-  const eagerCount = narrow ? liveMax : Math.min(liveMax, columns * EAGER_ROWS);
-  const eagerOrder = useMemo(() => (sections ? cats.flatMap((c) => filterCatalog(base, c)) : shown), [sections, cats, base, shown]);
-  const eager = useMemo(() => eagerOrder.slice(0, eagerCount).map((i) => i.id), [eagerOrder, eagerCount]);
-  const viewCtx = useLiveManager(liveAllowed && liveOn === "view", liveMax, eager, true);
-  const liveCtx = useMemo<LiveCtx | null>(() => (liveAllowed && liveOn === "hover" ? { mode: "hover" } : viewCtx), [liveAllowed, liveOn, viewCtx]);
+  const liveCtx = useMemo<LiveCtx | null>(() => {
+    if (!liveAllowed) return null;
+    if (liveOn === "hover") return { mode: "hover" };
+    if (useShared && sharedBudget) return { mode: "view", observe: sharedBudget.observe, mounted: sharedBudget.mounted, inView: sharedBudget.inView };
+    return { mode: "view", observe: localMgr.observe, mounted: localMgr.mounted, inView: localMgr.inView };
+  }, [liveAllowed, liveOn, useShared, sharedBudget, localMgr.observe, localMgr.mounted, localMgr.inView]);
   const observeCard = liveCtx?.mode === "view" ? liveCtx.observe : undefined;
   const labelOf = (id: string) => (id === "all" ? "All" : (labels[id] ?? id));
   const gridCls = gridColumns(size, columnsProp);
   // Before the device is checked (first paint, server render) the notice says what most devices will do, matching the
   // placeholders CSS shows then; a device that never goes live switches to its own line once checked.
   const notice = typeof liveNotice === "function" ? liveNotice({ live: mode !== "still", narrow }) : liveNotice;
-  // Template grids hold ~30 static images; skipping content-visibility:auto lets near-viewport images preload smoothly instead of flashing empty dark boxes on scroll.
+  // Cards below the initial fold skip offscreen layout/paint via content-visibility:auto with an accurate intrinsic size
+  // so IntersectionObserver triggers reliably with zero scrollbar jitter.
   const cardVis = templates
     ? "-m-1 p-1 [contain:layout_style]"
-    : size === "page"
-      ? "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
-      : "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_240px]";
+    : size === "page" || columnsProp === 3 || columnsProp === 2
+      ? "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_340px]"
+      : "-m-1 p-1 [content-visibility:auto] [contain-intrinsic-size:auto_260px]";
   const crispCount = templates ? 6 : 4;
+  const effectiveIdleReady = useShared ? sharedBudget!.idleReady : localIdleReady && localMgr.activated;
   const cardLiveState = (id: string): CardLiveState => {
     if (!liveCtx) return "off";
     if (liveCtx.mode === "hover") return "hover";
+    if (!effectiveIdleReady) return "off";
     if (liveCtx.mounted.has(id)) return "live";
     if (liveCtx.inView.has(id)) return "inView";
     return "off";
@@ -955,19 +1209,76 @@ export function CatalogGrid({
   const visibleSections = useMemo(() => {
     if (!sections) return [];
     let offset = 0;
-    const out: { category: string; list: typeof shown; offset: number }[] = [];
+    const out: { category: string; id: string; list: typeof shown; offset: number }[] = [];
     for (const c of cats) {
       const list = filterCatalog(base, c);
       if (!list.length) continue;
-      out.push({ category: c, list, offset });
+      out.push({ category: c, id: c.toLowerCase().replace(/[^a-z0-9]+/g, "-"), list, offset });
       offset += list.length;
     }
     return out;
   }, [sections, cats, base]);
+
+  // Progressive section / flat-batch reveal on unfiltered views; active filters always render every matching item at once.
+  const isFiltered = Boolean(query.trim()) || tier !== "all" || (!sections && category !== "all");
+  const effInitialSections = initialSections ?? (templates ? 0 : DEFAULT_INITIAL_SECTIONS);
+  const effSectionBatch = Math.max(1, sectionBatch);
+  const progressiveSections =
+    sections && !isFiltered && Number.isFinite(effInitialSections) && effInitialSections > 0 && visibleSections.length > effInitialSections;
+  const [sectionLimit, setSectionLimit] = useState(() => (Number.isFinite(effInitialSections) && effInitialSections > 0 ? effInitialSections : visibleSections.length));
+
+  const effInitialItems = initialItems ?? (templates ? 0 : DEFAULT_INITIAL_ITEMS);
+  const effItemBatch = Math.max(1, itemBatch);
+  const progressiveItems =
+    !sections && !isFiltered && Number.isFinite(effInitialItems) && effInitialItems > 0 && shown.length > Math.max(effInitialItems, DEFAULT_FLAT_PROGRESSIVE_THRESHOLD);
+  const [itemLimit, setItemLimit] = useState(() => (Number.isFinite(effInitialItems) && effInitialItems > 0 ? effInitialItems : shown.length));
+
+  // If the URL hash targets a section that is not revealed yet, expand up to it so anchor links always land.
+  useEffect(() => {
+    if (!progressiveSections || typeof window === "undefined") return;
+    const revealHash = () => {
+      const hash = location.hash.replace(/^#/, "");
+      if (!hash) return;
+      const idx = visibleSections.findIndex((s) => s.id === hash);
+      if (idx >= 0) setSectionLimit((n) => Math.max(n, idx + 1));
+    };
+    revealHash();
+    window.addEventListener("hashchange", revealHash);
+    return () => window.removeEventListener("hashchange", revealHash);
+  }, [progressiveSections, visibleSections]);
+
+  const renderedSections = progressiveSections ? visibleSections.slice(0, sectionLimit) : visibleSections;
+  const hasMoreSections = progressiveSections && renderedSections.length < visibleSections.length;
+  const renderedItems = progressiveItems ? shown.slice(0, itemLimit) : shown;
+  const hasMoreItems = progressiveItems && renderedItems.length < shown.length;
+  const hasMore = hasMoreSections || hasMoreItems;
+
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!hasMore) return;
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        startTransition(() => {
+          if (hasMoreSections) setSectionLimit((n) => Math.min(visibleSections.length, n + effSectionBatch));
+          else if (hasMoreItems) setItemLimit((n) => Math.min(shown.length, n + effItemBatch));
+        });
+      },
+      { rootMargin: "0px 0px 600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, hasMoreSections, hasMoreItems, visibleSections.length, effSectionBatch, shown.length, effItemBatch]);
+
+  const renderedCount = sections ? renderedSections.reduce((sum, s) => sum + s.list.length, 0) : renderedItems.length;
+  const remainingSections = visibleSections.length - renderedSections.length;
+  const remainingItems = shown.length - renderedItems.length;
   const status = [query.trim() || tier !== "all" || (!sections && category !== "all") ? `${shown.length} shown` : ""].filter(Boolean).join("");
 
   return (
-    <section aria-label="Catalog" ref={gridRef} className={cn("@container w-full", className)}>
+    <section aria-label="Catalog" className={cn("@container w-full", className)}>
       {notice ? (
         <div data-slot="catalog-live-notice" className="mb-5 text-[13.5px] text-muted-foreground">
           {notice}
@@ -999,12 +1310,12 @@ export function CatalogGrid({
       {shown.length ? (
         sections ? (
           <div className="flex flex-col gap-10">
-            {visibleSections.map(({ category: c, list, offset }) => {
+            {renderedSections.map(({ category: c, id, list, offset }, idx) => {
               const href = sectionHref?.(c);
               return (
-                <section key={c} aria-label={labelOf(c)} className="flex flex-col gap-3">
+                <section key={c} aria-label={labelOf(c)} className={cn("flex flex-col gap-3", idx > 0 && "[contain:layout_style]")}>
                   <div className="flex items-baseline gap-2">
-                    <h2 id={c.toLowerCase().replace(/[^a-z0-9]+/g, "-")} className="scroll-mt-24 text-[19px] font-semibold tracking-tight">
+                    <h2 id={id} className="scroll-mt-24 text-[19px] font-semibold tracking-tight">
                       {href ? (
                         <a href={href} className="hover:underline">
                           {labelOf(c)}
@@ -1021,10 +1332,37 @@ export function CatalogGrid({
             })}
           </div>
         ) : (
-          grid(shown)
+          grid(renderedItems)
         )
       ) : (
         <div className="rounded-[12px] bg-[color-mix(in_srgb,var(--foreground)_3%,transparent)] px-6 py-12 text-center text-[14px] text-muted-foreground">{empty ?? "Nothing here yet."}</div>
+      )}
+      {hasMore && (
+        <div ref={sentinelRef} data-slot="catalog-load-more" className="mt-10 flex flex-col items-center gap-3 border-t border-border/60 pt-8 text-center">
+          <p className="text-[13px] text-muted-foreground tabular-nums">
+            {hasMoreSections
+              ? `Showing ${renderedCount} of ${shown.length} items across ${renderedSections.length} of ${visibleSections.length} categories`
+              : `Showing ${renderedCount} of ${shown.length} items`}
+          </p>
+          <button
+            type="button"
+            data-slot="catalog-show-all"
+            onClick={() =>
+              startTransition(() => {
+                if (hasMoreSections) setSectionLimit(visibleSections.length);
+                else setItemLimit(shown.length);
+              })
+            }
+            className={cn(
+              "inline-flex h-9 cursor-pointer items-center justify-center rounded-[10px] border border-border bg-card px-4 text-[13px] font-medium text-foreground transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-muted/50 active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100",
+              focusRing,
+            )}
+          >
+            {hasMoreSections
+              ? `Show all remaining categories (${remainingSections} left)`
+              : `Show all remaining items (${remainingItems} left)`}
+          </button>
+        </div>
       )}
       <p className="sr-only" aria-live="polite">
         {status}

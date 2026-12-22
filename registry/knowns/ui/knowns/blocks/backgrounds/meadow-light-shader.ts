@@ -1,9 +1,9 @@
-/** @registry part-of="leaf-shadow" */
+/** @registry part-of="meadow-light" */
 import { mulberry32 } from "./bg-utils";
-import type { LeafShadowEdge, LeafShadowPalette, LeafShadowVariant } from "./leaf-shadow-utils";
-import { edgeIndex, rgbToVec3 } from "./leaf-shadow-utils";
+import type { MeadowLightEdge, MeadowLightPalette, MeadowLightVariant } from "./meadow-light-utils";
+import { edgeIndex, rgbToVec3 } from "./meadow-light-utils";
 
-export interface LeafShaderParams {
+export interface MeadowLightShaderParams {
   width: number;
   height: number;
   dpr: number;
@@ -15,8 +15,8 @@ export interface LeafShaderParams {
   sunX: number;
   sunY: number;
   seed: number;
-  variant: LeafShadowVariant;
-  edge: LeafShadowEdge;
+  variant: MeadowLightVariant;
+  edge: MeadowLightEdge;
   dark: boolean;
   pointerX: number;
   pointerY: number;
@@ -28,7 +28,7 @@ export interface LeafShaderParams {
     [number, number, number, number],
     [number, number, number, number],
   ];
-  palette: LeafShadowPalette;
+  palette: MeadowLightPalette;
 }
 
 interface BrushProfile {
@@ -49,7 +49,7 @@ const MAX_STROKES = 165000;
 const SEGS = 6;
 const SIM_DT = 1 / 120;
 
-const BRUSHES: Record<Exclude<LeafShadowVariant, "paper">, BrushProfile> = {
+const BRUSHES: Record<Exclude<MeadowLightVariant, "paper">, BrushProfile> = {
   grass: {
     count: 165000,
     len: 0.060,
@@ -480,7 +480,7 @@ void main() {
 
   float lightVal = sNear * mix(1.0, sHigh, 0.72);
   lightVal *= 1.0 + 0.028 * uWind * sin(uTime * 0.37 + worldP.x * 0.6);
-  float L = smoothstep(0.08, 0.86, lightVal);
+  float L = smoothstep(0.06, 0.84, lightVal);
   float shadow = 1.0 - L;
 
   if (uMode > 0.5) {
@@ -491,18 +491,27 @@ void main() {
   }
 
   float seedOff = mod(uSeed * 1.73, 31.0);
-  float sunGrad = clamp(dot(uv - 0.5, vec2(-uSun.x, uSun.y)) * 0.7 + 0.5, 0.0, 1.0);
-  float grain = vnoise(worldP * 240.0 + seedOff) * 0.62 + vnoise(worldP * 480.0 + seedOff + 4.7) * 0.38;
+  float sunGrad = clamp(dot(uv - 0.5, vec2(-uSun.x, uSun.y)) * 0.75 + 0.52, 0.0, 1.0);
+  /* Archival cotton/linen weave paired with fine limestone paper tooth */
+  float tooth = vnoise(worldP * 240.0 + seedOff) * 0.58 + vnoise(worldP * 520.0 + seedOff + 4.7) * 0.42;
+  float warp = vnoise(vec2(worldP.x * 460.0 + seedOff, worldP.y * 72.0 + seedOff * 0.4));
+  float weft = vnoise(vec2(worldP.x * 72.0 + seedOff * 0.7, worldP.y * 460.0 + seedOff));
+  float linen = (warp + weft) * 0.5;
+  float grain = mix(tooth, linen, 0.28);
 
-  vec3 litPaper = mix(uLitMid, uLitBase, 0.45 + 0.55 * sunGrad);
-  litPaper = mix(litPaper, uLitHigh, smoothstep(0.42, 0.88, grain) * 0.42);
+  vec3 litPaper = mix(uLitMid, uLitBase, 0.38 + 0.62 * sunGrad);
+  litPaper = mix(litPaper, uLitHigh, smoothstep(0.40, 0.86, grain) * 0.46);
 
-  vec3 shadePaper = mix(uShadeMid, uShadeBase, smoothstep(0.18, 0.68, shadow));
-  shadePaper = mix(shadePaper, uShadeDeep, smoothstep(0.62, 0.96, shadow));
-  shadePaper *= 0.96 + 0.08 * grain;
+  /* Crisp umbra depth with warm/cool architectural penumbra transition */
+  float penumbra = smoothstep(0.14, 0.62, shadow);
+  float umbra = smoothstep(0.58, 0.95, shadow);
+  vec3 shadePaper = mix(uShadeMid, uShadeBase, penumbra);
+  shadePaper = mix(shadePaper, uShadeDeep, umbra);
+  shadePaper *= 0.95 + 0.10 * grain;
 
   vec3 col = mix(litPaper, shadePaper, clamp(shadow * uShadowAlpha, 0.0, 1.0));
-  col += uBloom * (L * uBloomAlpha * 0.35);
+  /* Restrained sunlit rim lift in open apertures */
+  col += uBloom * (pow(L, 1.35) * uBloomAlpha * 0.42);
 
   float alpha = 1.0;
   if (uEdge > 0.5) {
@@ -518,8 +527,8 @@ void main() {
 }
 `;
 
-export const LEAF_SHADOW_MAP_WIDTH = 768;
-export const LEAF_SHADOW_MAP_HEIGHT = 576;
+export const MEADOW_LIGHT_MAP_WIDTH = 768;
+export const MEADOW_LIGHT_MAP_HEIGHT = 576;
 
 interface ProceduralBoughSpec {
   /** Anchor in normalized [0..1] space (may start off-frame). */
@@ -644,7 +653,7 @@ function drawBotanicalLeaf(
   ctx.restore();
 }
 
-/** Paints a natural forward-reaching terminal leaf spray (3..6 leaves) fanning outward from a twig tip — never a round pom-pom ball. */
+/** Paints a natural forward-reaching terminal leaf spray (3..6 leaves) fanning outward from a twig tip - never a round pom-pom ball. */
 function drawTerminalCluster(
   ctx: CanvasRenderingContext2D,
   tx: number,
@@ -875,8 +884,8 @@ function renderCanopyLayer(
  * between naturally overlapping twigs, alternating leaf pairs, and elongated botanical sprays.
  */
 export function bakeBotanicalShadowMap(density: number, softness: number, angleDeg: number, seed: number): HTMLCanvasElement {
-  const w = LEAF_SHADOW_MAP_WIDTH;
-  const h = LEAF_SHADOW_MAP_HEIGHT;
+  const w = MEADOW_LIGHT_MAP_WIDTH;
+  const h = MEADOW_LIGHT_MAP_HEIGHT;
 
   const outCv = document.createElement("canvas");
   outCv.width = w;
@@ -1145,9 +1154,9 @@ export function bakeBotanicalShadowMap(density: number, softness: number, angleD
   return outCv;
 }
 
-export interface LeafWebGLRenderer {
+export interface MeadowLightWebGLRenderer {
   readonly kind: "webgl2";
-  render: (params: LeafShaderParams) => void;
+  render: (params: MeadowLightShaderParams) => void;
   destroy: () => void;
 }
 
@@ -1199,12 +1208,12 @@ function linkProgram(
 
 /**
  * Initializes a zero-dependency WebGL2 instanced curved-stroke + Transform Feedback spring-physics
- * renderer for LeafShadow. Draws up to 135,000 real curved grass blades / wax crayon strokes /
+ * renderer for MeadowLight. Draws up to 135,000 real curved grass blades / wax crayon strokes /
  * velvety chalk pastel strokes over a procedural dual-layer drifting botanical canopy shadow map,
  * plus crisp architectural sunlit cotton paper mode. Returns `null` if WebGL2 is unavailable so
  * the component automatically uses its Canvas 2D fallback.
  */
-export function createLeafWebGLRenderer(canvas: HTMLCanvasElement): LeafWebGLRenderer | null {
+export function createMeadowLightWebGLRenderer(canvas: HTMLCanvasElement): MeadowLightWebGLRenderer | null {
   let gl: WebGL2RenderingContext | null = null;
   try {
     gl = canvas.getContext("webgl2", {
@@ -1408,7 +1417,7 @@ export function createLeafWebGLRenderer(canvas: HTMLCanvasElement): LeafWebGLRen
   let simT: number | null = null;
   let disposed = false;
 
-  const stepPhysics = (steps: number, p: LeafShaderParams, aspect: number, simWind: number) => {
+  const stepPhysics = (steps: number, p: MeadowLightShaderParams, aspect: number, simWind: number) => {
     if (steps <= 0) return;
     gl!.useProgram(simProg);
     gl!.uniform1f(simU.uDt, SIM_DT);
@@ -1438,7 +1447,7 @@ export function createLeafWebGLRenderer(canvas: HTMLCanvasElement): LeafWebGLRen
     gl!.bindVertexArray(null);
   };
 
-  const drawPaperPass = (p: LeafShaderParams, aspect: number, mode: 0 | 1) => {
+  const drawPaperPass = (p: MeadowLightShaderParams, aspect: number, mode: 0 | 1) => {
     const pal = p.palette;
     const lb = rgbToVec3(pal.litBase);
     const lh = rgbToVec3(pal.litHigh);
@@ -1483,7 +1492,7 @@ export function createLeafWebGLRenderer(canvas: HTMLCanvasElement): LeafWebGLRen
     gl!.bindVertexArray(null);
   };
 
-  const render = (p: LeafShaderParams) => {
+  const render = (p: MeadowLightShaderParams) => {
     if (disposed || !gl || gl.isContextLost()) return;
     if (p.width <= 0 || p.height <= 0) return;
 

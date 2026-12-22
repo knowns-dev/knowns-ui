@@ -1,18 +1,20 @@
 "use client";
-/** @registry name="transfer-modal" type="block" title="Transfer modal" description="Review one outbound payment, send it, and land on a success state: Confirm glides to full width with cross-blurred status swaps while the card softens into a soft single-accent wash, then an upward luminous wave unveils the green success view and draws the Done check." */
+/** @registry name="transfer-modal" type="block" title="Transfer modal" description="Review one outbound allocation or payment, confirm it, and land on a settled receipt state: Confirm glides to full width with cross-blurred status swaps while the card softens under a calibrated radial ink wash, then an architectural specular sweep unveils the settled confirmation badge and tabular receipt metadata." */
 /**
- * TransferModal: a 380px card over your own screen. Review the amount, from, to, rate and what the recipient
- * receives; Confirm sends it through `onConfirm`. Pressing Confirm gives immediate anticipation (the card pulls
- * gently inward, details soften by 2px, a single-accent wash rises from behind the button, Cancel leaves its slot,
- * and Confirm glides smoothly to full width as the status line cross-blurs through TRANSFER_STAGES). When the
- * promise resolves, a continuous luminous wave sweeps upward from the button to unveil the emerald success view
- * behind a feathered mask while the card swells and settles, and the full-width button cross-blurs into Done with
- * a drawn checkmark. A rejection returns smoothly to review with the error in place of the subtitle.
+ * TransferModal: a 388px architectural confirmation card over your workspace. Review the amount, source,
+ * destination, rate and settlement value; Confirm submits through `onConfirm`. Pressing Confirm gives
+ * immediate anticipation (the card pulls gently inward, details soften by 2px, a calibrated monochrome/primary
+ * wash rises from behind the button, Cancel leaves its slot, and Confirm glides smoothly to full width as the
+ * status line cross-blurs through TRANSFER_STAGES). When the promise resolves, a subtle architectural specular
+ * sweep unveils the settled receipt badge and tabular reference behind a feathered mask while the card swells
+ * and settles, and the full-width button cross-blurs into Done with a drawn checkmark. A rejection returns
+ * smoothly to review with the error in place of the subtitle.
  *
  * Every press goes through one state machine: a second Confirm while sending does nothing, closing mid-flight
- * bumps the run's epoch so a late answer is dropped, and reopening starts clean. Escape closes before the money
- * is sent (not after), the close button always does, Enter submits, focus stays inside the card and returns to
- * where it was. Under reduced motion the wash appears at rest and never drifts, and every state changes at once.
+ * bumps the run's epoch so a late answer is dropped, and reopening starts clean. Escape closes before the
+ * settlement completes (not after), the close button always does, Enter submits, focus stays inside the card
+ * and returns to where it was. Under reduced motion the wash appears at rest and never drifts, and every state
+ * changes at once.
  *
  * `fixed` (default) covers the viewport: use it at the app root. `fixed={false}` fills a positioned parent, as a
  * demo frame does.
@@ -28,6 +30,7 @@ import {
   formatAmount,
   formatAmountValue,
   nextTransfer,
+  transferReference,
   type Transfer,
   type TransferState,
 } from "./transfer-modal-utils";
@@ -88,28 +91,28 @@ export interface TransferModalProps {
 
 /**
  * Motion choreography:
- * - Anticipation & wash: the card pulls subtly inward while a single-accent wash rises from behind the button and drifts.
- * - Upward luminous wave on sent: a feathered mask wipes the review layer from bottom to top in lockstep with a glowing
- *   arch crest and a soft edge rim that fades out; the card swells gently and settles.
+ * - Anticipation & wash: the card pulls subtly inward while a calibrated monochrome/primary wash rises from behind the button and drifts.
+ * - Architectural specular reveal on settled: a feathered mask wipes the review layer from bottom to top in lockstep with a restrained
+ *   specular light band and hairline edge highlight that settles cleanly; the card swells gently and rests.
  * - Cross-blur text swaps: outgoing lines exit -4px with 2px blur while incoming lines rise +4px -> 0 with 2px -> 0 blur,
  *   so no label ever hard-cuts or jolts.
  */
 const MODAL_CSS = `
-@keyframes kn-tm-drift{from{translate:0 0;scale:1}to{translate:2.5% -6%;scale:1.06}}
-@keyframes kn-tm-swell{0%{scale:.988}45%{scale:1.012}100%{scale:1}}
+@keyframes kn-tm-drift{from{translate:0 0;scale:1}to{translate:2% -5%;scale:1.04}}
+@keyframes kn-tm-swell{0%{scale:.988}45%{scale:1.008}100%{scale:1}}
 @keyframes kn-tm-wipe{from{-webkit-mask-position:0% 0%;mask-position:0% 0%}to{-webkit-mask-position:0% 100%;mask-position:0% 100%}}
-@keyframes kn-tm-reveal{from{opacity:.4;filter:blur(2px);translate:0 4px}to{opacity:1;filter:blur(0px);translate:0 0}}
-@keyframes kn-tm-crest{0%{opacity:0;translate:0 72%;scale:.94}26%{opacity:.95}68%{opacity:.55}100%{opacity:0;translate:0 -96%;scale:1.12}}
-@keyframes kn-tm-rim{0%{opacity:0}32%{opacity:1}100%{opacity:0}}
+@keyframes kn-tm-reveal{from{opacity:.45;filter:blur(2px);translate:0 4px}to{opacity:1;filter:blur(0px);translate:0 0}}
+@keyframes kn-tm-crest{0%{opacity:0;translate:0 68%;scale:.96}28%{opacity:.85}70%{opacity:.42}100%{opacity:0;translate:0 -94%;scale:1.06}}
+@keyframes kn-tm-rim{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
 @keyframes kn-tm-txt-out{from{opacity:1;translate:0 0;filter:blur(0px)}to{opacity:0;translate:0 -4px;filter:blur(2px)}}
 @keyframes kn-tm-txt-in{from{opacity:0;translate:0 4px;filter:blur(2px)}to{opacity:1;translate:0 0;filter:blur(0px)}}
 .kn-tm-glow{opacity:0;translate:0 64%;transition:opacity var(--kn-dur-travel,420ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)),translate var(--kn-dur-travel,420ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1))}
 .kn-tm-glow[data-state="active"]{opacity:1;translate:0 0}
 .kn-tm-glow[data-state="leaving"]{opacity:0;translate:0 -42%;transition-duration:var(--kn-dur-travel,420ms)}
 .kn-tm-glow[data-state="active"] .kn-tm-drift{animation:kn-tm-drift 7s var(--kn-ease-inout,cubic-bezier(.65,0,.35,1)) infinite alternate}
-.kn-tm-wash{background:radial-gradient(72% 64% at 50% 88%,color-mix(in oklab,var(--primary) 34%,transparent) 0%,color-mix(in oklab,var(--primary) 14%,transparent) 44%,transparent 76%)}
-.kn-tm-crest{background:radial-gradient(110% 48% at 50% 54%,color-mix(in oklab,#10b981 28%,transparent) 0%,color-mix(in oklab,var(--primary) 24%,transparent) 34%,color-mix(in oklab,#10b981 10%,transparent) 54%,transparent 76%);animation:kn-tm-crest var(--kn-dur-celebrate,760ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) forwards}
-.kn-tm-rim{box-shadow:inset 0 0 0 1px color-mix(in oklab,#10b981 30%,transparent),inset 0 0 24px -10px color-mix(in oklab,#10b981 26%,transparent);animation:kn-tm-rim var(--kn-dur-celebrate,760ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) forwards}
+.kn-tm-wash{background:radial-gradient(68% 58% at 50% 92%,color-mix(in oklab,var(--primary) 16%,transparent) 0%,color-mix(in oklab,var(--foreground) 7%,transparent) 46%,transparent 78%)}
+.kn-tm-crest{background:linear-gradient(to top,transparent 0%,color-mix(in oklab,var(--foreground) 5%,transparent) 34%,color-mix(in oklab,var(--primary) 15%,transparent) 50%,color-mix(in oklab,var(--foreground) 5%,transparent) 66%,transparent 100%);animation:kn-tm-crest var(--kn-dur-celebrate,760ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) forwards}
+.kn-tm-rim{box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--foreground) 16%,transparent),inset 0 1px 0 0 color-mix(in oklab,var(--primary) 24%,transparent);animation:kn-tm-rim var(--kn-dur-celebrate,760ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) forwards}
 .kn-tm-swell{animation:kn-tm-swell var(--kn-dur-travel,420ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) both}
 .kn-tm-wipe-out{-webkit-mask-image:linear-gradient(to top,transparent 0%,transparent 33%,#000 56%,#000 100%);mask-image:linear-gradient(to top,transparent 0%,transparent 33%,#000 56%,#000 100%);-webkit-mask-size:100% 300%;mask-size:100% 300%;-webkit-mask-position:0% 0%;mask-position:0% 0%;animation:kn-tm-wipe var(--kn-dur-travel,420ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) forwards}
 .kn-tm-reveal{animation:kn-tm-reveal var(--kn-dur-travel,420ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)) both}
@@ -369,36 +372,75 @@ export function TransferModal({ open, onOpenChange, transfer, onConfirm, stageMs
   };
 
   const glowState = sending ? "active" : sent ? "leaving" : "idle";
+  const refCode = transferReference(transfer);
   const row = (label: string, value: ReactNode, strong = false) => (
-    <div className="flex items-baseline justify-between gap-4">
-      <dt className="flex-none text-muted-foreground">{label}</dt>
-      <dd className={cn("min-w-0 text-right", strong ? "font-medium tabular-nums" : "text-foreground")}>{value}</dd>
+    <div className="flex items-start justify-between gap-4 py-2 first:pt-0 last:pb-0">
+      <dt className="flex-none text-[12px] text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 text-right", strong ? "font-medium text-foreground tabular-nums" : "text-foreground")}>{value}</dd>
     </div>
+  );
+
+  const partyValue = (party: Transfer["from"]) => (
+    <span className="inline-flex flex-col items-end">
+      <span className="truncate font-medium text-foreground">{party.name}</span>
+      {party.detail ? <span className="font-mono text-[11px] text-muted-foreground tabular-nums">{party.detail}</span> : null}
+    </span>
   );
 
   const renderDetails = (isSent: boolean) => (
     <div className="bg-card">
       <div className="pr-8">
-        <h2 aria-hidden="true" className="text-[15px] font-semibold tracking-tight">{isSent ? labels.sentTitle : labels.title}</h2>
+        <div className="mb-2 flex items-center gap-2">
+          <span
+            data-kn-tm-badge={isSent ? "settled" : "review"}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium tracking-[0.04em] uppercase tabular-nums",
+              isSent
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+                : "border-border bg-muted/50 text-muted-foreground",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn("size-1.5 rounded-full", isSent ? "bg-emerald-600 dark:bg-emerald-400" : "bg-foreground/55")}
+            />
+            {isSent ? "Settled" : "Review"}
+          </span>
+          <span data-kn-tm-ref="" className="font-mono text-[11px] text-muted-foreground tabular-nums">
+            {refCode}
+          </span>
+        </div>
+        <h2 aria-hidden="true" className="text-[15.5px] font-semibold tracking-[-0.015em] text-foreground">
+          {isSent ? labels.sentTitle : labels.title}
+        </h2>
         <p aria-hidden="true" className={cn("mt-1 text-[12.5px] leading-relaxed", state.error && !isSent ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
           {state.error && !isSent ? state.error : isSent ? labels.sentSubtitle(transfer.to.name) : labels.subtitle}
         </p>
       </div>
 
-      <div className="mt-4">
-        <p className="text-[12px] text-muted-foreground">{labels.amountLabel}</p>
-        <p className="mt-1 flex items-baseline gap-2">
-          <span className={cn("text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums", isSent ? "text-emerald-600 dark:text-emerald-400" : "text-foreground")}>{amountValue}</span>
-          <span className="text-[13px] font-medium text-muted-foreground">{transfer.currency.toUpperCase()}</span>
+      <div className="mt-4 rounded-xl border border-border/80 bg-muted/30 px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11.5px] text-muted-foreground">{labels.amountLabel}</p>
+          {isSent ? (
+            <span className="font-mono text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
+              Confirmed
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-1.5 flex items-baseline gap-2">
+          <span data-kn-tm-amount="" className="text-[26px] font-semibold leading-none tracking-[-0.025em] text-foreground tabular-nums">
+            {amountValue}
+          </span>
+          <span className="font-mono text-[12px] font-medium text-muted-foreground">{transfer.currency.toUpperCase()}</span>
         </p>
       </div>
 
-      <dl className="mt-4 grid gap-2 border-t border-border pt-4 text-[12.5px]">
-        {row(labels.from, <span>{transfer.from.name}</span>)}
-        {row(labels.to, <span>{transfer.to.name}</span>)}
-        {transfer.rate ? row(labels.rate, <span className="tabular-nums">{transfer.rate}</span>) : null}
+      <dl className="mt-4 divide-y divide-border/60 border-t border-border/80 pt-3 text-[12.5px]">
+        {row(labels.from, partyValue(transfer.from))}
+        {row(labels.to, partyValue(transfer.to))}
+        {transfer.rate ? row(labels.rate, <span className="font-mono text-[12px] tabular-nums">{transfer.rate}</span>) : null}
         {transfer.recipientReceives
-          ? row(labels.receives, <span>{formatAmount(transfer.recipientReceives.amount, transfer.recipientReceives.currency)}</span>, true)
+          ? row(labels.receives, <span className="tabular-nums">{formatAmount(transfer.recipientReceives.amount, transfer.recipientReceives.currency)}</span>, true)
           : null}
       </dl>
     </div>
@@ -436,8 +478,8 @@ export function TransferModal({ open, onOpenChange, transfer, onConfirm, stageMs
             tabIndex={-1}
             onKeyDown={onKeyDown}
             className={cn(
-              "relative w-full max-w-[380px] overflow-hidden rounded-2xl bg-card text-card-foreground outline-none will-change-[transform,opacity]",
-              "shadow-[0_0_0_1px_var(--border),0_28px_70px_-26px_rgb(0_0_0/0.45)]",
+              "relative w-full max-w-[388px] overflow-hidden rounded-2xl border border-border/85 bg-card text-card-foreground outline-none will-change-[transform,opacity]",
+              "shadow-[0_1px_2px_rgb(0_0_0/0.06),0_28px_72px_-28px_rgb(0_0_0/0.42)]",
               "transition-[opacity,scale] ease-(--kn-ease-out) motion-reduce:transition-none",
               open ? "scale-100 opacity-100 duration-(--kn-dur)" : "scale-[0.96] opacity-0 duration-(--kn-dur-fast)",
               open && sending && "scale-[0.988] duration-(--kn-dur-slow)",

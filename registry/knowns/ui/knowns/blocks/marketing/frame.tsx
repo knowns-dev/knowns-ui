@@ -1,3 +1,4 @@
+"use client";
 /** @registry name="frame" type="block" title="Frame" description="The structure of a crafted landing page: a centred frame with hairline rules down both sides, sections cut by hairline rows, hairline-boxed grid cells that share their borders, tick marks where rules cross and one full-bleed band that breaks the frame." */
 
 /**

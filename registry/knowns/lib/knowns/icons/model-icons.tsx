@@ -1,3 +1,4 @@
+"use client";
 /** @registry part-of="knowns-icons" */
 import { useId, type ReactNode } from "react";
 import { MODEL_SVGS } from "./model-icons.data";

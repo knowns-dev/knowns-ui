@@ -105,10 +105,67 @@ export function sampleScale(box: { w: number; h: number }, nat: { w: number; h: 
  */
 export const NARROW_MAX_LIVE = 2;
 
+/** Default desktop live-demo cap across a catalog page. */
+export const DEFAULT_MAX_LIVE = 8;
+
+/** Tighter desktop cap applied whenever a heavy WebGL or Canvas card is visible. */
+export const HEAVY_MAX_LIVE = 6;
+
+/** Fallback delay before activating live demos after initial hydration settles. */
+export const LIVE_IDLE_TIMEOUT_MS = 180;
+
+/** Number of newly visible live cards mounted per stagger tick. */
+export const LIVE_STAGGER_BATCH = 2;
+
+/** Cadence in ms between staggered live-demo mount batches. */
+export const LIVE_STAGGER_MS = 60;
+
+/** Default number of category sections rendered initially in unfiltered sections layout. */
+export const DEFAULT_INITIAL_SECTIONS = 3;
+
+/** Default number of sections added per progressive scroll reveal. */
+export const DEFAULT_SECTION_BATCH = 3;
+
+/** Default number of cards rendered initially in large unfiltered flat grids. */
+export const DEFAULT_INITIAL_ITEMS = 36;
+
+/** Default number of cards added per progressive scroll reveal in flat grids. */
+export const DEFAULT_ITEM_BATCH = 36;
+
+/** Flat unfiltered grids larger than this enable progressive reveal automatically. */
+export const DEFAULT_FLAT_PROGRESSIVE_THRESHOLD = 48;
+
 /** How many previews may run at once: `max`, at least 1, and never more than NARROW_MAX_LIVE on a narrow screen. */
 export function effectiveMaxLive(max: number, narrow = false): number {
   const n = Math.max(1, Math.floor(Number.isFinite(max) ? max : 1));
   return narrow ? Math.min(n, NARROW_MAX_LIVE) : n;
+}
+
+/**
+ * Runtime budget for live previews: applies NARROW_MAX_LIVE on narrow screens, and tightens the desktop cap to
+ * `heavyMax` whenever any heavy WebGL/Canvas card is in the visible candidate pool.
+ */
+export function effectiveLiveBudget(max: number, narrow = false, hasHeavy = false, heavyMax = HEAVY_MAX_LIVE): number {
+  const base = effectiveMaxLive(max, narrow);
+  if (narrow || !hasHeavy) return base;
+  return Math.min(base, effectiveMaxLive(heavyMax, false));
+}
+
+/**
+ * Picks up to `max` card ids, ordered nearest to `mid` by row, strictly honoring the `max` ceiling even if a single
+ * row contains more cards than `max`.
+ */
+export function pickLiveIds(cards: LiveCard[], mid: number, max: number): string[] {
+  if (max <= 0 || cards.length === 0) return [];
+  const groups = pickLiveRowGroups(cards, mid, max);
+  const out: string[] = [];
+  for (const g of groups) {
+    for (const id of g) {
+      out.push(id);
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
 }
 
 /**

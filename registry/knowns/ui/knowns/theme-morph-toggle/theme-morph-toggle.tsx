@@ -292,8 +292,8 @@ export function ThemeMorphToggle({
           "relative inline-flex shrink-0 cursor-pointer items-center overflow-hidden rounded-full border",
           "transition-[background-color,border-color,box-shadow,transform] duration-(--kn-dur-slow) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transition-none",
           isDark
-            ? "border-indigo-400/25 bg-slate-950 shadow-[inset_0_2px_6px_rgb(0_0_0/0.7),inset_0_-1px_0_rgb(255_255_255/0.08)]"
-            : "border-sky-300/65 bg-sky-100/90 shadow-[inset_0_2px_5px_rgb(14_165_233/0.16),inset_0_-1px_1px_rgb(255_255_255/0.95)]",
+            ? "border-slate-700/80 bg-slate-950 shadow-[inset_0_2px_6px_rgb(0_0_0/0.7),inset_0_-1px_0_rgb(255_255_255/0.08)]"
+            : "border-sky-300/65 bg-sky-100/90 shadow-inner",
           "disabled:cursor-not-allowed disabled:opacity-50",
           focusRing,
           className,
@@ -305,7 +305,7 @@ export function ThemeMorphToggle({
           fill="currentColor"
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute left-1.5 h-5 w-6 text-indigo-200/80 transition-[opacity,transform] duration-(--kn-dur-slow) ease-(--kn-ease-out) motion-reduce:transition-none",
+            "pointer-events-none absolute left-1.5 h-5 w-6 text-sky-200/80 transition-[opacity,transform] duration-(--kn-dur-slow) ease-(--kn-ease-out) motion-reduce:transition-none",
             isDark ? "translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0",
           )}
         >
@@ -321,7 +321,7 @@ export function ThemeMorphToggle({
           fill="currentColor"
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute right-1.5 h-5 w-6 text-white/90 transition-[opacity,transform] duration-(--kn-dur-slow) ease-(--kn-ease-out) motion-reduce:transition-none",
+            "pointer-events-none absolute right-1.5 h-5 w-6 text-zinc-50/90 transition-[opacity,transform] duration-(--kn-dur-slow) ease-(--kn-ease-out) motion-reduce:transition-none",
             isDark ? "translate-y-1.5 opacity-0" : "translate-y-0 opacity-100",
           )}
         >
@@ -340,8 +340,8 @@ export function ThemeMorphToggle({
             "relative z-[1] grid place-items-center rounded-full border",
             "transition-[transform,background-color,border-color,box-shadow,color] duration-(--kn-dur-glide) ease-(--kn-ease-glide) motion-reduce:transition-none",
             isDark
-              ? "border-indigo-300/20 bg-slate-800 text-indigo-200 shadow-[0_2px_6px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.16)]"
-              : "border-amber-200/80 bg-white text-amber-500 shadow-[0_2px_6px_rgb(245_158_11/0.24),0_1px_2px_rgb(0_0_0/0.08),inset_0_1px_0_rgb(255_255_255/1)]",
+              ? "border-slate-600/60 bg-slate-800 text-sky-200 shadow-[0_2px_6px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.16)]"
+              : "border-amber-200/80 bg-white text-amber-500 shadow-[0_1px_3px_rgb(0_0_0/0.12),inset_0_1px_0_rgb(255_255_255/1)]",
           )}
         >
           <EclipseOrbIcon dark={isDark} className={ICON_SIZE[size]} />
@@ -366,7 +366,7 @@ export function ThemeMorphToggle({
           "inline-flex shrink-0 cursor-pointer items-center gap-2 border font-medium",
           "transition-[background-color,border-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transition-none",
           isDark
-            ? "border-indigo-400/25 bg-slate-900 text-slate-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] hover:bg-slate-800"
+            ? "border-slate-700/80 bg-slate-900 text-slate-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] hover:bg-slate-800"
             : "border-border bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06),inset_0_1px_0_rgb(255_255_255/0.9)] hover:bg-muted/60",
           "disabled:cursor-not-allowed disabled:opacity-50",
           LABELED_SIZE[size],
@@ -374,7 +374,7 @@ export function ThemeMorphToggle({
           className,
         )}
       >
-        <span className={isDark ? "text-indigo-300" : "text-amber-500"}>
+        <span className={isDark ? "text-sky-300" : "text-amber-500"}>
           <EclipseOrbIcon dark={isDark} />
         </span>
         <span className="inline-block min-w-[34px] text-left tabular-nums">{isDark ? "Dark" : "Light"}</span>
@@ -396,8 +396,8 @@ export function ThemeMorphToggle({
         "relative inline-grid shrink-0 cursor-pointer place-items-center border",
         "transition-[background-color,border-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) active:scale-[.97] motion-reduce:transition-none",
         isDark
-          ? "border-indigo-400/25 bg-slate-900 text-indigo-200 shadow-[0_2px_8px_rgb(0_0_0/0.4),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-slate-800"
-          : "border-amber-200/80 bg-white text-amber-500 shadow-[0_2px_6px_rgb(245_158_11/0.16),0_1px_2px_rgb(0_0_0/0.06),inset_0_1px_0_rgb(255_255_255/1)] hover:bg-amber-50/60",
+          ? "border-slate-700/80 bg-slate-900 text-sky-200 shadow-[0_2px_8px_rgb(0_0_0/0.4),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-slate-800"
+          : "border-amber-200/80 bg-white text-amber-500 shadow-[0_1px_3px_rgb(0_0_0/0.09),inset_0_1px_0_rgb(255_255_255/1)] hover:bg-amber-50/60",
         "disabled:cursor-not-allowed disabled:opacity-50",
         BUTTON_SIZE[size],
         focusRing,

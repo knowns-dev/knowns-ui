@@ -311,11 +311,9 @@ export function AvatarGroup({
   const slotClass = (i: number) =>
     cn(
       "relative inline-grid",
-      // The lift says "you can point at this one"; a decorative stack has nothing to point at.
-      !decorative &&
-        "transition-[translate] duration-(--kn-dur) ease-(--kn-ease-out) hover:z-10 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-      showTooltips &&
-        "focus-within:z-10 has-[:focus-visible]:-translate-y-0.5 motion-reduce:has-[:focus-visible]:translate-y-0",
+      // Hover and focus raise the avatar above its neighbours without shifting its vertical box (G11).
+      !decorative && "hover:z-10",
+      showTooltips && "focus-within:z-10",
       i > 0 && OVERLAP[size],
       inverted && (showTooltips ? "z-(--kn-stack) hover:z-30 focus-within:z-30" : "z-(--kn-stack) hover:z-30"),
     );

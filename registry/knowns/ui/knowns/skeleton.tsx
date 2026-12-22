@@ -4,27 +4,41 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 
 /**
- * One sweep for the whole page. The light is a background painted `fixed` to the viewport, so every
- * skeleton shows the part of the same band that passes behind it, and each one starts on the shared
- * document clock (a negative animation delay set on mount), so blocks mounted at different moments still
- * sweep in step. A frame is one background-position change per skeleton: no JavaScript per frame.
- * The band is lighter than the block in both themes. Reduced motion: a still block. (iOS Safari ignores `fixed`: there each block sweeps on its own.)
+ * GPU-composited shared light sweep. Every skeleton starts on the shared document clock (a negative animation
+ * delay set on mount, inherited by the ::after sheen layer), so blocks mounted at different moments sweep in
+ * step using pure transform: translate3d (zero fixed-attachment scroll repaints or main-thread gradient paints).
+ * Offscreen or suspended containers marked [data-off] pause all animations immediately. Reduced motion: still block.
  */
 const SWEEP_MS = 2600;
 
 const CSS = `
-@keyframes knsk-sweep { from { background-position: 100% 0 } to { background-position: 0% 0 } }
+@keyframes knsk-sweep { from { transform: translate3d(-100%, 0, 0) } to { transform: translate3d(100%, 0, 0) } }
 .knsk {
-  background-image: linear-gradient(100deg, transparent 44%, var(--knsk-band) 50%, transparent 56%);
-  background-size: 300% 100%;
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-  background-position: 100% 0;
+  position: relative;
+  overflow: hidden;
+  contain: paint style;
+  --knsk-band: color-mix(in oklab, var(--background) 96%, transparent);
+}
+.dark .knsk {
+  --knsk-band: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+.knsk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(100deg, transparent 22%, var(--knsk-band) 50%, transparent 78%);
+  transform: translate3d(-100%, 0, 0);
+  will-change: transform;
   animation: knsk-sweep ${SWEEP_MS}ms linear infinite;
+  animation-delay: inherit;
 }
 .knsk-fade { transition: opacity var(--kn-dur,180ms) var(--kn-ease-out,cubic-bezier(.22,1,.36,1)); }
+[data-off] *, [data-off] ::before, [data-off] ::after, [data-off].knsk::after {
+  animation-play-state: paused !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  .knsk { animation: none; background-image: none; }
+  .knsk::after { animation: none; display: none; }
   .knsk-fade { transition: none; }
 }
 `;
@@ -184,23 +198,34 @@ export function SkeletonGate({ loading, skeleton, children, className }: Skeleto
 
 /**
  * Shared preview skeleton for catalog cards, template shots, motion clips, and preview iframes.
- * Built from `Skeleton` so every waiting preview on a page shares the single synchronized light sweep.
+ * Uses ONE GPU-composited sheen layer on the root over lightweight static bars (1 shared clock hook instead of 6)
+ * so large grids stay silky at 60-120fps with zero main-thread gradient repaints.
  */
 export function PreviewPlaceholder({ className, slot = "preview-placeholder" }: { className?: string; slot?: string }) {
+  const ref = useSharedClock<HTMLSpanElement>();
   return (
-    <span aria-hidden="true" data-slot={slot} data-shape="card" className={cn("flex size-full flex-col gap-[7%] self-stretch", className)}>
-      <span className="flex items-center gap-[4%]">
-        <Skeleton className="size-4 flex-none rounded-full" />
-        <span className="flex flex-1 flex-col gap-1.5">
-          <Skeleton className="h-2 w-2/5 rounded-[3px]" />
-          <Skeleton className="h-1.5 w-1/4 rounded-[3px]" />
+    <>
+      <SweepStyle />
+      <span
+        ref={ref}
+        aria-hidden="true"
+        data-slot={slot}
+        data-shape="card"
+        className={cn("knsk flex size-full flex-col gap-[7%] self-stretch [contain:layout_paint_style]", className)}
+      >
+        <span className="flex items-center gap-[4%]">
+          <span className="size-4 flex-none rounded-full bg-muted" />
+          <span className="flex flex-1 flex-col gap-1.5">
+            <span className="h-2 w-2/5 rounded-[3px] bg-muted" />
+            <span className="h-1.5 w-1/4 rounded-[3px] bg-muted" />
+          </span>
         </span>
+        <span className="flex flex-col gap-1.5">
+          <span className="h-1.5 w-full rounded-[3px] bg-muted" />
+          <span className="h-1.5 w-5/6 rounded-[3px] bg-muted" />
+        </span>
+        <span className="min-h-0 w-full flex-1 rounded-[8px] bg-muted" />
       </span>
-      <span className="flex flex-col gap-1.5">
-        <Skeleton className="h-1.5 w-full rounded-[3px]" />
-        <Skeleton className="h-1.5 w-5/6 rounded-[3px]" />
-      </span>
-      <Skeleton className="min-h-0 w-full flex-1 rounded-[8px]" />
-    </span>
+    </>
   );
 }

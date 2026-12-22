@@ -150,7 +150,7 @@ function Target({ mark, spoken, tooltip, corner, tile, halo, className, style }:
     </span>
   );
   return tooltip ? (
-    <Tooltip content={mark.label} className="size-full">
+    <Tooltip content={mark.label} className="block size-full">
       {el}
     </Tooltip>
   ) : (
@@ -169,7 +169,7 @@ function Card({ mark, spoken, variant, i, n, open, hot, tooltip, tile, overlap, 
       data-slot="heading-mark"
       onPointerEnter={(e) => e.pointerType !== "touch" && onHot(i)}
       onFocus={() => onHot(i)}
-      className="absolute top-0 left-0 block [height:var(--hm-s)] [width:var(--hm-s)]"
+      className="absolute top-0 left-0 flex [height:var(--hm-s)] [width:var(--hm-s)] leading-none"
       style={{
         zIndex: p.z,
         transform: `translate(${tiles(p.x)}, ${tiles(p.y)}) rotate(${p.rotate}deg)`,

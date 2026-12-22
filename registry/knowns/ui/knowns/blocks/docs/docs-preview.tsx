@@ -15,6 +15,7 @@ import { Tooltip } from "../../tooltip";
 import { demoHeightCss, fitScale, frameHeight, parseViewport, VIEWPORT_KEY, VIEWPORT_WIDTH, type PreviewViewport } from "./docs-utils";
 
 export type PreviewTheme = "light" | "dark";
+export type DocsPreviewFullStage = "contained" | "wide" | "full";
 
 export interface DocsPreviewFrameOptions {
   viewport: PreviewViewport;
@@ -75,6 +76,11 @@ export interface DocsPreviewProps {
   previewDataSurface?: string;
   /** No inner padding (for previews that bring their own spacing). */
   flush?: boolean;
+  /**
+   * Full screen stage framing: "contained" (880px), "wide" (1040px), or "full" (100% viewport width).
+   * Defaults to "full" when `flush` is set, otherwise "contained".
+   */
+  fullStage?: DocsPreviewFullStage;
   /** Minimum preview height in px. */
   minHeight?: number;
   className?: string;
@@ -286,11 +292,12 @@ function Frame({ src, width, zoom, minHeight, measured, fill }: { src: string; w
     setLoaded(true);
     tell();
   }, [tell]);
+  const desktopFull = Boolean(fill && width === null);
   const w = width ?? (avail ? avail / zoom : 0);
   const scale = width ? fitScale(width, avail - 32, zoom) : zoom;
-  const h = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : height;
+  const h = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - (desktopFull ? 0 : 32)) / scale) : height;
   return (
-    <div ref={box} className="flex justify-center overflow-hidden py-4">
+    <div ref={box} className={cn("flex justify-center overflow-hidden", desktopFull ? "flex-1 p-0" : "py-4")}>
       <div style={{ width: w * scale, height: h * scale }} className={cn("relative shrink-0 overflow-hidden", width && "rounded-xl shadow-[0_0_0_1px_var(--border)]")}>
         {!loaded && (
           <PreviewPlaceholder className="pointer-events-none absolute inset-0 z-10 bg-background p-5" />
@@ -352,6 +359,9 @@ function PortalFrame({
   measured,
   fill,
   flush,
+  fullStage,
+  wide,
+  panelHeight = 0,
   previewStyle,
   previewDataStyle,
   previewDataSurface,
@@ -364,6 +374,9 @@ function PortalFrame({
   measured: boolean;
   fill?: boolean;
   flush?: boolean;
+  fullStage: DocsPreviewFullStage;
+  wide: boolean;
+  panelHeight?: number;
   previewStyle?: CSSProperties;
   previewDataStyle?: string;
   previewDataSurface?: string;
@@ -447,22 +460,53 @@ function PortalFrame({
     const ro = new ResizeObserver(measure);
     ro.observe(mountNode);
     return () => ro.disconnect();
-  }, [mountNode, width, flush]);
+  }, [mountNode, width, flush, fullStage]);
+
+  const desktopFull = Boolean(fill && width === null);
+  const fullBleed = Boolean(flush && fullStage === "full");
+  const stageMaxWidth =
+    fullStage === "contained"
+      ? "max-w-[880px]"
+      : fullStage === "wide"
+        ? "max-w-[1040px]"
+        : undefined;
+  const desktopStagePadding = flush ? "p-0" : fullStage === "full" ? "p-3 sm:p-4" : "p-6 sm:p-10";
+  const portalPadY = desktopFull
+    ? flush
+      ? 0
+      : fullStage === "full"
+        ? wide
+          ? 32
+          : 24
+        : wide
+          ? 80
+          : 48
+    : flush
+      ? 0
+      : wide
+        ? 32
+        : 24;
 
   const w = width ?? (avail ? avail / zoom : 0);
   const scale = width ? fitScale(width, avail - 32, zoom) : zoom;
-  const h = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : height;
-  const filledH = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - 32) / scale) : null;
+  const chromeInset = desktopFull ? panelHeight : 32 + panelHeight;
+  const filledH = fill && vh ? Math.max(240, (vh - FULL_TOOLBAR - chromeInset) / scale) : null;
+  const h = filledH ?? height;
 
   const portalWrapperStyle: CSSProperties = {
     ...(previewStyle ?? {}),
     ...(filledH
-      ? ({ "--kn-frame-h": `${filledH}px`, "--kn-demo-h": `${Math.max(200, filledH - (flush ? 0 : 32))}px`, minHeight: `${filledH}px` } as CSSProperties)
+      ? ({
+          "--kn-frame-h": `${filledH}px`,
+          "--kn-full-h": `${filledH}px`,
+          "--kn-demo-h": `${Math.max(200, filledH - portalPadY)}px`,
+          minHeight: `${filledH}px`,
+        } as CSSProperties)
       : {}),
   };
 
   return (
-    <div ref={box} className="flex justify-center overflow-hidden py-4">
+    <div ref={box} className={cn("flex justify-center overflow-hidden", desktopFull ? "flex-1 p-0" : "py-4")}>
       <div style={{ width: w * scale, height: h * scale }} className={cn("relative shrink-0", width && "rounded-xl shadow-[0_0_0_1px_var(--border)]")}>
         <iframe
           ref={ref}
@@ -477,12 +521,30 @@ function PortalFrame({
           createPortal(
             <div
               data-kn-preview-stage=""
+              data-kn-frame-fill={fill ? "" : undefined}
+              data-full-stage={desktopFull ? fullStage : undefined}
               data-kn-style={previewDataStyle}
               data-kn-surface={previewDataSurface}
               style={portalWrapperStyle}
-              className={cn("flex w-full min-w-0 flex-col justify-center", !flush && "p-3 sm:p-4")}
+              className={
+                desktopFull
+                  ? fullBleed
+                    ? "min-h-full w-full min-w-0 p-0"
+                    : cn("flex min-h-full w-full min-w-0 flex-col", desktopStagePadding)
+                  : cn("flex w-full min-w-0 flex-col", !flush && "p-3 sm:p-4")
+              }
             >
-              <div className="w-full min-w-0">{children}</div>
+              <div
+                className={
+                  desktopFull
+                    ? fullBleed
+                      ? "w-full min-w-0"
+                      : cn("my-auto mx-auto w-full min-w-0 [&>*]:mx-auto [&>[data-example-index]>*]:mx-auto", stageMaxWidth)
+                    : "my-auto w-full min-w-0 [&>*]:mx-auto [&>[data-example-index]>*]:mx-auto"
+                }
+              >
+                {children}
+              </div>
             </div>,
             mountNode,
           )}
@@ -517,6 +579,7 @@ export function DocsPreview({
   previewDataStyle,
   previewDataSurface,
   flush,
+  fullStage,
   minHeight = 0,
   className,
 }: DocsPreviewProps) {
@@ -530,7 +593,8 @@ export function DocsPreview({
   const [full, setFull] = useState(false);
   const [chosen, setViewport] = useViewport();
   // On a narrow window the switch is hidden, so a remembered Phone or Tablet width must not apply either.
-  const viewport = useRoomForSwitch() ? chosen : "desktop";
+  const wide = useRoomForSwitch();
+  const viewport = wide ? chosen : "desktop";
   const pageTheme = usePageTheme();
   const [ownTheme, setOwnTheme] = useState<PreviewTheme | null>(null);
   const theme = ownTheme ?? pageTheme;
@@ -621,13 +685,24 @@ export function DocsPreview({
     return () => ro.disconnect();
   }, [full, panel, framed]);
 
+  const resolvedStage: DocsPreviewFullStage = fullStage ?? (flush ? "full" : "contained");
+  const fullBleed = Boolean(flush && resolvedStage === "full");
+  const stageMaxWidth =
+    resolvedStage === "contained"
+      ? "max-w-[880px]"
+      : resolvedStage === "wide"
+        ? "max-w-[1040px]"
+        : undefined;
+  const stagePadding = flush ? "p-0" : resolvedStage === "full" ? "p-3 sm:p-4" : "p-6 sm:p-10";
+  const fullPadY = flush ? 0 : resolvedStage === "full" ? (wide ? 32 : 24) : wide ? 80 : 48;
+
   const inlineStyle: CSSProperties | undefined =
     previewStyle || zoom !== 1 || full
       ? {
           ...(previewStyle ?? {}),
           ...(zoom !== 1 ? { zoom } : {}),
           ...(full
-            ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, 0, panelH, zoom) } as CSSProperties)
+            ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, fullPadY, panelH, zoom) } as CSSProperties)
             : {}),
         }
       : undefined;
@@ -643,6 +718,9 @@ export function DocsPreview({
         measured={measured}
         fill={full}
         flush={flush}
+        fullStage={resolvedStage}
+        wide={wide}
+        panelHeight={panelH}
         previewStyle={previewStyle}
         previewDataStyle={previewDataStyle}
         previewDataSurface={previewDataSurface}
@@ -656,13 +734,30 @@ export function DocsPreview({
     <div
       ref={preview}
       data-kn-preview-stage=""
+      data-full-stage={full ? resolvedStage : undefined}
       data-kn-style={previewDataStyle}
       data-kn-surface={previewDataSurface}
       /* In full screen, --kn-full-h is the height left under the toolbar (in this zoom's units): a preview that is itself an iframe can use it, e.g. h-[var(--kn-full-h,720px)]. --kn-demo-h is what is left for the demo itself, after the padding and the controls row: a canvas-like demo sizes to it, e.g. h-[var(--kn-demo-h,560px)], and keeps its inline height outside full screen. */
       style={inlineStyle}
-      // Full screen: no inset, so a stage demo's pattern reaches the window edges. Inline keeps its padding.
-      className={cn(!flush && (full ? "p-0" : "p-3 sm:p-4"))}>
-      <div key={run} style={minHeight ? { minHeight } : undefined}>
+      className={
+        full
+          ? fullBleed
+            ? "min-h-full w-full flex-1 p-0"
+            : cn("flex min-h-full w-full flex-1 flex-col", stagePadding)
+          : cn(!flush && "p-3 sm:p-4")
+      }
+    >
+      <div
+        key={run}
+        style={minHeight ? { minHeight } : undefined}
+        className={
+          full
+            ? fullBleed
+              ? "w-full min-w-0"
+              : cn("my-auto mx-auto w-full min-w-0 [&>*]:mx-auto [&>[data-example-index]>*]:mx-auto", stageMaxWidth)
+            : undefined
+        }
+      >
         {children}
       </div>
     </div>
@@ -688,7 +783,7 @@ export function DocsPreview({
         data-fullscreen={full || undefined}
         className={cn("min-w-0 outline-none", full ? "fixed inset-0 z-50 flex flex-col overflow-auto bg-background" : "overflow-clip rounded-2xl border bg-muted/20")}
       >
-        <div className="sticky top-0 z-10 flex h-11 items-center justify-between gap-2 border-b bg-card/80 px-2 backdrop-blur">
+        <div className="sticky top-0 z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b bg-card/80 px-2 backdrop-blur">
           {tabs ? (
             <SegmentedControl
               size="sm"
@@ -780,7 +875,7 @@ export function DocsPreview({
         {/* The preview stays mounted on the Code tab (live demos keep their state); the code mounts on first use. */}
         <div
           data-kn-m=""
-          className={cn("grid", full && "min-h-0 flex-1 overflow-auto", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
+          className={cn("grid", full && "min-h-0 flex-1 grid-rows-[minmax(100%,auto)] overflow-auto", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
           style={fitRows ? { gridTemplateRows: fitRows } : undefined}
         >
           <div
@@ -794,8 +889,8 @@ export function DocsPreview({
             inert={tab !== "preview"}
             className={cn("col-start-1 row-start-1 min-w-0", full ? "flex flex-col" : "self-start", swap(tab === "preview"))}
           >
-            {/* The example fills the space above the controls, so a stage demo's own pattern reaches the edges. */}
-            <div className={cn(full && "flex min-h-0 flex-1 flex-col [&>*]:h-full")}>{body}</div>
+            {/* Full screen stretches the stage to at least the viewport height so short demos center cleanly and tall ones scroll from the top. */}
+            <div className={cn(full && "flex flex-1 flex-col")}>{body}</div>
             {panel && (!framed || portalFrame) && (
               <div ref={panelRef} data-docs-preview-panel="" className={cn("border-t px-3 py-3 sm:px-4", full && "sticky bottom-0 mt-auto bg-background")}>
                 {panel}

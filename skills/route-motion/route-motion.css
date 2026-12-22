@@ -1,0 +1,143 @@
+/* Route transition primitives. The page element slides; chrome stays live. */
+:root {
+  --knu-rt-dur: 280ms;
+  --knu-rt-tab: 240ms;
+  --knu-rt-push: 300ms;
+  --knu-rt-fade: 150ms;
+  --knu-rt-x: 40px;
+  --knu-rt-tab-x: 24px;
+  --knu-rt-ease: cubic-bezier(.2, 0, 0, 1);
+  --knu-rt-push-ease: cubic-bezier(.32, .72, 0, 1);
+}
+
+[data-knu-page] { view-transition-name: knu-page; }
+[data-knu-chrome="header"] { view-transition-name: knu-chrome-header; view-transition-class: knu-chrome; }
+[data-knu-chrome="sidebar"] { view-transition-name: knu-chrome-sidebar; view-transition-class: knu-chrome; }
+
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+::view-transition-group(*.knu-chrome),
+::view-transition-group(knu-chrome-header),
+::view-transition-group(knu-chrome-sidebar) { animation: none; }
+::view-transition-old(*.knu-chrome),
+::view-transition-old(knu-chrome-header),
+::view-transition-old(knu-chrome-sidebar) { display: none; animation: none; }
+::view-transition-new(*.knu-chrome),
+::view-transition-new(knu-chrome-header),
+::view-transition-new(knu-chrome-sidebar) { animation: none; mix-blend-mode: normal; }
+
+::view-transition-image-pair(knu-page) {
+  overflow: clip;
+  border-radius: var(--knu-rt-radius, 0px);
+}
+::view-transition-group(*.knu-share) {
+  animation-duration: var(--knu-rt-dur);
+  animation-timing-function: var(--knu-rt-ease);
+}
+
+/* Forward and back slides */
+html[data-knu-dir="forward"][data-knu-kind="slide"]::view-transition-old(knu-page) {
+  animation: knu-rt-old-left var(--knu-rt-dur) cubic-bezier(.4, 0, 1, 1) both;
+}
+html[data-knu-dir="forward"][data-knu-kind="slide"]::view-transition-new(knu-page) {
+  animation: knu-rt-new-right var(--knu-rt-dur) cubic-bezier(0, 0, .2, 1) both;
+}
+html[data-knu-dir="back"][data-knu-kind="slide"]::view-transition-old(knu-page) {
+  animation: knu-rt-old-right var(--knu-rt-dur) cubic-bezier(.4, 0, 1, 1) both;
+}
+html[data-knu-dir="back"][data-knu-kind="slide"]::view-transition-new(knu-page) {
+  animation: knu-rt-new-left var(--knu-rt-dur) cubic-bezier(0, 0, .2, 1) both;
+}
+@keyframes knu-rt-old-left {
+  0% { opacity: 1; transform: none; }
+  35%, 100% { opacity: 0; transform: translateX(calc(-1 * var(--knu-rt-x))); }
+}
+@keyframes knu-rt-new-right {
+  0%, 35% { opacity: 0; transform: translateX(var(--knu-rt-x)); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes knu-rt-old-right {
+  0% { opacity: 1; transform: none; }
+  35%, 100% { opacity: 0; transform: translateX(var(--knu-rt-x)); }
+}
+@keyframes knu-rt-new-left {
+  0%, 35% { opacity: 0; transform: translateX(calc(-1 * var(--knu-rt-x))); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* Tabs move by index */
+html[data-knu-kind="tab"][data-knu-dir="forward"]::view-transition-old(knu-page) {
+  animation: knu-rt-tab-old-left var(--knu-rt-tab) cubic-bezier(.4, 0, 1, 1) both;
+}
+html[data-knu-kind="tab"][data-knu-dir="forward"]::view-transition-new(knu-page) {
+  animation: knu-rt-tab-new-right var(--knu-rt-tab) cubic-bezier(0, 0, .2, 1) both;
+}
+html[data-knu-kind="tab"][data-knu-dir="back"]::view-transition-old(knu-page) {
+  animation: knu-rt-tab-old-right var(--knu-rt-tab) cubic-bezier(.4, 0, 1, 1) both;
+}
+html[data-knu-kind="tab"][data-knu-dir="back"]::view-transition-new(knu-page) {
+  animation: knu-rt-tab-new-left var(--knu-rt-tab) cubic-bezier(0, 0, .2, 1) both;
+}
+@keyframes knu-rt-tab-old-left {
+  to { opacity: 0; transform: translateX(calc(-1 * var(--knu-rt-tab-x))); }
+}
+@keyframes knu-rt-tab-new-right {
+  from { opacity: 0; transform: translateX(var(--knu-rt-tab-x)); }
+}
+@keyframes knu-rt-tab-old-right {
+  to { opacity: 0; transform: translateX(var(--knu-rt-tab-x)); }
+}
+@keyframes knu-rt-tab-new-left {
+  from { opacity: 0; transform: translateX(calc(-1 * var(--knu-rt-tab-x))); }
+}
+
+/* Nested push: the new page covers the old one; the old page parallaxes */
+html[data-knu-kind="push"][data-knu-dir="forward"]::view-transition-old(knu-page) {
+  animation: knu-rt-push-old var(--knu-rt-push) var(--knu-rt-push-ease) both;
+  z-index: 1;
+}
+html[data-knu-kind="push"][data-knu-dir="forward"]::view-transition-new(knu-page) {
+  animation: knu-rt-push-in var(--knu-rt-push) var(--knu-rt-push-ease) both;
+  z-index: 2;
+}
+html[data-knu-kind="push"][data-knu-dir="back"]::view-transition-old(knu-page) {
+  animation: knu-rt-push-out var(--knu-rt-push) var(--knu-rt-push-ease) both;
+  z-index: 2;
+}
+html[data-knu-kind="push"][data-knu-dir="back"]::view-transition-new(knu-page) {
+  animation: knu-rt-push-back var(--knu-rt-push) var(--knu-rt-push-ease) both;
+  z-index: 1;
+}
+@keyframes knu-rt-push-old {
+  to { opacity: .96; transform: translateX(-25%) scale(.98); }
+}
+@keyframes knu-rt-push-in {
+  from { transform: translateX(100%); }
+}
+@keyframes knu-rt-push-out {
+  to { transform: translateX(100%); }
+}
+@keyframes knu-rt-push-back {
+  from { opacity: .96; transform: translateX(-25%) scale(.98); }
+}
+
+/* Unrelated sections and late pages crossfade */
+html[data-knu-kind="fade"]::view-transition-old(knu-page) {
+  animation: knu-rt-fade-out var(--knu-rt-fade) linear both;
+}
+html[data-knu-kind="fade"]::view-transition-new(knu-page) {
+  animation: knu-rt-fade-in var(--knu-rt-fade) linear both;
+}
+@keyframes knu-rt-fade-out { to { opacity: 0; } }
+@keyframes knu-rt-fade-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-knu-dir]::view-transition-old(knu-page) {
+    animation: knu-rt-fade-out 150ms linear both !important;
+    transform: none !important;
+  }
+  html[data-knu-dir]::view-transition-new(knu-page) {
+    animation: knu-rt-fade-in 150ms linear both !important;
+    transform: none !important;
+  }
+}

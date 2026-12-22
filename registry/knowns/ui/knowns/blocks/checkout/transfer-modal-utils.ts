@@ -84,3 +84,15 @@ export function formatAmountValue(cents: number, locale = "en-US"): string {
 export function formatAmount(cents: number, currency = "USD", locale = "en-US"): string {
   return `${formatAmountValue(cents, locale)} ${currency.toUpperCase()}`;
 }
+
+/** Deterministic tabular receipt reference derived from transfer fields (SSR-safe, never flickers). */
+export function transferReference(transfer: Transfer): string {
+  const raw = `${transfer.amount}|${transfer.currency}|${transfer.from.name}|${transfer.to.name}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const code = ((h >>> 0) % 9000) + 1000;
+  return `KN-${code}`;
+}
