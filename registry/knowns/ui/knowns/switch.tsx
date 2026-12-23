@@ -27,7 +27,7 @@ export interface SwitchProps {
 }
 
 /** The track as a cva map. The on state takes its colour from `--kn-accent` (default `--primary`), or emerald when `tone="emerald"`. */
-export const switchVariants = cva("relative inline-flex h-5 w-8.5 flex-none cursor-pointer items-center rounded-full p-0.5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) disabled:cursor-not-allowed disabled:opacity-50", {
+export const switchVariants = cva("relative inline-flex h-5 w-8.5 flex-none cursor-pointer items-center rounded-full p-0.5 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50", {
   variants: {
     on: {
       true: "bg-[color:var(--kn-accent,var(--primary))]",

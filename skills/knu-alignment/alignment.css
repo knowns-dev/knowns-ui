@@ -1,0 +1,45 @@
+/* alignment.css
+ * Zero-dependency alignment utilities: concentric radius, icon-side trim,
+ * cap-height ink trim, baseline alignment and optical glyph nudge.
+ */
+
+:root {
+  --knu-align-outer: 16px;
+  --knu-align-inset: 8px;
+  --knu-align-pad: 12px;
+  --knu-align-play-nudge: 1px;
+}
+
+/* Nested surface radius follows the outer radius minus its inset, floor 2px */
+.knu-align-concentric {
+  border-radius: max(2px, calc(var(--knu-align-outer) - var(--knu-align-inset)));
+}
+
+/* Trim 2px on the side that carries an icon */
+.knu-align-icon-lead {
+  padding-left: calc(var(--knu-align-pad) - 2px);
+}
+
+.knu-align-icon-trail {
+  padding-right: calc(var(--knu-align-pad) - 2px);
+}
+
+/* Centre label ink on cap height and baseline instead of the line box */
+.knu-align-ink {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Rows that mix two text sizes share one baseline */
+.knu-align-baseline {
+  align-items: baseline;
+}
+
+/* Rows with wrapping text top-align instead of drifting to the middle line */
+.knu-align-wrapping {
+  align-items: flex-start;
+}
+
+/* Optical nudge for one-sided glyphs such as play triangles */
+.knu-align-play {
+  transform: translateX(var(--knu-align-play-nudge));
+}

@@ -3,7 +3,7 @@ name: knu-motion-tokens
 description: Timing scale, easing curves, spring presets, and compositor-only defaults every UI animation should start from. Use whenever adding or refactoring CSS transitions, keyframes, WAAPI calls, or spring physics in a web UI.
 version: 1.0.0
 metadata:
-  updatedAt: "2026-12-22"
+  updatedAt: "2026-12-23"
 ---
 
 # Motion Tokens

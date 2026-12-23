@@ -1,5 +1,5 @@
 "use client";
-/** @registry name="copy-tile" type="ui" title="Copy Tile" description="A bordered key-value tile with inline click-to-copy feedback, link mode, compact layout and empty state." */
+/** @registry name="copy-tile" type="ui" title="Copy Tile" description="A bordered key-value tile with inline click-to-copy feedback, width-stable confirmation, monospace technical values, link affordance, compact layout and empty state." */
 
 import { cva, type VariantProps } from "class-variance-authority";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -71,13 +71,49 @@ function CopyGlyph({ className }: { className?: string }) {
   );
 }
 
+function ArrowUpRightGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn("size-3.5", className)}
+    >
+      <path d="M4.5 11.5 11.5 4.5M6 4.5h5.5V10" />
+    </svg>
+  );
+}
+
+function ChevronRightGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn("size-3.5", className)}
+    >
+      <path d="m6 4 4 4-4 4" />
+    </svg>
+  );
+}
+
 export interface CopyTileProps extends Omit<VariantProps<typeof copyTileVariants>, "interactive"> {
-  /** Leading 16px icon slot. */
+  /** Leading 16px icon slot, shown in a quiet 32px tile in the default variant. */
   icon?: ReactNode;
   /** Short muted caption above the value (shown in the default variant). */
   label?: ReactNode;
   /** Primary value displayed inside the tile. */
   value?: ReactNode;
+  /** Render the value in monospace for IDs, keys, URLs and versions. */
+  mono?: boolean;
   /** Turns the tile into a link when not empty. */
   href?: string;
   /** Link target when `href` is set, e.g. "_blank". */
@@ -104,12 +140,14 @@ export interface CopyTileProps extends Omit<VariantProps<typeof copyTileVariants
 /**
  * A quiet key-value tile for API keys, workspace IDs, contact endpoints and links.
  * Clicking a copyable tile writes to the clipboard via `writeClipboard` and confirms
- * inline with a crisp pop check and `"Copied"` text (no toast spam).
+ * inline with a width-stable `"Copied"` label, a popping check glyph and a soft emerald
+ * surface tint (no toast spam).
  */
 export function CopyTile({
   icon,
   label,
   value,
+  mono = false,
   href,
   target,
   rel,
@@ -134,6 +172,7 @@ export function CopyTile({
   }, []);
 
   const { isLink, isCopyable, isInteractive } = resolveTileInteraction({ empty, href, copyable });
+  const external = target === "_blank";
 
   const handleCopy = async () => {
     if (!isCopyable) return;
@@ -153,74 +192,98 @@ export function CopyTile({
     }, COPIED_RESET_MS);
   };
 
-  const hasLeading = icon !== undefined && icon !== null;
+  const valueType = cn(
+    mono ? "font-mono text-[12.5px] tracking-tight" : "text-[13px]",
+    "leading-5 font-medium tabular-nums",
+  );
+
   const content = (
     <>
-      {hasLeading || copied ? (
-        <span className="relative grid size-4 shrink-0 place-items-center [&>svg]:size-4">
-          {copied ? (
-            <CheckIcon
-              key={`check-${copyTurn}`}
-              className="animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] text-emerald-700 motion-reduce:animate-none dark:text-emerald-400"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "grid place-items-center transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
-                empty ? "text-muted-foreground/50" : "text-muted-foreground",
-              )}
-            >
-              {icon}
-            </span>
+      {icon !== undefined && icon !== null ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "grid flex-none place-items-center text-muted-foreground [&>svg]:size-4",
+            variant === "compact"
+              ? "size-4 [&>svg]:size-3.5"
+              : "size-8 rounded-[9px] bg-background/70 shadow-[0_0_0_1px_var(--border)]",
+            empty && "text-muted-foreground/50",
           )}
+        >
+          {icon}
         </span>
       ) : null}
 
-      {variant === "default" ? (
-        <span className="min-w-0 flex-1 text-left">
-          {label ? (
-            <span className="flex items-baseline gap-1.5 text-[11.5px] leading-4 text-muted-foreground">
-              <span className="truncate">{label}</span>
-              {copied ? (
-                <span
-                  key={`copied-${copyTurn}`}
-                  data-slot="copy-tile-copied"
-                  className="shrink-0 animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] font-medium text-emerald-700 motion-reduce:animate-none dark:text-emerald-400"
-                >
-                  {copiedLabel}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
+      <span className="min-w-0 flex-1 text-left">
+        {variant === "default" && label ? (
+          <span className="block truncate text-[11.5px] leading-4 text-muted-foreground">
+            {label}
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            "grid min-w-0",
+            valueType,
+            empty ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
           <span
             className={cn(
-              "block text-[13px] leading-5 font-medium tabular-nums",
+              "col-start-1 row-start-1 min-w-0",
               truncate && "truncate",
-              empty ? "text-muted-foreground" : "text-foreground",
+              copied && "invisible",
             )}
           >
             {empty ? emptyText : value}
           </span>
-        </span>
-      ) : (
-        <span className={cn("min-w-0 flex-1 text-left text-[13px] leading-5 font-medium tabular-nums", truncate && "truncate", empty ? "text-muted-foreground" : "text-foreground")}>
+          {isCopyable ? (
+            <span className="col-start-1 row-start-1 min-w-0 invisible" aria-hidden="true">
+              {copiedLabel}
+            </span>
+          ) : null}
           {copied ? (
             <span
-              key={`copied-compact-${copyTurn}`}
+              key={`copied-${copyTurn}`}
               data-slot="copy-tile-copied"
-              className="inline-block animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] text-emerald-700 motion-reduce:animate-none dark:text-emerald-400"
+              className={cn(
+                "col-start-1 row-start-1 animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] text-emerald-700 motion-reduce:animate-none dark:text-emerald-400",
+                truncate && "truncate",
+              )}
             >
               {copiedLabel}
             </span>
-          ) : (
-            <span>{empty ? emptyText : value}</span>
-          )}
+          ) : null}
         </span>
-      )}
+      </span>
 
-      {isCopyable && !copied ? (
-        <CopyGlyph className="shrink-0 text-muted-foreground/70 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover:text-foreground motion-reduce:transition-none" />
+      {isCopyable ? (
+        <span
+          aria-hidden="true"
+          className="relative grid size-5 flex-none place-items-center"
+        >
+          <CopyGlyph
+            className={cn(
+              "col-start-1 row-start-1 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
+              copied ? "opacity-0" : "text-muted-foreground/70 opacity-100 group-hover:text-foreground",
+            )}
+          />
+          {copied ? (
+            <CheckIcon
+              key={`check-${copyTurn}`}
+              className="col-start-1 row-start-1 animate-[kn-pop_var(--kn-dur)_var(--kn-ease-out)_both] text-emerald-700 motion-reduce:animate-none dark:text-emerald-400"
+            />
+          ) : null}
+        </span>
+      ) : null}
+
+      {isLink ? (
+        <span
+          aria-hidden="true"
+          data-slot="copy-tile-link-icon"
+          className="grid size-5 flex-none place-items-center text-muted-foreground/70 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) group-hover:text-foreground motion-reduce:transition-none"
+        >
+          {external ? <ArrowUpRightGlyph /> : <ChevronRightGlyph />}
+        </span>
       ) : null}
 
       {isCopyable ? (
@@ -231,7 +294,13 @@ export function CopyTile({
     </>
   );
 
-  const classes = cn("group", copyTileVariants({ variant, empty, interactive: isInteractive }), className);
+  const classes = cn(
+    "group",
+    copyTileVariants({ variant, empty, interactive: isInteractive }),
+    copied &&
+      "border-emerald-500/35 bg-emerald-500/[0.06] dark:border-emerald-400/30 dark:bg-emerald-500/10",
+    className,
+  );
 
   if (isLink && href) {
     return (

@@ -1,0 +1,81 @@
+/* accessibility.css
+ * Zero-dependency accessibility utilities: visually hidden text, skip link,
+ * visible focus ring, expanded hit area, forced-colors and reduced-motion guards.
+ */
+
+:root {
+  --knu-focus: #2563eb;
+  --knu-focus-offset: 2px;
+}
+
+/* Visually hidden but available to assistive technology */
+.knu-a11y-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link that appears on keyboard focus */
+.knu-a11y-skip {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  border-radius: 8px;
+  background: var(--background, #ffffff);
+  color: var(--foreground, #111111);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border, #d4d4d8);
+}
+
+.knu-a11y-skip:focus-visible {
+  top: 8px;
+}
+
+/* One visible focus ring for every keyboard-reachable control */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--knu-focus);
+  outline-offset: var(--knu-focus-offset);
+}
+
+/* Expand a small control to a 44px hit area without changing its visible size */
+.knu-a11y-hit {
+  position: relative;
+}
+
+.knu-a11y-hit::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knu-a11y-skip {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .knu-a11y-skip,
+  .knu-a11y-hit::before {
+    border: 1px solid CanvasText;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}

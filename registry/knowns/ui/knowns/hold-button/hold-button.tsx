@@ -214,7 +214,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
           size === "sm" ? "h-8 rounded-[9px] px-3 text-[13px]" : "h-9 rounded-[10px] px-3.5 text-[13.5px]",
           "transition-[background-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
           done || busy ? t.done : t.shell,
-          !done && (holding ? "scale-[0.97]" : "active:scale-[0.97]"),
+          !done && (holding ? "scale-[0.97] motion-reduce:scale-100" : "active:scale-[0.97] motion-reduce:transform-none"),
           "disabled:opacity-70",
           focusRing,
         )}

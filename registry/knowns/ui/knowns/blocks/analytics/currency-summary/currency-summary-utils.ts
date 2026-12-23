@@ -162,3 +162,48 @@ export function formatSummaryPercent(percent: number, locale = "en-US"): string 
     maximumFractionDigits: 0,
   }).format(percent / 100);
 }
+
+/** How a tile delta is expressed: a relative percent change or absolute percentage points. */
+export type SummaryDeltaUnit = "percent" | "points";
+
+/** Semantic direction of a tile delta once `goodWhen` is applied. */
+export type SummaryDeltaTone = "good" | "bad" | "neutral";
+
+export const SUMMARY_DELTA_TONE_CLASSES: Record<SummaryDeltaTone, string> = {
+  good: "text-emerald-700 dark:text-emerald-300",
+  bad: "text-red-700 dark:text-red-300",
+  neutral: "text-muted-foreground",
+};
+
+/**
+ * Resolves whether a change reads as good, bad or neutral. `delta` is a fraction:
+ * `0.024` is `+2.4%`; with `unit="points"` it reads as `+2.4 pts`.
+ */
+export function resolveSummaryDeltaTone(
+  delta: number,
+  goodWhen: "up" | "down" = "up",
+): SummaryDeltaTone {
+  if (!Number.isFinite(delta) || Math.abs(delta) < 0.0005) return "neutral";
+  return (delta > 0) === (goodWhen === "up") ? "good" : "bad";
+}
+
+/** Formats a fraction delta with locale-aware sign and precision (e.g. "+5.6%", "-1.8 pts"). */
+export function formatSummaryDelta(
+  delta: number,
+  locale = "en-US",
+  unit: SummaryDeltaUnit = "percent",
+): string {
+  if (!Number.isFinite(delta)) return "";
+  if (unit === "points") {
+    const points = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 1,
+      signDisplay: "exceptZero",
+    }).format(delta * 100);
+    return `${points} pts`;
+  }
+  return new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  }).format(delta);
+}

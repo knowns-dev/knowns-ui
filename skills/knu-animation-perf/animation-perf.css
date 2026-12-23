@@ -1,0 +1,58 @@
+/* animation-perf.css
+ * Zero-dependency composited animation helpers: fade and rise on transform and opacity,
+ * will-change applied only while an animation runs, bounded blur and reduced-motion guard.
+ */
+
+:root {
+  --knu-ap-fast: 120ms;
+  --knu-ap-base: 180ms;
+  --knu-ap-slow: 280ms;
+  --knu-ap-travel: 420ms;
+  --knu-ap-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --knu-ap-blur: 3px;
+  --knu-ap-max-blur: 12px;
+}
+
+.knu-ap-fade {
+  opacity: 0;
+  transition: opacity var(--knu-ap-base) var(--knu-ap-ease);
+}
+
+.knu-ap-fade[data-open="true"] {
+  opacity: 1;
+}
+
+.knu-ap-rise {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  transition:
+    opacity var(--knu-ap-base) var(--knu-ap-ease),
+    transform var(--knu-ap-base) var(--knu-ap-ease);
+}
+
+.knu-ap-rise[data-open="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Add data-knu-ap-running while the animation plays, then remove it at rest. */
+.knu-ap-promote[data-knu-ap-running] {
+  will-change: transform, opacity;
+}
+
+.knu-ap-blur {
+  filter: blur(min(var(--knu-ap-blur), var(--knu-ap-max-blur)));
+  transition: filter var(--knu-ap-base) var(--knu-ap-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knu-ap-fade,
+  .knu-ap-rise,
+  .knu-ap-blur {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
+  }
+}
