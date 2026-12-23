@@ -15,6 +15,8 @@ export interface Actor {
   label: string;
   /** Shorter label for narrow containers. */
   short?: string;
+  /** Photo for a person's Avatar; falls back to initials when missing. */
+  avatar?: string;
   /** What this actor is for, e.g. "Finds the sources and decides the angle." */
   description?: string;
   /** Model name, e.g. "Opus 5.5" or "GPT-5". Agents get the provider logo from it. */

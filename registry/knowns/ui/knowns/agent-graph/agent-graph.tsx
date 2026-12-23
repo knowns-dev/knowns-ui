@@ -233,6 +233,39 @@ export function AgentGraph(props: AgentGraphProps) {
   const gid = `ag${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [active, setActive] = useState(true);
+  const activeRef = useRef(true);
+
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  });
+
+  useEffect(() => {
+    const el = rootRef.current;
+    let onScreen = true;
+    let pageVisible = typeof document === "undefined" || document.visibilityState !== "hidden";
+    const sync = () => setActive(onScreen && pageVisible);
+    const io =
+      typeof IntersectionObserver !== "undefined" && el
+        ? new IntersectionObserver(
+            ([entry]) => {
+              onScreen = entry?.isIntersecting ?? true;
+              sync();
+            },
+            { rootMargin: "120px 0px" },
+          )
+        : null;
+    if (io && el) io.observe(el);
+    const onVis = () => {
+      pageVisible = document.visibilityState !== "hidden";
+      sync();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -248,10 +281,14 @@ export function AgentGraph(props: AgentGraphProps) {
 
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
-    if (clockProp !== undefined) return;
-    const t = setInterval(() => setTick(Date.now()), 1000);
+    if (clockProp !== undefined || !active || spans.length === 0) return;
+    const t = setInterval(() => {
+      const now = Date.now();
+      setTick(now);
+      if (!spans.some((s) => !s.outcome || s.startedAt > now - 60000)) clearInterval(t);
+    }, 1000);
     return () => clearInterval(t);
-  }, [clockProp]);
+  }, [clockProp, active, spans]);
   const clock = clockProp ?? tick;
 
   const byId = useMemo(() => new Map(actors.map((a) => [a.id, a])), [actors]);
@@ -475,18 +512,30 @@ export function AgentGraph(props: AgentGraphProps) {
     v.x = Math.max(frameBoxW * 0.2 - w, Math.min(frameBoxW * 0.8, v.x));
     v.y = Math.max(frameBoxH * 0.2 - h, Math.min(frameBoxH * 0.8, v.y));
   }, [fitView, canvasW, stageH, frameBoxW, frameBoxH]);
+  const wcTimer = useRef<number | null>(null);
+  const markTransforming = useCallback((ms: number) => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.style.willChange = "transform";
+    if (wcTimer.current !== null) window.clearTimeout(wcTimer.current);
+    wcTimer.current = window.setTimeout(() => {
+      wcTimer.current = null;
+      if (layerRef.current) layerRef.current.style.willChange = "";
+    }, ms);
+  }, []);
   const applyView = useCallback((animate: boolean) => {
     const layer = layerRef.current;
     const stage = stageRef.current;
     if (!layer || !stage) return;
     const v = view.current;
     const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (animate) markTransforming(MOTION.travel + 40);
     layer.style.transition = animate && !still ? `transform ${MOTION.travel}ms ${EASE.inOut}` : "none";
     layer.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
     layer.style.setProperty("--kn-s", String(v.s));
     // Semantic zoom: CSS hides sub-labels (and, further out, tool labels); names of agents stay.
     stage.dataset.zoom = v.s < 0.5 ? "far" : v.s < 0.7 ? "mid" : "near";
-  }, []);
+  }, [markTransforming]);
   useLayoutEffect(() => {
     if (!framed || !frameBoxW || !canvasW) return;
     const v = view.current;
@@ -527,11 +576,12 @@ export function AgentGraph(props: AgentGraphProps) {
       // Screen px to the stage's layout px, so the focal point holds under CSS zoom (a docs preview at 50%).
       const r = el.getBoundingClientRect();
       const k = layoutScale(el);
+      markTransforming(180);
       zoomAt(Math.exp(-e.deltaY * 0.0022), (e.clientX - r.left) / k.x, (e.clientY - r.top) / k.y, false);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [framed, zoomAt]);
+  }, [framed, zoomAt, markTransforming]);
   // Drag on empty canvas pans; two fingers pinch.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean; dist?: number } | null>(null);
@@ -540,6 +590,7 @@ export function AgentGraph(props: AgentGraphProps) {
     // touch="scroll": a finger never starts a pan, so the page keeps the swipe.
     if (!framed || (e.pointerType === "mouse" && e.button !== 0) || (e.pointerType === "touch" && touch === "scroll") || !isEmptyTarget(e.target)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (layerRef.current) layerRef.current.style.willChange = "transform";
     e.currentTarget.setPointerCapture(e.pointerId);
     const v = view.current;
     const pts = [...pointers.current.values()];
@@ -578,81 +629,49 @@ export function AgentGraph(props: AgentGraphProps) {
   };
   const onStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId);
-    if (!pointers.current.size) gesture.current = null;
+    if (!pointers.current.size) {
+      gesture.current = null;
+      if (layerRef.current) layerRef.current.style.willChange = "";
+    }
   };
 
-  const perMinute = useMemo(() => {
-    const m = new Map<string, number>();
+  const rate = useMemo(() => {
+    const perMinute = new Map<string, number>();
+    let total = 0;
     for (const s of spans) {
       if (s.startedAt < clock - 60000) continue;
-      m.set(s.from, (m.get(s.from) ?? 0) + 1);
-      m.set(s.to, (m.get(s.to) ?? 0) + 1);
+      total += 1;
+      perMinute.set(s.from, (perMinute.get(s.from) ?? 0) + 1);
+      perMinute.set(s.to, (perMinute.get(s.to) ?? 0) + 1);
     }
-    return m;
+    return { perMinute, total };
   }, [spans, clock]);
+  const perMinute = rate.perMinute;
 
-  /* Position easing (only runs while actors move to a new layout). */
-  const display = useRef(new Map<string, Pt>());
-  const targetsRef = useRef(targets);
-  useLayoutEffect(() => {
-    targetsRef.current = targets;
-  });
-  const raf = useRef<number | null>(null);
-  const lastStep = useRef(0);
-  // What the last animation frame drew; render reads this, the loop writes `display`.
-  const [shown, setShown] = useState<ReadonlyMap<string, Pt>>(() => new Map());
+  const spansByActor = useMemo(() => {
+    const map = new Map<string, Span[]>();
+    const push = (id: string, span: Span) => {
+      const list = map.get(id);
+      if (list) list.push(span);
+      else map.set(id, [span]);
+    };
+    for (const s of spans) {
+      push(s.from, s);
+      if (s.to !== s.from) push(s.to, s);
+    }
+    return map;
+  }, [spans]);
 
-  const step = useCallback(() => {
-    const t = performance.now();
-    const dt = lastStep.current ? Math.min(1000, t - lastStep.current) : 16;
-    lastStep.current = t;
-    const k = 1 - Math.exp(-dt / 120); // time-based, so throttled tabs still converge
-    let moving = false;
-    const disp = display.current;
-    for (const id of [...disp.keys()]) if (!targetsRef.current.has(id)) disp.delete(id);
-    for (const [id, tgt] of targetsRef.current) {
-      const cur = disp.get(id);
-      if (!cur) {
-        disp.set(id, { ...tgt });
-        continue;
-      }
-      const dx = tgt.x - cur.x;
-      const dy = tgt.y - cur.y;
-      if (Math.abs(dx) + Math.abs(dy) < 0.5) {
-        cur.x = tgt.x;
-        cur.y = tgt.y;
-      } else {
-        cur.x += dx * k;
-        cur.y += dy * k;
-        moving = true;
+  const runningActors = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of spans) {
+      if (!s.outcome) {
+        set.add(s.from);
+        set.add(s.to);
       }
     }
-    return moving;
-  }, []);
-
-  const kick = useCallback(() => {
-    if (raf.current !== null) return;
-    const loop = () => {
-      const busy = step();
-      setShown(new Map([...display.current].map(([id, p]) => [id, { ...p }])));
-      raf.current = busy ? requestAnimationFrame(loop) : null;
-      if (!busy) lastStep.current = 0;
-    };
-    raf.current = requestAnimationFrame(loop);
-  }, [step]);
-
-  useEffect(
-    () => () => {
-      if (raf.current !== null) cancelAnimationFrame(raf.current);
-      raf.current = null;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    for (const [id, p] of targets) if (!display.current.has(id)) display.current.set(id, { ...p });
-    kick();
-  }, [targets, kick]);
+    return set;
+  }, [spans]);
 
   /* Intro: when each node becomes visible (performance.now ms). Filled by the intro effect below. */
   const introShown = useRef(new Map<string, number>());
@@ -739,14 +758,128 @@ export function AgentGraph(props: AgentGraphProps) {
     if (id) requestAnimationFrame(() => nodeRefs.current.get(id)?.focus());
   }, [selected, select]);
 
+  /* Position easing (only runs while actors move to a new layout). Writes transforms and link
+     paths straight to the DOM, so React never renders per frame. */
+  const display = useRef(new Map<string, Pt>());
+  const targetsRef = useRef(targets);
+  useLayoutEffect(() => {
+    targetsRef.current = targets;
+  });
+  const nodeWrapRefs = useRef(new Map<string, HTMLDivElement>());
+  const linkRefs = useRef(new Map<string, SVGPathElement>());
+  const linksRef = useRef(links);
+  const pathForRef = useRef<(from: string, to: string, isTree: boolean) => Pt[] | null>(() => null);
+  const selectedRef = useRef<string | null>(null);
+  const byIdRef = useRef(byId);
+  const cardStyleRef = useRef<((actor: Actor, p: Pt) => CSSProperties | undefined) | null>(null);
+  const raf = useRef<number | null>(null);
+  const lastStep = useRef(0);
+
+  const step = useCallback(() => {
+    const t = performance.now();
+    const dt = lastStep.current ? Math.min(1000, t - lastStep.current) : 16;
+    lastStep.current = t;
+    const k = 1 - Math.exp(-dt / 120); // time-based, so throttled tabs still converge
+    let moving = false;
+    const disp = display.current;
+    for (const id of [...disp.keys()]) if (!targetsRef.current.has(id)) disp.delete(id);
+    for (const [id, tgt] of targetsRef.current) {
+      const cur = disp.get(id);
+      if (!cur) {
+        disp.set(id, { ...tgt });
+        continue;
+      }
+      const dx = tgt.x - cur.x;
+      const dy = tgt.y - cur.y;
+      if (Math.abs(dx) + Math.abs(dy) < 0.5) {
+        cur.x = tgt.x;
+        cur.y = tgt.y;
+      } else {
+        cur.x += dx * k;
+        cur.y += dy * k;
+        moving = true;
+      }
+    }
+    return moving;
+  }, []);
+
+  const paint = useCallback(() => {
+    const disp = display.current;
+    for (const [id, p] of disp) {
+      const el = nodeWrapRefs.current.get(id);
+      if (el) el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+    }
+    const pathFn = pathForRef.current;
+    for (const [k, l] of linksRef.current) {
+      const el = linkRefs.current.get(k);
+      if (!el) continue;
+      const pts = pathFn(l.a, l.b, l.tree);
+      if (pts) el.setAttribute("d", roundedPath(pts, CORNER));
+    }
+    const selId = selectedRef.current;
+    const card = cardRef.current;
+    if (selId && card) {
+      const actor = byIdRef.current.get(selId);
+      const p = disp.get(selId);
+      const style = actor && p ? cardStyleRef.current?.(actor, p) : undefined;
+      if (style) {
+        card.style.left = String(style.left ?? "");
+        card.style.top = String(style.top ?? "");
+        card.style.width = String(style.width ?? "");
+        card.style.maxHeight = String(style.maxHeight ?? "");
+        if (style.transform) card.style.transform = String(style.transform);
+      }
+    }
+  }, []);
+
+  const kick = useCallback(() => {
+    if (raf.current !== null) return;
+    if (!activeRef.current) {
+      for (const [id, tgt] of targetsRef.current) display.current.set(id, { ...tgt });
+      paint();
+      return;
+    }
+    const loop = () => {
+      const busy = step();
+      paint();
+      raf.current = busy ? requestAnimationFrame(loop) : null;
+      if (!busy) lastStep.current = 0;
+    };
+    raf.current = requestAnimationFrame(loop);
+  }, [step, paint]);
+
+  useEffect(
+    () => () => {
+      if (raf.current !== null) cancelAnimationFrame(raf.current);
+      raf.current = null;
+      if (wcTimer.current !== null) window.clearTimeout(wcTimer.current);
+      wcTimer.current = null;
+      if (layerRef.current) layerRef.current.style.willChange = "";
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!active && raf.current !== null) {
+      cancelAnimationFrame(raf.current);
+      raf.current = null;
+      for (const [id, tgt] of targetsRef.current) display.current.set(id, { ...tgt });
+      paint();
+    }
+  }, [active, paint]);
+
+  useEffect(() => {
+    for (const [id, p] of targets) if (!display.current.has(id)) display.current.set(id, { ...p });
+    kick();
+  }, [targets, kick]);
+
   /* Derived display data. */
-  const stateOf = (a: Actor): ActorState =>
-    a.state ?? (spans.some((s) => !s.outcome && (s.to === a.id || s.from === a.id)) ? "busy" : "idle");
+  const stateOf = (a: Actor): ActorState => a.state ?? (runningActors.has(a.id) ? "busy" : "idle");
   const blocked = actors.filter((a) => a.state === "blocked");
   const failed = actors.filter((a) => a.state === "failed");
   const hasSpend = actors.some((a) => a.spend !== undefined);
   const totalSpend = actors.reduce((n, a) => n + (a.spend ?? 0), 0);
-  const totalPerMin = spans.filter((s) => s.startedAt >= clock - 60000).length;
+  const totalPerMin = rate.total;
 
   // DOM and tab order follow the tree: top to bottom, left to right.
   const ordered = useMemo(() => {
@@ -781,7 +914,7 @@ export function AgentGraph(props: AgentGraphProps) {
     return kind ? (a.icon ?? objectGlyph(kind)) : actorIcon(a, a === lead);
   };
 
-  const pos = (id: string) => shown.get(id) ?? targets.get(id);
+  const pos = (id: string) => display.current.get(id) ?? targets.get(id);
   const dip = Math.max(28, geo.rowGap * 0.35);
   const pathFor = (from: string, to: string, isTree: boolean): Pt[] | null => {
     const a = pos(from);
@@ -820,6 +953,8 @@ export function AgentGraph(props: AgentGraphProps) {
   const hueRef = useRef(hueFor);
   useLayoutEffect(() => {
     pulsePathRef.current = (from, to) => pathFor(from, to, links.get(pairKey(from, to))?.tree ?? true);
+    pathForRef.current = (from, to, isTree) => pathFor(from, to, isTree);
+    linksRef.current = links;
     hueRef.current = hueFor;
   });
 
@@ -857,10 +992,10 @@ export function AgentGraph(props: AgentGraphProps) {
     root.getAnimations?.({ subtree: true }).forEach((an) => an.id === "kn-intro" && an.cancel());
     if (intro === false || matchMedia("(prefers-reduced-motion: reduce)").matches || typeof root.animate !== "function") return;
     const now = performance.now();
-    const nodeEl = (id: string) => root.querySelector<HTMLElement>(`[data-actor="${CSS.escape(id)}"]`);
+    const nodeEl = (id: string) => root.querySelector<HTMLElement>(`[data-actor="${CSS.escape(id)}"] [data-actor-body]`);
 
     if (intro === "fade") {
-      root.querySelectorAll<HTMLElement>("[data-actor]").forEach((el) => {
+      root.querySelectorAll<HTMLElement>("[data-actor-body]").forEach((el) => {
         const an = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION.base, easing: EASE.out, fill: "backwards" });
         an.id = "kn-intro";
       });
@@ -982,7 +1117,7 @@ export function AgentGraph(props: AgentGraphProps) {
       tile?.animate([{ scale: "0.9", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: MOTION.slow, delay, easing: EASE.out, fill: "backwards" });
       label?.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: MOTION.base, delay: delay + 40, easing: EASE.out, fill: "backwards" });
     }
-  });
+  }, [ordered, width, targets, tree, introTick]);
 
   // Leaving: remember what disappeared (not on a reset, which clears everything at once).
   useLayoutEffect(() => {
@@ -1039,7 +1174,7 @@ export function AgentGraph(props: AgentGraphProps) {
       });
     }, MOTION.base + 80);
     return () => clearTimeout(t);
-  });
+  }, [leaving]);
 
   // Quiet links first, busy ones on top, so shared bus segments show the busiest colour.
   const linkEls = [...links.entries()]
@@ -1054,6 +1189,10 @@ export function AgentGraph(props: AgentGraphProps) {
       return (
         <path
           key={k}
+          ref={(el) => {
+            if (el) linkRefs.current.set(k, el);
+            else linkRefs.current.delete(k);
+          }}
           data-a={l.a}
           data-b={l.b}
           data-tree={l.tree || undefined}
@@ -1076,39 +1215,45 @@ export function AgentGraph(props: AgentGraphProps) {
 
   const sel = selected ? byId.get(selected) : undefined;
   const selPos = selected ? pos(selected) : undefined;
-  let cardStyle: CSSProperties | undefined;
-  if (sel && selPos && framed) {
-    // In a fixed frame the card lives in the scaled layer but is scaled back by 1/k, so it reads at full
-    // size and then moves with its node while panning. It's placed in frame pixels: beside the node on the
-    // side with more room, clamped inside the frame, then converted back to canvas coordinates.
-    const place = (v: { s: number; x: number; y: number }): CSSProperties => {
-      const half = (tileSize(sel) / 2) * v.s;
-      const sx = v.x + selPos.x * v.s;
-      const sy = v.y + selPos.y * v.s;
+  const selSpans = sel ? spansByActor.get(sel.id) ?? NO_SPANS : NO_SPANS;
+  const cardStyleFor = (actor: Actor, p: Pt): CSSProperties | undefined => {
+    if (framed) {
+      // In a fixed frame the card lives in the scaled layer but is scaled back by 1/k, so it reads at full
+      // size and then moves with its node while panning. It's placed in frame pixels: beside the node on the
+      // side with more room, clamped inside the frame, then converted back to canvas coordinates.
+      const v = view.current;
+      const half = (tileSize(actor) / 2) * v.s;
+      const sx = v.x + p.x * v.s;
+      const sy = v.y + p.y * v.s;
       const h = Math.min(cardH || 240, frameBoxH - 16);
       const left = Math.max(8, Math.min(frameBoxW - CARD_W - 8, sx < frameBoxW / 2 ? sx + half + 14 : sx - half - 14 - CARD_W));
       const top = Math.max(8, Math.min(frameBoxH - h - 8, sy - 40));
       return {
-        left: (left - v.x) / v.s,
-        top: (top - v.y) / v.s,
-        width: CARD_W,
-        maxHeight: frameBoxH - 16,
+        left: `${(left - v.x) / v.s}px`,
+        top: `${(top - v.y) / v.s}px`,
+        width: `${CARD_W}px`,
+        maxHeight: `${frameBoxH - 16}px`,
         transform: "scale(calc(1 / var(--kn-s, 1)))",
         transformOrigin: "left top",
       };
-    };
-    cardStyle = place(view.current);
-  } else if (sel && selPos && !narrow) {
-    const half = tileSize(sel) / 2;
-    const left = selPos.x < canvasW / 2 ? selPos.x + half + 14 : selPos.x - half - 14 - CARD_W;
+    }
+    if (narrow) return undefined;
+    const half = tileSize(actor) / 2;
+    const left = p.x < canvasW / 2 ? p.x + half + 14 : p.x - half - 14 - CARD_W;
     const h = Math.min(cardH || 240, stageH - 16);
-    cardStyle = {
-      left: Math.max(8, Math.min(canvasW - CARD_W - 8, left)),
-      top: Math.max(8, Math.min(stageH - h - 8, selPos.y - 40)),
-      width: CARD_W,
-      maxHeight: stageH - 16,
+    return {
+      left: `${Math.max(8, Math.min(canvasW - CARD_W - 8, left))}px`,
+      top: `${Math.max(8, Math.min(stageH - h - 8, p.y - 40))}px`,
+      width: `${CARD_W}px`,
+      maxHeight: `${stageH - 16}px`,
     };
-  }
+  };
+  const cardStyle = sel && selPos ? cardStyleFor(sel, selPos) : undefined;
+  useLayoutEffect(() => {
+    selectedRef.current = selected;
+    byIdRef.current = byId;
+    cardStyleRef.current = cardStyleFor;
+  });
 
   const ariaFor = (a: Actor) => {
     const kind = objectKind.get(a.id);
@@ -1123,6 +1268,7 @@ export function AgentGraph(props: AgentGraphProps) {
   return (
     <div
       ref={rootRef}
+      data-off={!active ? "" : undefined}
       style={frameW !== undefined ? { width: frameW, maxWidth: "100%" } : undefined}
       className={cn(
         "relative w-full min-w-0 overflow-hidden rounded-2xl border [border-color:color-mix(in_srgb,var(--foreground)_7%,transparent)] bg-card text-[13px] leading-snug text-card-foreground",
@@ -1142,7 +1288,7 @@ export function AgentGraph(props: AgentGraphProps) {
                   : blocked.length > 0
                     ? "bg-amber-500"
                     : ordered.some((a) => stateOf(a) === "busy")
-                      ? "bg-emerald-500 animate-[kn-breathe_2.2s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none"
+                      ? cn("bg-emerald-500", active && "animate-[kn-breathe_2.2s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none")
                       : "bg-muted-foreground/45",
               )}
             />
@@ -1201,7 +1347,7 @@ export function AgentGraph(props: AgentGraphProps) {
       >
         <div
           ref={layerRef}
-          className={cn("relative", framed ? "origin-top-left will-change-transform" : "min-w-full")}
+          className={cn("relative", framed ? "origin-top-left" : "min-w-full")}
           style={{ width: canvasW || undefined, height: width ? stageH : undefined }}
         >
           {width > 0 && (
@@ -1234,16 +1380,19 @@ export function AgentGraph(props: AgentGraphProps) {
                     />
                   ) : null,
                 )}
-                <PulseLayer
-                  pulses={pulses}
-                  flashes={flashes}
-                  pathRef={pulsePathRef}
-                  hueRef={hueRef}
-                  kickRef={pulseKick}
-                  arriveRef={arriveRef}
-                  corner={CORNER}
-                />
               </svg>
+              <PulseLayer
+                pulses={pulses}
+                flashes={flashes}
+                pathRef={pulsePathRef}
+                hueRef={hueRef}
+                kickRef={pulseKick}
+                arriveRef={arriveRef}
+                corner={CORNER}
+                width={canvasW}
+                height={stageH}
+                paused={!active}
+              />
 
               {ordered.map((a) => {
                 const p = pos(a.id);
@@ -1258,7 +1407,7 @@ export function AgentGraph(props: AgentGraphProps) {
                 const sub: ReactNode = alert
                   ? STATE_LABEL[state]
                   : renderSubtitle
-                    ? renderSubtitle(a, spans.filter((s) => s.from === a.id || s.to === a.id))
+                    ? renderSubtitle(a, spansByActor.get(a.id) ?? NO_SPANS)
                     : a.subtitle !== undefined
                       ? a.subtitle
                       : kind
@@ -1271,14 +1420,19 @@ export function AgentGraph(props: AgentGraphProps) {
                 return (
                   <div
                     key={a.id}
+                    ref={(el) => {
+                      if (el) nodeWrapRefs.current.set(a.id, el);
+                      else nodeWrapRefs.current.delete(a.id);
+                    }}
                     data-actor={a.id}
-                    style={{ left: p.x, top: p.y, ["--hue" as string]: hueOf(a.id) }}
+                    style={{ transform: `translate3d(${p.x}px, ${p.y}px, 0)`, ["--hue" as string]: hueOf(a.id) }}
                     className={cn(
-                      "absolute size-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-within:z-10",
+                      "absolute left-0 top-0 size-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-within:z-10",
                       focusSet && !focusSet.has(a.id) && "opacity-30",
                       selected === a.id && "z-10",
                     )}
                   >
+                    <div data-actor-body="" className="absolute left-0 top-0 size-0">
                     <button
                       ref={(el) => {
                         if (el) nodeRefs.current.set(a.id, el);
@@ -1326,7 +1480,7 @@ export function AgentGraph(props: AgentGraphProps) {
                         aria-hidden="true"
                         className={cn(
                           "pointer-events-none absolute -inset-px rounded-[inherit]",
-                          state === "busy" && "animate-[kn-breathe_2.4s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none",
+                          state === "busy" && active && "animate-[kn-breathe_2.4s_var(--kn-ease-inout)_infinite] motion-reduce:animate-none",
                         )}
                       />
                       <span data-flare aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[inherit] opacity-0" />
@@ -1401,6 +1555,7 @@ export function AgentGraph(props: AgentGraphProps) {
                         sub && <div className="max-w-full truncate text-[11.5px] text-muted-foreground group-data-[zoom=far]/stage:hidden group-data-[zoom=mid]/stage:hidden">{sub}</div>
                       )}
                     </div>
+                    </div>
                   </div>
                 );
               })}
@@ -1439,15 +1594,12 @@ export function AgentGraph(props: AgentGraphProps) {
                   )}
                 >
                   {renderDetail ? (
-                    renderDetail(sel, spans.filter((s) => s.from === sel.id || s.to === sel.id))
+                    renderDetail(sel, selSpans)
                   ) : (
                     <DetailCard
                       actor={sel}
                       state={stateOf(sel)}
-                      recent={spans
-                        .filter((s) => s.from === sel.id || s.to === sel.id)
-                        .slice(-4)
-                        .reverse()}
+                      recent={selSpans.slice(-4).reverse()}
                       peers={[...(neighbors.get(sel.id) ?? [])].map((id) => byId.get(id)).filter((x): x is Actor => !!x)}
                       spansPerMinute={perMinute.get(sel.id) ?? 0}
                       iconFor={iconFor}

@@ -2,6 +2,70 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.18.0 (2026-12-23)
+
+### Added
+
+- **Data Presentation skill**
+  Use knu-data-presentation to format revenue, dates, and measurements across locales. Try the interactive transaction table or install the formatter, table styles, and source checker from the Skills Hub.
+- **Invitations** `invitations`
+  Send multiple email invitations, choose a workspace role and copy reusable links. Each row displays recipient avatars, role and status badges, expiry details and compact pagination for large lists.
+- **Knowns UI Skills Hub (/skills, 17 skill pages, knu- prefix, and live previews)**
+  Added the visual Skills Hub at /skills with live interactive previews across all 17 free skills (5 multi-file executable packages: surface-theming, responsive, gpu-scroll-perf, motion-choreography, and agent-ui-patterns, plus all 12 Motion, Style, and CLI playbooks) and downloadable .skill zip bundles. Standardized installed skill names onto the knu- prefix (with full knowns- alias compatibility) and updated the knowns-ui CLI to list and install multi-file executable skill folders.
+- **Last updated dates for skills**
+  Each skill now shows its last update in the gallery, table, quick preview, and page header. Downloads and MCP results include the same date.
+- **Like counts in the Skills Hub**
+  See how many people liked a skill and toggle the heart on its card or table row without opening the detail page.
+- **Likes and feedback on skills**
+  Like a skill without signing in, or sign in to send feedback with the skill page attached.
+- **Motion Direction, Alignment, Accessibility, and Animation Performance skills**
+  Four new free skills join the Skills Hub: the Motion Direction playbook for planning what animates and why, and three executable packages (Alignment, Accessibility, and Animation Performance) with zero-dependency runtimes, CSS helpers, and CLI checkers. The Motion Choreography and Motion Audit skills now cover origin, hover gating, choreography overlap, findings tables, severity tiers, and an interruptibility stress test. Each new skill ships 60fps light and dark preview recordings and posters.
+- **Six interaction skills**
+  Add Loading States, Split Panes, Editor Interactions, Pointer Intent, Drag Selection, and Route Motion to the Skills Hub. Each ships a runtime, CSS, source checker, interactive preview, and light and dark demo videos.
+
+### Changed
+
+- **Agent Graph performance** `agent-graph`
+  Agent Graph now pauses its rate clock, streaks, breathing rings and position easing when offscreen or the tab is hidden, and its clock ticks only while spans are live. Node moves and link paths write straight to the DOM, streaks and flashes draw on a DPR-capped canvas, repeated span lookups are cached, and the Agent Graph docs page loads in its own chunk.
+- **AI Feedback States demo**
+  Run a payment check, expand the tool details, or stop a streaming reply. Both video themes show the same example as the interactive preview.
+- **Bottom Nav sliding spring capsule, floating variant and focus polish** `bottom-nav`
+  Replaced the undefined accent capsule fill with calibrated neutral and accent tokens, lifted the active icon capsule into one shared SPRING.glide indicator with 1:1 horizontal drag scrubbing, added a floating pill dock variant, and refined keyboard auto-hide and arrow-key focus handling.
+- **Copy Tile refinement** `copy-tile`
+  Copy Tile now supports monospace technical values, width-stable copy confirmation with a soft emerald copied surface, a quiet icon tile in the default variant, and trailing chevron or arrow-up-right affordances on link tiles. The docs demo adds a production environment header, six metadata tiles, monospace and truncate controls and a compact link strip.
+- **Currency Summary refinement** `currency-summary`
+  Currency Summary now supports a segmented collection bar with a footer legend, an icon and badge on the hero, share meters under each figure row, rolling KPI deltas with signed text, and layout-matched hero, row and tile skeletons. The docs demo adds locale switching, a copy summary action, open invoice disclosure and odometer figures that roll when the period changes.
+- **Interactive skill recordings**
+  Watch the same examples in Video and Interactive across the Skills Hub. Try all six visual styles, drag an inbox message, scrub an export animation, or compare motion fixes.
+- **Lighter catalog previews** `catalog-grid`
+  Component, block and template cards share a loading skeleton. Visible cards play automatically, including the Recently added row, and desktop catalogs show up to 16 nearby previews at once. When you scroll at a reading pace, the catalog loads nearby previews ahead of you without running their animations.
+- **Motion Tokens preview recording**
+  The Motion Tokens skill now shows a fresh 60fps recording of its token menu and toast interaction in light and dark, replacing the earlier preview video.
+- **Refined skill demos**
+  Split Panes now shows a full workspace with a collapsible navigation rail whose title and labels fade with the panel width, a details panel that snaps at 228 px, and double-click reset. Style Language crossfades smoothly between all six styles with material samples, AI Feedback States has a new streaming answer layout, and GPU Scroll Performance shows a center-band media gallery. Demo names were refreshed to avoid repetition.
+- **Skills navigation and Data Presentation preview on the homepage**
+  The homepage Skills card now previews Data Presentation, and Skills takes the primary navbar slot (with Templates moved to the overflow menu). Motion and Using with AI link directly to the 24-skill hub at /skills.
+- **Smoother region changes in Data Presentation**
+  Amounts and dates now slide into place without shifting the table columns. The light and dark videos show the same transition, and the interactive demo switches instantly when reduced motion is enabled.
+- **Smoother skill demo videos**
+  All 24 skill previews now play at 60 fps in 1440x900 with refreshed light and dark posters. The older demos were re-recorded with longer sequences that show more of each skill's states, and the recorder script captures real 60 fps frames from the live previews.
+
+### Fixed
+
+- **Spacing below skill previews**
+  The overview now sits below the video or interactive demo with a consistent gap on mobile and desktop.
+- **Steadier Motion Library layout**
+  Motion clips keep their positions as the gallery switches from its initial layout to interactive playback.
+
+### Pro
+
+- Agent Org Chart interactive hierarchy block (Pro): https://ui.knowns.dev/changelog#0.18.0-agent-org-chart
+- Invitations Pro (Pro): https://ui.knowns.dev/changelog#0.18.0-invitations-pro
+- Activity Graph upgrade (Pro): https://ui.knowns.dev/changelog#0.18.0-activity-graph-upgrade
+- Regenerate legacy Pro keys in Knowns UI (Pro): https://ui.knowns.dev/changelog#0.18.0-d1-license-rotation
+- Schedule Year Grid refinement (Pro): https://ui.knowns.dev/changelog#0.18.0-schedule-year-grid-polish
+- Restored access for existing Polar Pro keys (Pro): https://ui.knowns.dev/changelog#0.18.0-restore-polar-licenses
+
 ## 0.17.0 (2026-12-22) - Media Lightbox, Preflight Dialog, Inspection Sheet, Date Craft, and 0 kB Draggable Primitives
 
 Adds 11 new Free and Pro components and blocks (Media Lightbox, Preflight Dialog, Inspection Sheet, Schedule Year Grid, Slot Matrix Board, Currency Summary, Reading Comfort, Copy Tile, Locked Action, Bottom Nav, and Floating Scroller), upgrades Segmented Control and Tabs with 0 kB draggable spring thumbs, trailing overflow menus, and WAAPI panel transitions, ships Flow Sankey, Monthly Ledger Calendar, Onboarding Steps, and the Relay Autonomous Ops landing template, upgrades DatePicker, DateRangePicker, Calendar, and RelativeTime with full Date Craft natural-language parsing, and opens Motion Library clips with a daily copy quota.

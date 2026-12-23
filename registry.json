@@ -5426,6 +5426,34 @@
       ]
     },
     {
+      "name": "invitations",
+      "type": "registry:ui",
+      "title": "Invitations",
+      "description": "Send single-use email invitations, choose workspace roles, copy reusable links and review invitation status.",
+      "registryDependencies": [
+        "https://ui.knowns.dev/r/knowns-core.json",
+        "https://ui.knowns.dev/r/avatar.json",
+        "https://ui.knowns.dev/r/badge.json",
+        "https://ui.knowns.dev/r/button.json",
+        "https://ui.knowns.dev/r/motion.json",
+        "https://ui.knowns.dev/r/pagination.json",
+        "https://ui.knowns.dev/r/role-picker.json",
+        "https://ui.knowns.dev/r/segmented-control.json"
+      ],
+      "files": [
+        {
+          "path": "registry/knowns/ui/knowns/invitations/invitations.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/invitations/invitations.tsx"
+        },
+        {
+          "path": "registry/knowns/ui/knowns/invitations/invitations-utils.ts",
+          "type": "registry:ui",
+          "target": "components/ui/knowns/invitations/invitations-utils.ts"
+        }
+      ]
+    },
+    {
       "name": "issue-chip",
       "type": "registry:ui",
       "title": "Issue Chip",
