@@ -1,0 +1,52 @@
+# Creates or updates the GitHub Release on knowns-dev/knowns-ui whenever a v* tag is pushed.
+name: Create Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const tag = process.env.TAG || "";
+          const ver = tag.replace(/^v/, "");
+          const md = fs.readFileSync("CHANGELOG.md", "utf8");
+          const parts = md.split(/(?=^## \d+\.\d+\.\d+\b)/m);
+          const found = parts.find((s) => s.startsWith(`## ${ver} `) || s.startsWith(`## ${ver}\n`));
+          const body = found ? found.trim() : `Release ${tag}`;
+          const heading = body.split("\n", 1)[0] || "";
+          const suffix = heading.includes(" - ") ? heading.split(" - ").slice(1).join(" - ").trim() : "";
+          const title = suffix ? `${tag}: ${suffix}` : tag;
+          fs.writeFileSync("release-notes.md", body + "\n");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `title=${title}\nhas_suffix=${suffix ? "true" : "false"}\n`);
+          NODE
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          TITLE: ${{ steps.notes.outputs.title }}
+          HAS_SUFFIX: ${{ steps.notes.outputs.has_suffix }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$HAS_SUFFIX" = "true" ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+            else
+              gh release edit "$TAG" --notes-file release-notes.md --latest
+            fi
+          else
+            gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+          fi
