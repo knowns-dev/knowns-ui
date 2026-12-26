@@ -2,8 +2,9 @@
 /** @registry name="settings-license-key" type="block" title="Settings: license key" description="License keys that can be shown again, with copy, regenerate behind a confirm, status and dates, and a usage meter." */
 /**
  * License key settings: the keys a customer owns, each in a Secret Field (masked until revealed, copied without being
- * shown, masked again after 10 seconds, on copy, when focus leaves or the tab is hidden). The field row holds the eye,
- * Copy and a Regenerate icon behind a confirm (the old key stops at once); a status badge, dates, and an optional
+ * shown, masked again after 10 seconds, on copy, when focus leaves or the tab is hidden). The field row holds the eye
+ * and Copy. Regenerate is a labelled button on the line below, away from Copy, behind a confirm (the old key stops at
+ * once); a status badge, dates, and an optional
  * usage meter sit around it. Unlike API keys (shown once), a license key can be revealed again. A key fetched through onReveal is loaded on each reveal or copy and
  * forgotten when it is masked. Callbacks only.
  */
@@ -14,7 +15,6 @@ import { Badge, type BadgeTone } from "../../badge";
 import { Button } from "../../button";
 import { Dialog } from "../../dialog";
 import { Progress } from "../../progress";
-import { Tooltip } from "../../tooltip";
 import { SettingsSection } from "./settings-layout";
 import { displayParts, settleResult, shortDate, usageRatio, type SettingsResult } from "./settings-utils";
 
@@ -68,7 +68,7 @@ export interface LicenseKeySettingsProps {
   notice?: ReactNode;
   /**
    * "list" (default): every key as a row in a settings section. "featured": the first key large in its own card, with
-   * its eye, Copy and Regenerate icons in the field row and the usage meter in a side panel; any other keys follow as rows.
+   * its eye and Copy in the field row, Regenerate below it and the usage meter in a side panel; any other keys follow as rows.
    */
   layout?: "list" | "featured";
   /** Featured layout: the plan beside the status, e.g. "Pro lifetime". */
@@ -165,32 +165,17 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
     return [k.label, `Created ${shortDate(k.createdAt, locale)}`, expires ? `expires ${expires}` : "no expiry"].filter(Boolean).join(" · ");
   };
 
-  /** Regenerate as an icon in the key's own row, active keys only; it opens the confirm. */
-  const regen = (k: LicenseKey, size: "sm" | "lg") =>
+  /** Regenerate, under the field and away from Copy, active keys only; it opens the confirm. */
+  const regen = (k: LicenseKey) =>
     onRegenerate && k.status === "active" ? (
-      <Tooltip content="Regenerate">
-        <Button
-          variant="ghost"
-          size={size === "sm" ? "xs" : "sm"}
-          aria-label="Regenerate key"
-          icon={<RotateIcon />}
-          onClick={() => (setResult(null), setConfirm(k))}
-          className={cn("text-muted-foreground hover:text-foreground", size === "sm" ? "size-5 rounded-[5px] pointer-coarse:size-7" : "rounded-[8px]")}
-        />
-      </Tooltip>
+      <Button variant="ghost" size="xs" aria-label="Regenerate key" icon={<RotateIcon />} onClick={() => (setResult(null), setConfirm(k))} className="-mr-2 flex-none text-muted-foreground hover:text-foreground max-sm:-ml-2">
+        Regenerate
+      </Button>
     ) : null;
 
-  /** A key in a Secret Field with its row actions, or only its mask (and the actions) when it cannot be shown. */
-  const field = (k: LicenseKey, opts: { size: "sm" | "lg"; label: string; actions?: ReactNode; className?: string; maskClass?: string }) => {
-    if (!canSee(k))
-      return opts.actions ? (
-        <div className={cn("flex min-w-0 items-center gap-1", opts.maskClass)}>
-          <MaskedSecret parts={displayParts(k.display)} className="min-w-0 flex-1" />
-          {opts.actions}
-        </div>
-      ) : (
-        <MaskedSecret parts={displayParts(k.display)} className={opts.maskClass} />
-      );
+  /** A key in a Secret Field, or only its mask when it cannot be shown. */
+  const field = (k: LicenseKey, opts: { size: "sm" | "lg"; label: string; className?: string; maskClass?: string }) => {
+    if (!canSee(k)) return <MaskedSecret parts={displayParts(k.display)} className={opts.maskClass} />;
     const key = given(k);
     return (
       <SecretField
@@ -205,7 +190,6 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
         onRevealedChange={onShownChange(k)}
         onReveal={(cause) => onKeyRevealed?.(k.id, cause)}
         onCopy={() => onKeyRevealed?.(k.id, "copy")}
-        actions={opts.actions}
         className={opts.className}
       />
     );
@@ -217,12 +201,15 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
       <li key={k.id} className="rounded-lg border border-border p-3">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            {field(k, { size: "sm", label: k.label ? `${k.label} license key` : "License key", actions: regen(k, "sm"), className: "max-w-[22rem]", maskClass: "min-w-0 text-[13px]" })}
+            {field(k, { size: "sm", label: k.label ? `${k.label} license key` : "License key", className: "max-w-[22rem]", maskClass: "min-w-0 text-[13px]" })}
             <Badge tone={st.tone} size="sm" dot className="flex-none">
               {st.label}
             </Badge>
           </div>
-          <p className="mt-1.5 text-[12.5px] text-muted-foreground">{meta(k)}</p>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3">
+            <p className="text-[12.5px] text-muted-foreground">{meta(k)}</p>
+            {regen(k)}
+          </div>
         </div>
       </li>
     );
@@ -270,7 +257,7 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
     const k = lead;
     const st = STATUS[k.status];
     return (
-      <section aria-labelledby={`${uid}-t`} className="grid gap-4 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6 md:grid-cols-[minmax(0,1fr)_280px] md:gap-6">
+      <section aria-labelledby={`${uid}-t`} className={cn("grid gap-4 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6", usage && "md:grid-cols-[minmax(0,1fr)_280px] md:gap-6")}>
         <div className="flex min-w-0 flex-col gap-3.5">
           {notice}
           <div className="flex flex-wrap items-center gap-2">
@@ -290,15 +277,17 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
           {field(k, {
             size: "lg",
             label: "License key",
-            actions: regen(k, "lg"),
             className: "h-11 rounded-xl pl-3.5 text-[14px] sm:h-12 sm:pl-4 sm:text-[16px] pointer-coarse:h-12",
             maskClass: "flex h-11 items-center rounded-xl border border-border bg-muted/40 px-3.5 text-[14px] sm:h-12 sm:px-4 sm:text-[16px]",
           })}
           {resultLine}
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            {meta(k)}
-            {(description || hint) && <> · {hint ?? description}</>}
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 sm:flex-nowrap">
+            <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+              {meta(k)}
+              {(description || hint) && <> · {hint ?? description}</>}
+            </p>
+            {regen(k)}
+          </div>
           {rest.length > 0 && (
             <ul className="grid gap-3" aria-label="Other license keys">
               {rest.map(row)}
@@ -312,7 +301,7 @@ export function LicenseKeySettings({ keys, title = "License key", description, o
               <dl className="grid grid-cols-2 gap-3 border-t pt-3">
                 {usage.stats.map((x) => (
                   <div key={x.label} className="grid gap-0.5">
-                    <dt className="text-[11.5px] text-muted-foreground">{x.label}</dt>
+                    <dt className="text-[12px] text-muted-foreground">{x.label}</dt>
                     <dd className="text-[15px] font-semibold tabular-nums">{x.value}</dd>
                   </div>
                 ))}

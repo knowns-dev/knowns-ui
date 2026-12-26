@@ -12,9 +12,9 @@ import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { cellPlan, type ContextSegment } from "./context-utils";
 
 const CSS_TEXT = `
-@keyframes kncw-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes kn-cw-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 [data-kncw-cell] { transition: background-color var(--kn-dur-fast, 120ms) var(--kn-ease-out, cubic-bezier(.22, 1, .36, 1)), opacity var(--kn-dur-fast, 120ms) var(--kn-ease-out, cubic-bezier(.22, 1, .36, 1)); }
-[data-kncw-cell][data-busy="true"] { animation: kncw-shimmer 1s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite; }
+[data-kncw-cell][data-busy="true"] { animation: kn-cw-shimmer 1s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite; }
 @media (prefers-reduced-motion: reduce) {
   [data-kncw-cell] { transition: none !important; animation: none !important; }
 }
@@ -43,18 +43,21 @@ export function ContextCells({ segments, span, cellTokens, colors, limit, warnAt
   const fullCell = limit ? Math.floor((fullAt * limit) / cellTokens) : Infinity;
   const limitCell = limit ? Math.ceil(limit / cellTokens) : Infinity;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <style href="kncw" precedence="default">
         {CSS_TEXT}
       </style>
       <div
         aria-hidden="true"
-        className="grid grid-cols-[repeat(auto-fill,minmax(9px,1fr))] gap-[3px]"
-        onMouseOver={(e) => {
+        className="grid grid-cols-[repeat(auto-fill,minmax(9px,1fr))] gap-1"
+        onPointerOver={(e) => {
+          if (e.pointerType !== "mouse") return;
           const id = (e.target as HTMLElement).dataset?.seg;
           onHot(id || null);
         }}
-        onMouseLeave={() => onHot(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") onHot(null);
+        }}
       >
         {plan.map((c, i) => {
           const color = c.id ? colors.get(c.id) : undefined;

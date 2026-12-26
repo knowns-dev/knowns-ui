@@ -45,8 +45,19 @@ export interface FooterBentoNewsletter {
   note?: ReactNode;
   /** What to say once subscribed. Receives the trimmed email address. */
   successText?: (email: string) => ReactNode;
-  /** Send the address. Resolve on success; throw or return an error string on failure. */
+  /**
+   * Send the address. Resolve on success; throw or return an error string on failure. Return `false` when another
+   * step takes over (a sign-in dialog): the form stays as it is and claims nothing.
+   */
   onSubscribe?: (email: string) => unknown;
+}
+
+export interface FooterBentoHighlight {
+  label: string;
+  /** Links the line to its page. */
+  href?: string;
+  /** Quiet text at the end of the line, e.g. the version it came with. */
+  meta?: string;
 }
 
 export interface FooterBentoRelease {
@@ -58,8 +69,8 @@ export interface FooterBentoRelease {
   version: string;
   /** Release headline. */
   title: string;
-  /** Concise muted highlight lines (two read best). */
-  highlights?: string[];
+  /** Highlight lines: plain text (two read best), or items with a link and a version. */
+  highlights?: (string | FooterBentoHighlight)[];
   /** Destination for the bottom changelog link. */
   href?: string;
   /** Bottom link label. Default "Read the changelog". */
@@ -185,10 +196,13 @@ function NewsletterTile({ cfg }: { cfg: FooterBentoNewsletter }) {
       return;
     }
     const trimmed = email.trim();
-    setState("busy");
     setError(null);
     try {
-      const result = await cfg.onSubscribe?.(trimmed);
+      const answer = cfg.onSubscribe?.(trimmed);
+      if (answer === false) return setState("idle");
+      setState("busy");
+      const result = await answer;
+      if (result === false) return setState("idle");
       if (typeof result === "string" && result) {
         setError(result);
         setState("error");
@@ -499,9 +513,25 @@ export function FooterBento({
 
                   {release.highlights && release.highlights.length > 0 && (
                     <ul className="mt-2 space-y-1 text-[13.5px] leading-relaxed text-muted-foreground">
-                      {release.highlights.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
+                      {release.highlights.map((line) => {
+                        const item = typeof line === "string" ? { label: line } : line;
+                        return (
+                          <li key={item.href ?? item.label} className={item.meta ? "flex items-baseline justify-between gap-3" : undefined}>
+                            {item.href ? (
+                              <a
+                                href={item.href}
+                                onClick={(e) => onNavigate?.(item.href!, e)}
+                                className={cn("min-w-0 rounded-[6px] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:text-foreground", focusRing)}
+                              >
+                                {item.label}
+                              </a>
+                            ) : (
+                              item.label
+                            )}
+                            {item.meta && <span className="shrink-0 text-[12px] whitespace-nowrap tabular-nums">{item.meta}</span>}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>

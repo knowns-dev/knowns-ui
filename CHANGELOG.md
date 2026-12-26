@@ -2,6 +2,78 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.19.0 (2026-12-26)
+
+### Added
+
+- **Component Video skill**
+  Use knu-component-video to turn a real component into a short looping video. Write what a hand does (move, click, type, scroll, rest), and the recorder opens your running app and films it frame by frame at 60 fps, in light and dark. A checker flags a hand that rushes, flashes and a loop that jumps.
+- **Docs sidebar filters can search every section** `sidebar-docs`
+  A docs sidebar filter can now set `scope: "all"` to show every matching section as a collapsible tree of sections, categories and pages with counts while the section tabs step aside. The site's sidebar uses it for All, Free, Pro, New and Updated, so picking a filter shows the whole library at once instead of only the section that was open, and the chosen filter is remembered across page loads.
+- **Likes that answer and view counts on the Skills pages**
+  Liking a skill now answers at once: the heart pops, the count rolls, and a like that could not be saved goes back. Each skill also shows how often its page was opened. Only the total is kept, nothing about who looked.
+- **Math (LaTeX formulas)** `math`
+  Added the `math` item (`MathView`, `renderMath`, `findMath`, `inlineMathAt`, `blockMathAt`, `liftMath` and `remarkLiftedMath`) for rendering inline and display LaTeX formulas with lazily loaded KaTeX (HTML and accessible MathML) while keeping money, shell variables, escaped dollars, code and URLs as plain text.
+
+### Changed
+
+- **Booking Card asks for one thing at a time** `booking-card`
+  The card starts on the month alone. Pick a day and the month folds to its week, with the day's times under it; pick a time and it moves up to become the booking, with the repeat rule and the note below; confirm and everything folds around it, with a check where the clock was. The other days of the week stay one press away, and the chevron opens the month again. Every prop works as before. If you installed the old one: picking a time goes to the confirm step without pressing Continue, a card without `defaultDay` asks for a day instead of opening today, Repeat moved to the confirm step, the duration is a select, and the card is at most 440px wide (pass `className="max-w-none"` for the full width). The item no longer needs `segmented-control`.
+- **Call Overlay voice bars breathe while someone speaks** `call-overlay`
+  The five voice bars on the free call card now breathe while someone is speaking and stay still when nobody is, so the card reads as live without the Pro meter. The Pro layer still swaps them for a meter that follows the voice. The docs stage both overlays at product size, show an avatar and transcript in the main example, and add docking and accessibility notes. Free.
+- **Context Window layout, meter and ring polish** `context-window`
+  Context Window now sits on the card's 20px rails: the legend aligns both edges and keeps its numeric columns straight with an expanded file list, the bar runs in a recessed well with calibrated ticks, and the header stacks the action under the metric on narrow cards. The ring tooltip uses status ink that reads on its inverted surface, and hover highlights ignore touch.
+- **Every skill page now shows what the skill changes**
+  The last twelve skill pages now play a calm film too, among them Accessibility, Motion Tokens, Native Motion, Motion Audit and the CLI skill. Most use one small piece of UI without the skill, then the same again with it; four show the commands or the report that lead to the change. Where something is slowed down or simulated, the page says so.
+- **Five more skills show what they change**
+  The pages for Surface Theming, Route Motion, Kinetic Typography, Alignment and View Choreography now play a calm film: one small piece of UI used without the skill, then the same again with it. Light and dark each have their own.
+- **Free component pages open on the component**
+  A free component's page now says Free beside its title and has the install command right there: one tap copies it. The component comes first, and the description and "Used for" follow it. The sale bar is gone from free pages, and anything about Pro waits until after Installation. Pages about Pro items, and free pages with Pro variants, look as before.
+- **License key settings keep Regenerate away from Copy** `settings-license-key`
+  Regenerate is now a labelled button under the key instead of an icon beside Copy, in both layouts, and still asks first. Without `usage`, the featured card uses its full width. No prop changed, and the item no longer installs `tooltip`.
+- **Permission Request leads with the command and folds into a record** `permission-request`
+  The command now comes first, then why and what it risks, and the change stays folded under its own line until you press it (a destructive command starts open, and `defaultImpactOpen` sets it). Picking This session or Always marks the words of the command that would be remembered. Once decided, everything around the command folds away and one line stays: the command, a check where its prompt was, and the decision; press it to read the request again. The buttons are no longer pinned to the bottom of the view, where they could cover the command and the warning. Every prop works as before. If you installed the old one: a decided card is now one line high and holds a button, the scope rows are a segmented control whose full names are its accessible names, the run cost is text instead of a bar, and the item now installs `segmented-control` and no longer needs `code-block`.
+- **Permission Request polish** `permission-request`
+  Permission Request now has a larger agent tile with a model chip, icon risk badges, terminal-style command and impact frames with diff counts, a clearer run-cost bar, accent radio scope rows with keycaps, tinted notice and receipt states, and a destructive Run once button. On narrow cards the risk badge stacks under the reason so the heading stays on one line, the action footer sticks to the bottom of tall cards, and the cost bar stays neutral until it nears the budget. The expired demo state resolves immediately.
+- **Secret Field opens between its two ends** `secret-field`
+  Hold the eye and the last 4 characters slide out while the hidden middle opens in the gap; let go and every letter is a dot at once, then the last 4 slide back. A quick second press turns it round from where it is. Copied now shows beside the key where there is room, a loading key breathes, and a key that can't be shown, loaded or copied says so in the field instead of only to a screen reader. In a narrow field the dots give way before the prefix. Every prop works as before. If you installed the old one: the mask's dots are larger and drawn one character wide, `copiedLabel` and `unavailableLabel` are now visible text, and a revealed key is split into three spans, so a test that looks for the whole key in one element needs its container instead.
+- **Setup Wizard folds into its own receipt** `setup-wizard`
+  A finished step now folds into one line that keeps the answer, and any line opens again to change it. After a change, Next checks the steps already answered and stops at the first one that needs attention. Steps take an optional `summary` for that line, and the folded lines are the review. Next now stands first in the row on every step, and Back appears after it from the second step on. Every existing prop works as before. If you installed the old one: an opened step now stays mounted after it folds, so what people typed is kept, input ids must be unique across steps, and an effect in a step keeps running after it folds. The numbered circles are gone, so tests that look for them need a change.
+- **Token Stream keeps its newest words warm** `token-stream`
+  A new word now rises into place on a soft wash that fades over the last four words and moves on as the next ones land; when the stream waits, it stays where it stopped. The caret glides along the line instead of jumping, and never moves the text. Long replies are much lighter: only the last words are elements, the rest is plain text. Every prop works as before, and `trail={false}` turns the wash off. If you installed the old one: the wash is on by default and takes the colour of your text (`--kn-tok-tint` sets another), each word is an element instead of each token, words already there when it first renders no longer fade in unless `streaming` is set, and the item now needs `motion`.
+- **Uploader opens a seat for every file you hold over it** `uploader`
+  The large empty drop area is now one row at the top of a card that takes a drop anywhere. Files held over it open an empty seat each, and when you let go they fly from the pointer into their seats and become rows. Progress is a line under the row: it stays red where a failure stopped it, next to a Retry button with its name on it. Every prop works as before. If you installed the old one: the card is shorter when empty, rows are lines of one card instead of separate cards, `UploadBadge` is a small sheet of paper instead of a coloured tile, and focus moves to the next row after Remove.
+
+### Fixed
+
+- **Call Overlay keeps End and Discard pinned right** `call-overlay`
+  End in Call Overlay and Discard in Recording Overlay stay pinned to the right of the control row when a host adds more controls, such as the Pro device picker, so they no longer wrap under the toggles. The controls row uses a tighter gap. Free.
+- **Dialog keeps its layout while it closes** `dialog`
+  For the 120ms a Dialog takes to fade out, its header, body and footer jumped side by side. They now stay stacked until it is gone. Every block that opens a Dialog gets this too once you update `dialog`. Free.
+- **Model logos no longer add hidden text** `knowns-icons`
+  Each model logo carried its maker's name as a hidden title, so a control that reads its own label said "ClaudeOpus 5.5", and in Setup Wizard the answer did not travel up to its line. Logos are now plain decoration, hidden from screen readers. If you show a logo with no name beside it, label the element around it.
+- **Motion Audit search for ease-in runs**
+  The second search in knu-motion-audit stopped with a ripgrep error, because it looks ahead and needs `rg -nP`. It now runs, and all five searches were tried on a sample with known faults.
+- **Secret Field copies a fetched key in Safari** `secret-field`
+  With `load`, Copy now starts the clipboard write during the press and the key follows, because Safari blocks a write that starts after a request. `writeClipboard` in the shared utils takes a promise for this; plain text works as before.
+- **The CLI's --yes sets up a new project without asking**
+  `npx knowns-ui@latest add <item> --yes` in a project without `components.json` stopped at shadcn's questions, so it failed in CI and for coding agents. It now takes shadcn's defaults. Two more fixes for a new project: `add --path` no longer reaches shadcn's setup, where `-p` means a preset, and `init -b radix` keeps its value.
+
+### Pro
+
+- Agent Council (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-council
+- Agent Shift (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-shift
+- Chunk Inspector (Pro): https://ui.knowns.dev/changelog#0.19.0-chunk-inspector
+- Confirm the verdict in Agent Council (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-council-decision
+- LaTeX formulas for Rich Editor (Pro): https://ui.knowns.dev/changelog#0.19.0-rich-editor-math
+- Quick Task (Pro): https://ui.knowns.dev/changelog#0.19.0-quick-task
+- Rule Builder (Pro): https://ui.knowns.dev/changelog#0.19.0-rule-builder
+- Agent Comment Thread (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-comment-thread
+- Agent Policy keeps the verdict in view (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-policy-layout
+- Context Compactor readout and meter polish (Pro): https://ui.knowns.dev/changelog#0.19.0-context-compactor-polish
+- Table Query Builder fields can show a unit (Pro): https://ui.knowns.dev/changelog#0.19.0-table-query-builder-units
+- Agent Shift keeps ticking and keeps its names (Pro): https://ui.knowns.dev/changelog#0.19.0-agent-shift-clock
+
 ## 0.18.0 (2026-12-23)
 
 ### Added

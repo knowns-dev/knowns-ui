@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="call-overlay" type="ui" title="Call overlay" description="A call and recording overlay for AI voice apps, built on live-activity: connecting, live, on hold, muted, recording and ended in a collapsed pill with a timer, mute and end, opening into a card with who is speaking, hold, record and a confirmed end. A recording variant has pause, stop and discard. Controlled; bring your own timer and audio." */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { SwapText } from "@/registry/knowns/lib/knowns/motion";
 import { Button } from "../button";
@@ -45,12 +45,23 @@ export function AgentTile({ name, accent, className }: { name: string; accent?: 
   );
 }
 
-/** Five still bars that say "someone is speaking". They do not move: the Pro layer swaps in a meter that follows the voice. */
+/** Five bars that breathe while someone is speaking. The Pro layer swaps them for a meter that follows the voice. */
+const VB_CSS = `
+@keyframes kn-vb { 0%, 100% { transform: scaleY(var(--knvb-h)); } 50% { transform: scaleY(calc(var(--knvb-h) * 0.38)); } }
+.kn-vb { animation: kn-vb var(--knvb-dur, 1.15s) var(--kn-ease-inout, cubic-bezier(0.65, 0, 0.35, 1)) infinite; animation-delay: calc(var(--knvb-i, 0) * var(--kn-dur-fast) * -1); }
+`;
 export function VoiceBars({ active = false, className }: { active?: boolean; className?: string }) {
   return (
     <span aria-hidden="true" className={cn("inline-flex h-4 flex-none items-center gap-0.5", className)}>
+      <style href="kn-vb" precedence="default">
+        {VB_CSS}
+      </style>
       {[0.45, 0.8, 0.55, 1, 0.6].map((h, i) => (
-        <span key={i} className={cn("h-full w-[3px] rounded-full transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", active ? "bg-[color:var(--kn-accent,var(--primary))]" : "bg-muted-foreground/35")} style={{ transform: `scaleY(${h})` }} />
+        <span
+          key={i}
+          className={cn("h-full w-[3px] rounded-full transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out)", active ? "bg-[color:var(--kn-accent,var(--primary))] kn-vb" : "bg-muted-foreground/35")}
+          style={{ "--knvb-h": h, "--knvb-i": i, transform: `scaleY(${h})` } as CSSProperties}
+        />
       ))}
     </span>
   );
@@ -237,7 +248,7 @@ export function CallOverlay({ name, avatar, status, muted = false, onMutedChange
               </div>
             </div>
           ) : (
-            <div role="group" aria-label="Call controls" className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Call controls" className="flex flex-wrap items-center gap-1.5">
               <Control label={muted ? "Unmute" : "Mute"} icon={muted ? <MicOffGlyph /> : <MicGlyph />} pressed={muted} disabled={ended} onClick={toggleMute}>
                 {muted ? "Unmute" : "Mute"}
               </Control>
@@ -248,10 +259,11 @@ export function CallOverlay({ name, avatar, status, muted = false, onMutedChange
               <Control label={recording ? "Stop recording" : "Record"} icon={<RecordGlyph />} pressed={recording} disabled={!live} onClick={() => onRecordingChange?.(!recording)}>
                 {recording ? "Stop" : "Rec"}
               </Control>
-              <span className="min-w-2 flex-1" />
-              <Control label="End call" icon={<PhoneEndGlyph />} variant="destructive" disabled={ended} onClick={askEnd}>
-                End
-              </Control>
+              <span className="ml-auto flex items-center">
+                <Control label="End call" icon={<PhoneEndGlyph />} variant="destructive" disabled={ended} onClick={askEnd}>
+                  End
+                </Control>
+              </span>
             </div>
           )}
         </div>
@@ -359,17 +371,18 @@ export function RecordingOverlay({ title = "Recording", paused = false, onPaused
               </div>
             </div>
           ) : (
-            <div role="group" aria-label="Recording controls" className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Recording controls" className="flex flex-wrap items-center gap-1.5">
               <Control label={paused ? "Resume" : "Pause"} icon={paused ? <PlayGlyph /> : <PauseGlyph />} onClick={() => onPausedChange?.(!paused)}>
                 {paused ? "Resume" : "Pause"}
               </Control>
               <Control label="Stop" icon={<StopGlyph />} variant="primary" onClick={onStop}>
                 Stop
               </Control>
-              <span className="min-w-2 flex-1" />
-              <Control label="Discard" icon={<TrashGlyph />} variant="ghost" onClick={() => setConfirming(true)}>
-                Discard
-              </Control>
+              <span className="ml-auto flex items-center">
+                <Control label="Discard" icon={<TrashGlyph />} variant="ghost" onClick={() => setConfirming(true)}>
+                  Discard
+                </Control>
+              </span>
             </div>
           )}
         </div>

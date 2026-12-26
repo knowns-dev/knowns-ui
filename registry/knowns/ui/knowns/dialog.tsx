@@ -96,7 +96,7 @@ export function Dialog({
         if (e.target === e.currentTarget) onOpenChange(false);
       }}
       className={cn(
-        "m-auto w-[calc(100%-2rem)] overflow-visible rounded-2xl border bg-popover p-0 text-[13.5px] open:flex open:flex-col text-popover-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)]",
+        "m-auto w-[calc(100%-2rem)] overflow-visible rounded-2xl border bg-popover p-0 text-[13.5px] open:flex flex-col text-popover-foreground shadow-[0_24px_64px_-16px_rgb(0_0_0/0.35)]",
         "backdrop:bg-black/40 backdrop:backdrop-blur-[2px]",
         size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-2xl" : "max-w-md",
         sheet && [

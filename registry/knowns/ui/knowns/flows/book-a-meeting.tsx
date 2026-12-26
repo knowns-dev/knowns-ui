@@ -133,7 +133,7 @@ export function BookAMeetingFlow({ getSlots, title, description, durations, defa
             }}
           />
           {onRequestTime && (
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/75 pt-3">
+            <div className="mx-auto flex w-full max-w-[440px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4">
               <span className="min-w-0 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">None of these times work?</span>
               <Button
                 variant="secondary"

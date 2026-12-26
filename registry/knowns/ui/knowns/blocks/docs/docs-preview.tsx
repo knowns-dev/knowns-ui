@@ -875,7 +875,7 @@ export function DocsPreview({
         {/* The preview stays mounted on the Code tab (live demos keep their state); the code mounts on first use. */}
         <div
           data-kn-m=""
-          className={cn("grid", full && "min-h-0 flex-1 grid-rows-[minmax(100%,auto)] overflow-auto", fitRows && "overflow-hidden", fitRows && fitAnimate && ROWS)}
+          className={cn("grid", full && "min-h-0 flex-1 grid-rows-[minmax(100%,auto)] overflow-auto", fitRows && "overflow-clip", fitRows && fitAnimate && ROWS)}
           style={fitRows ? { gridTemplateRows: fitRows } : undefined}
         >
           <div

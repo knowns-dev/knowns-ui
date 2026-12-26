@@ -24,7 +24,7 @@ const RULES: [RegExp, string][] = [
   [/antigravity/i, "antigravity"],
 ];
 
-/** Provider logo for a model name such as "Sonnet 5.5" or "GPT-5", or null if unknown. */
+/** Provider logo for a model name such as "Sonnet 5.5" or "GPT-5", or null if unknown. Decorative: write the name beside it, or label the element around it. */
 export function modelIcon(model?: string): ReactNode | null {
   if (!model) return null;
   const hit = RULES.find(([re]) => re.test(model));
@@ -40,5 +40,5 @@ export const scopeSvgIds = (svg: string, scope: string) => svg.replace(/(id="|ur
 function ModelLogo({ svg }: { svg: string }) {
   const scope = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   // Trusted, bundled SVG markup - inlined so monochrome logos follow currentColor.
-  return <span className={LOGO} dangerouslySetInnerHTML={{ __html: scopeSvgIds(svg, scope) }} />;
+  return <span aria-hidden="true" className={LOGO} dangerouslySetInnerHTML={{ __html: scopeSvgIds(svg, scope) }} />;
 }

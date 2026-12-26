@@ -62,8 +62,24 @@ export function localRect(el: Element, root: HTMLElement) {
  * Put text on the clipboard. Uses the async Clipboard API where the page allows it (HTTPS or localhost), and
  * falls back to a hidden textarea + execCommand("copy") on plain-HTTP pages and older browsers, where
  * navigator.clipboard is missing. Rejects when both fail, so callers keep their "blocked" branch.
+ *
+ * Text that has to be fetched first goes in as a promise, passed straight from the press: Safari only lets a page
+ * write during the press itself, so the write starts at once and the text follows. If the promise rejects, nothing is
+ * written and that error comes back.
  */
-export async function writeClipboard(text: string): Promise<void> {
+export async function writeClipboard(source: string | Promise<string>): Promise<void> {
+  if (typeof source !== "string" && typeof navigator !== "undefined" && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    const blob = source.then((t) => new Blob([t], { type: "text/plain" }));
+    blob.catch(() => {}); // reported by the await below
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return;
+    } catch {
+      /* the text did not come, or this browser takes no promise here: the await below tells which */
+    }
+  }
+  // No await for a plain string: it is written in the same tick as the press.
+  const text = typeof source === "string" ? source : await source;
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

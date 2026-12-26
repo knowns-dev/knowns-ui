@@ -34,3 +34,32 @@ export const stepCaption = (index: number, count: number, hasReview: boolean) =>
 
 /** The URL value for a screen: the step's id, or null on the review screen (it has no id of its own). */
 export const paramForStepId = (ids: readonly string[], index: number): string | null => ids[index] ?? null;
+
+/** What a line says about its step: not reached yet, open now, answered, or passed over with Skip. */
+export type LineState = "ahead" | "open" | "done" | "skipped";
+
+/** Which steps the person has answered or skipped so far, by step id. */
+export type Answers = Readonly<Record<string, "done" | "skipped">>;
+
+/**
+ * The state of step `at` while `index` is open. A step before the open one counts as done even when it was not
+ * answered here (a setup resumed on a later step); one after it keeps its answer when the person went back.
+ */
+export function lineState(at: number, index: number, id: string, answers: Answers): LineState {
+  if (at === index) return "open";
+  return answers[id] ?? (at < index ? "done" : "ahead");
+}
+
+/** What a line reads when its summary is empty. */
+export const NOT_SET = "Not set";
+
+/**
+ * The words on a finished line. No `summary` prop reads "Done"; a summary that is empty (null, false or "") reads
+ * "Not set", so a line never claims an answer that is not there.
+ */
+export function lineAnswer<T>(state: LineState, summary: T | undefined): T | string | null {
+  if (state === "skipped") return "Skipped";
+  if (state !== "done") return null;
+  if (summary === undefined) return "Done";
+  return summary === null || summary === false || summary === "" ? NOT_SET : summary;
+}

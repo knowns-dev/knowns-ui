@@ -46,6 +46,17 @@ export function splitSecret(value: string, { prefix = "auto", end = VISIBLE_END 
   return { head, hidden: keep ? body.slice(0, -keep) : body, tail: keep ? body.slice(-keep) : "" };
 }
 
+/**
+ * A secret about to be shown, cut where its mask is cut, so the head and the tail on screen are the same objects
+ * before and after. Parts that do not fit the secret (a stored prefix that changed) are dropped and it opens whole.
+ */
+export function openParts(secret: string, { head, tail }: Pick<SecretParts, "head" | "tail">): SecretParts {
+  const h = secret.startsWith(head) ? head : "";
+  const t = secret.endsWith(tail) ? tail : "";
+  if (h.length + t.length >= secret.length) return { head: "", hidden: secret, tail: "" };
+  return { head: h, hidden: secret.slice(h.length, secret.length - t.length), tail: t };
+}
+
 /** The masked text: the head, a fixed run of dots and the tail, e.g. "kn_live_••••••••38f2". */
 export function maskedText(parts: SecretParts, dots = MASK_DOTS): string {
   return `${parts.head}${"•".repeat(Math.max(1, dots))}${parts.tail}`;

@@ -29,7 +29,7 @@ export function scopeCopy(scope: PermissionScope, pattern?: string): LevelCopy {
   if (!pattern) return SCOPE_COPY[scope];
   if (scope === "session") return { label: `Allow ${pattern} this session`, explain: `${pattern} is allowed until this run ends.` };
   if (scope === "always") return { label: `Always allow ${pattern}`, explain: `${pattern} is allowed from now on, and waits in the autonomy settings.` };
-  return { label: `Run once`, explain: `Just this call. ${pattern} is not stored, and it asks again next time.` };
+  return { label: `Run once`, explain: SCOPE_COPY.once.explain };
 }
 
 /**
@@ -41,6 +41,12 @@ export function commandPattern(command: string): string {
   const words = head.split(/\s+/).filter((w) => /^[a-z][a-z0-9:_-]*$/i.test(w));
   const pattern = words.slice(0, 2).join(" ");
   return pattern || command.trim() || "this command";
+}
+
+/** The command cut after its pattern, so those words can be marked in place: ["pnpm install", " -w"]. No match: ["", command]. */
+export function splitPattern(command: string, pattern: string): [kept: string, rest: string] {
+  const next = command.charAt(pattern.length);
+  return pattern && command.startsWith(pattern) && (next === "" || /\s/.test(next)) ? [pattern, command.slice(pattern.length)] : ["", command];
 }
 
 /** The risk pill, in the one vocabulary the card and its demos share: needs review, destructive, allowed by pattern. */

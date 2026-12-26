@@ -38,6 +38,10 @@ interface Common {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   align?: "start" | "center" | "end";
+  /** Shown in the pill instead of its own summary, such as a day with its weekday. */
+  display?: ReactNode;
+  /** Said after the label instead of the summary: pass it with `display`, so the name matches what is seen. */
+  spoken?: string;
   className?: string;
 }
 
@@ -78,18 +82,18 @@ const SIZE = { sm: "h-6 gap-1 px-2 text-[12px]", md: "h-7 gap-1.5 px-2.5 text-[1
 const ROW = "flex h-8 cursor-default items-center gap-2 rounded-[7px] px-2 text-[13px] [&_svg]:size-3.5 [&_svg]:flex-none";
 const ACTIVE = "bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)]";
 
-function Pill({ label, summary, lead, empty, late, size = "md", iconOnly, disabled, className, ...rest }: { label: string; summary: string; lead?: ReactNode; empty: boolean; late?: boolean; size?: "sm" | "md"; iconOnly?: boolean; disabled?: boolean; className?: string } & Record<string, unknown>) {
+function Pill({ label, summary, display, spoken, lead, empty, late, size = "md", iconOnly, disabled, className, ...rest }: { label: string; summary: string; display?: ReactNode; spoken?: string; lead?: ReactNode; empty: boolean; late?: boolean; size?: "sm" | "md"; iconOnly?: boolean; disabled?: boolean; className?: string } & Record<string, unknown>) {
   return (
     <button
       type="button"
       disabled={disabled}
-      aria-label={`${label}: ${empty ? "none" : summary}`}
+      aria-label={`${label}: ${spoken ?? (empty ? "none" : summary)}`}
       data-pill={label}
       {...rest}
       className={cn(
         "inline-flex max-w-56 flex-none items-center rounded-full bg-card text-foreground shadow-[0_0_0_1px_var(--border)] transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) hover:bg-[color-mix(in_srgb,var(--foreground)_5%,var(--card))] disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-[color-mix(in_srgb,var(--foreground)_6%,var(--card))] [&_svg]:size-3.5 [&_svg]:flex-none",
         SIZE[size],
-        empty && "text-muted-foreground",
+        empty && display === undefined && "text-muted-foreground",
         late && "text-red-700 dark:text-red-300",
         iconOnly && empty && "w-7 justify-center px-0",
         focusRing,
@@ -97,7 +101,7 @@ function Pill({ label, summary, lead, empty, late, size = "md", iconOnly, disabl
       )}
     >
       {lead && <span className="grid size-3.5 flex-none place-items-center [&>*]:max-h-full [&>*]:max-w-full">{lead}</span>}
-      {!(iconOnly && empty) && <span className="min-w-0 truncate">{summary}</span>}
+      {!(iconOnly && empty) && <span className="min-w-0 truncate">{display ?? summary}</span>}
     </button>
   );
 }
@@ -179,7 +183,7 @@ function OptionsPicker(p: PillOptionsProps) {
       aria-label={label}
       align={align}
       className="w-64 p-1.5"
-      trigger={<Pill ref={trigger} label={label} summary={summary} lead={chosen?.icon ?? icon} empty={value.length === 0} size={size} iconOnly={iconOnly} disabled={disabled} className={className} />}
+      trigger={<Pill ref={trigger} label={label} summary={summary} display={p.display} spoken={p.spoken} lead={chosen?.icon ?? icon} empty={value.length === 0} size={size} iconOnly={iconOnly} disabled={disabled} className={className} />}
     >
       <input
         type="text"
@@ -273,7 +277,7 @@ function DatePicker(p: PillDateProps) {
       aria-label={label}
       align={align}
       className="w-auto p-1.5"
-      trigger={<Pill ref={trigger} label={label} summary={summary} lead={icon} empty={value === null} late={late} size={size} iconOnly={iconOnly} disabled={disabled} className={className} />}
+      trigger={<Pill ref={trigger} label={label} summary={summary} display={p.display} spoken={p.spoken} lead={icon} empty={value === null} late={late} size={size} iconOnly={iconOnly} disabled={disabled} className={className} />}
     >
       {presets.length > 0 && (
         <div role="group" aria-label="Quick picks" className="flex flex-col">

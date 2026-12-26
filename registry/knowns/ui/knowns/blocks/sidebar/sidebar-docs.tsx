@@ -67,6 +67,8 @@ export interface DocsFilter {
   expand?: boolean;
   /** A colour dot in the More menu. */
   dot?: string;
+  /** "all" shows every matching section stacked (flat layout) instead of only the picked section. Default "section". */
+  scope?: "section" | "all";
 }
 
 type LinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; "aria-current"?: "page" }>;
@@ -331,20 +333,23 @@ const FLAT_ROW =
 function FlatPage({ p, current, mark, LinkAs, className }: { p: DocsPage; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a"; className?: string }) {
   return (
     <LinkAs href={p.href} aria-current={current === p.id ? "page" : undefined} className={cn(FLAT_ROW, className)}>
-      <span className="min-w-0 truncate">{p.label}</span>
+      <span className="min-w-0 truncate" title={p.label}>
+        {p.label}
+      </span>
       {p.soon ? <SoonBadge /> : mark(p)}
     </LinkAs>
   );
 }
 
 /** A group in the flat layout: its row, then its pages on a tree line while open. */
-function FlatGroup({ group, gkey, open, onToggle, current, mark, LinkAs }: { group: DocsGroup; gkey: string; open: boolean; onToggle: () => void; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a" }) {
+function FlatGroup({ group, gkey, open, onToggle, current, mark, LinkAs, className }: { group: DocsGroup; gkey: string; open: boolean; onToggle: () => void; current: string; mark: (p: DocsPage) => ReactNode; LinkAs: LinkComponent | "a"; className?: string }) {
   const id = idFor(gkey);
   const pages = soonLast(group.pages);
   return (
     <li data-group={group.id}>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className={cn(FLAT_ROW, "w-full text-left")}>
-        <span className="min-w-0 truncate">{group.label}</span>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className={cn(FLAT_ROW, "w-full text-left", className)}>
+        <Chevron open={open} className="-ml-0.5" />
+        <span className="min-w-0 flex-1 truncate">{group.label}</span>
         <Pill n={liveCount(group.pages)} />
       </button>
       <Collapse id={id} open={open}>
@@ -366,6 +371,108 @@ function FlatGroup({ group, gkey, open, onToggle, current, mark, LinkAs }: { gro
         </ul>
       </Collapse>
     </li>
+  );
+}
+
+/** Filtered results in the flat layout: every matching section as a collapsible tree of categories and pages. */
+function FlatTree({
+  sections,
+  current,
+  mark,
+  LinkAs,
+  isOpen,
+  onToggle,
+}: {
+  sections: DocsSection[];
+  current: string;
+  mark: (p: DocsPage) => ReactNode;
+  LinkAs: LinkComponent | "a";
+  isOpen: (key: string) => boolean;
+  onToggle: (key: string) => void;
+}) {
+  const sectionClass =
+    "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-foreground outline-none hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] focus-visible:ring-2 focus-visible:ring-ring/50 aria-[current=page]:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]";
+  const categoryClass =
+    "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-[12.5px] font-medium text-muted-foreground outline-none hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-[current=page]:bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] aria-[current=page]:text-foreground";
+  const branch = "ml-3 flex flex-col gap-2 border-l pl-2 pt-1 [border-color:color-mix(in_srgb,var(--foreground)_12%,transparent)]";
+  return (
+    <div className="flex flex-col gap-3 pt-0.5">
+      {sections.map((s) => {
+        const sid = idFor(s.id);
+        const sOpen = isOpen(s.id);
+        const sHead = (
+          <>
+            <span className="min-w-0 flex-1 truncate">{s.label}</span>
+            <Pill n={liveCount(pagesOf(s))} />
+          </>
+        );
+        return (
+          <div key={s.id} className="flex flex-col">
+            <div className="flex items-center gap-0.5">
+              <FoldButton open={sOpen} label={s.label} controls={sid} onToggle={() => onToggle(s.id)} />
+              {s.href ? (
+                <LinkAs href={s.href} aria-current={current === s.id ? "page" : undefined} className={sectionClass}>
+                  {sHead}
+                </LinkAs>
+              ) : (
+                <span className={sectionClass}>{sHead}</span>
+              )}
+            </div>
+            <Collapse id={sid} open={sOpen}>
+              <div className={branch}>
+                {s.pages && s.pages.length > 0 && (
+                  <ul className="flex flex-col gap-px">
+                    {soonLast(s.pages).map((p) => (
+                      <li key={p.id}>
+                        <FlatPage p={p} current={current} mark={mark} LinkAs={LinkAs} className="px-2" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {s.categories?.map((c) => {
+                  const key = `${s.id}/${c.id}`;
+                  const cid = idFor(key);
+                  const cOpen = isOpen(key);
+                  const cHead = (
+                    <>
+                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                      <Pill n={liveCount(categoryPages(c))} />
+                    </>
+                  );
+                  return (
+                    <div key={c.id} className="flex flex-col">
+                      <div className="flex items-center gap-0.5">
+                        <FoldButton open={cOpen} label={c.label} controls={cid} onToggle={() => onToggle(key)} />
+                        {c.href ? (
+                          <LinkAs href={c.href} aria-current={current === c.id ? "page" : undefined} className={categoryClass}>
+                            {cHead}
+                          </LinkAs>
+                        ) : (
+                          <span className={categoryClass}>{cHead}</span>
+                        )}
+                      </div>
+                      <Collapse id={cid} open={cOpen}>
+                        <ul className="ml-3 flex flex-col gap-px border-l pl-2 pt-1 [border-color:color-mix(in_srgb,var(--foreground)_12%,transparent)]">
+                          {soonLast(c.pages).map((p) => (
+                            <li key={p.id}>
+                              <FlatPage p={p} current={current} mark={mark} LinkAs={LinkAs} className="px-2" />
+                            </li>
+                          ))}
+                          {c.groups?.map((g) => {
+                            const gkey = `${key}/${g.id}`;
+                            return <FlatGroup key={g.id} group={g} gkey={gkey} open={isOpen(gkey)} onToggle={() => onToggle(gkey)} current={current} mark={mark} LinkAs={LinkAs} className="px-2" />;
+                          })}
+                        </ul>
+                      </Collapse>
+                    </div>
+                  );
+                })}
+              </div>
+            </Collapse>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -440,7 +547,27 @@ export function DocsSidebar({
 
   const active = filters.find((f) => f.id === filterId);
   const visible = active ? filterSections(sections, active.match) : sections;
+  // A filter can search every section at once; the flat section tabs only browse one section.
+  const globalFilter = flat && active?.scope === "all";
+  const shown = globalFilter ? visible : visible.filter((s) => s.id === shownSection);
   const isOpen = (key: string) => Boolean(active?.expand) || open.has(key);
+  // Filtered results are a tree: every branch starts open, changing the filter starts fresh, and closed branches are remembered.
+  const treeKey = storageKey ? `${storageKey}:filter-tree` : undefined;
+  const [treeClosed, setTreeClosed] = useState<Set<string>>(() => new Set(loadJSON<string[] | null>(treeKey, null) ?? []));
+  const [treeFor, setTreeFor] = useState(filterId);
+  if (treeFor !== filterId) {
+    setTreeFor(filterId);
+    setTreeClosed(new Set());
+  }
+  useEffect(() => saveJSON(treeKey, [...treeClosed]), [treeClosed, treeKey]);
+  const treeOpen = (key: string) => !treeClosed.has(key);
+  const toggleTree = (key: string) =>
+    setTreeClosed((cur) => {
+      const n = new Set(cur);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   const mark = renderMark ?? ((p: DocsPage) => <DocsMark page={p} />);
   const chipList = filters.slice(0, chips);
   const more = filters.slice(chips);
@@ -472,7 +599,7 @@ export function DocsSidebar({
               )}
             </div>
           )}
-          {flat && sections.length > 1 && (
+          {flat && !globalFilter && sections.length > 1 && (
             <SegmentedControl
               role="tablist"
               aria-label="Sections"
@@ -510,10 +637,15 @@ export function DocsSidebar({
 
       <nav ref={navRef} aria-label={label} className={cn("kn-scroll-auto min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 pb-3", flat && "max-md:flex-none max-md:overflow-visible")}>
         {flat ? (
-          <div className="flex flex-col gap-4 pt-0.5">
-            {visible
-              .filter((s) => s.id === shownSection)
-              .map((s) => (
+          globalFilter ? (
+            shown.length ? (
+              <FlatTree sections={shown} current={current} mark={mark} LinkAs={LinkAs} isOpen={treeOpen} onToggle={toggleTree} />
+            ) : (
+              <p className="px-3 py-6 text-center text-[12.5px] text-muted-foreground">{emptyText}</p>
+            )
+          ) : (
+            <div className="flex flex-col gap-4 pt-0.5">
+              {shown.map((s) => (
                 <div key={s.id} role="tabpanel" id={`${idFor(s.id)}-panel`} aria-labelledby={`${idFor(s.id)}-tab`} className="flex flex-col gap-4">
                   {s.pages && s.pages.length > 0 && (
                     <ul className="flex flex-col gap-px">
@@ -558,8 +690,9 @@ export function DocsSidebar({
                   })}
                 </div>
               ))}
-            {!visible.some((s) => s.id === shownSection) && <p className="px-3 py-6 text-center text-[12.5px] text-muted-foreground">{emptyText}</p>}
-          </div>
+              {!shown.length && <p className="px-3 py-6 text-center text-[12.5px] text-muted-foreground">{emptyText}</p>}
+            </div>
+          )
         ) : (
         <div className="flex flex-col gap-3">
           {visible.map((s) => {

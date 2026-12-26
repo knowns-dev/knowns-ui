@@ -3,7 +3,7 @@ name: knu-motion-audit
 description: Pre-ship motion review with a static sweep, a 16-point diff checklist, a findings table, severity tiers, and an interruptibility stress test. Use when reviewing a PR, auditing existing UI animations, debugging janky transitions, or running a pre-ship motion check.
 version: 1.0.0
 metadata:
-  updatedAt: "2026-12-23"
+  updatedAt: "2026-12-26"
 ---
 
 # Motion Audit
@@ -19,7 +19,7 @@ Grep changed component files for the highest-signal motion bugs:
 rg -n "transition-all|duration-(75|100|150|200|300|500|700|1000)" src/ components/
 
 # 2. Banned ease-in or inline cubic-bezier literals
-rg -n "ease-in(?!-out)|cubic-bezier\(" src/ components/
+rg -nP "ease-in(?!-out)|cubic-bezier\(" src/ components/
 
 # 3. Layout-thrashing transition properties
 rg -n "transition-\[(?:[^\]]*,)?(?:height|width|top|left|right|bottom|margin|padding)" src/ components/

@@ -72,12 +72,19 @@ const STATE_TONE: Record<ContextState, string> = {
   full: "text-red-600 dark:text-red-400",
   over: "text-red-600 dark:text-red-400",
 };
+/** The tooltip sits on the inverted foreground surface, so status ink flips with it. */
+const TOOLTIP_TONE: Record<ContextState, string> = {
+  ok: "",
+  warn: "text-amber-300 dark:text-amber-800",
+  full: "text-red-300 dark:text-red-800",
+  over: "text-red-300 dark:text-red-800",
+};
 /** Bar motion: a state flip fades its words in (120ms); the history segment shimmers while compacting, the only loop. */
 const BAR_CSS = `
-@keyframes kncw-fade { from { opacity: 0; } }
-.kncw-fade { animation: kncw-fade var(--kn-dur-fast, 120ms) var(--kn-ease-out, cubic-bezier(.22, 1, .36, 1)) both; }
-@keyframes kncw-bar-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-[data-kncw-busy="true"] { animation: kncw-bar-shimmer 1s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite; }
+@keyframes kn-cw-fade { from { opacity: 0; } }
+.kncw-fade { animation: kn-cw-fade var(--kn-dur-fast, 120ms) var(--kn-ease-out, cubic-bezier(.22, 1, .36, 1)) both; }
+@keyframes kn-cw-bar-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+[data-kncw-busy="true"] { animation: kn-cw-bar-shimmer 1s var(--kn-ease-inout, cubic-bezier(.65, 0, .35, 1)) infinite; }
 @media (prefers-reduced-motion: reduce) { .kncw-fade, [data-kncw-busy="true"] { animation: none !important; } }
 `;
 const HATCH = (c: string) => `repeating-linear-gradient(135deg, color-mix(in srgb, ${c} 55%, transparent) 0 3px, color-mix(in srgb, ${c} 18%, transparent) 3px 6px)`;
@@ -161,36 +168,33 @@ export function ContextWindow(props: ContextWindowProps) {
     ));
 
   return (
-    <section aria-labelledby={titleId} className={cn("@container flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-foreground", className)}>
-      <div className="flex items-start justify-between gap-3">
+    <section aria-labelledby={titleId} className={cn("@container flex flex-col rounded-2xl border border-border bg-card px-5 py-4 text-foreground", className)}>
+      <div className="flex flex-col gap-3 @sm:flex-row @sm:items-start @sm:justify-between">
         <div className="min-w-0">
-          <div id={titleId} className="flex min-h-7 items-center text-[13px] font-medium text-muted-foreground">
-            {/* One inline run inside the 28px header row, so the space before the model is kept. */}
-            <span>
-              {title}
-              {model && <span className="text-muted-foreground"> · {model}</span>}
-            </span>
+          <div id={titleId} className="flex min-h-7 items-center gap-1.5 text-[13px] leading-5">
+            <span className="truncate font-medium text-foreground">{title}</span>
+            {model && <span className="truncate text-[12.5px] font-normal text-muted-foreground">· {model}</span>}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 tabular-nums">
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 tabular-nums">
             {limit ? (
               <>
-                <span className={cn("text-[28px] font-semibold leading-none tracking-tight", state !== "ok" && STATE_TONE[state])}><Odometer value={totals.pct} format={formatPct} /></span>
-                <span className="text-[13.5px] text-muted-foreground">
+                <span className="text-[28px] leading-8 font-semibold tracking-tight text-foreground"><Odometer value={totals.pct} format={formatPct} /></span>
+                <span className="text-[13px] leading-5 whitespace-nowrap text-muted-foreground">
                   · <span className="font-medium text-foreground"><Odometer value={totals.used} format={fmt} /></span> / {fmt(limit)} tokens
                 </span>
               </>
             ) : (
-              <span className="text-[28px] font-semibold leading-none tracking-tight">
-                {fmt(totals.used)} <span className="text-[13.5px] font-normal text-muted-foreground">tokens · window size unknown</span>
+              <span className="text-[28px] leading-8 font-semibold tracking-tight">
+                {fmt(totals.used)} <span className="text-[13px] leading-5 font-normal text-muted-foreground">tokens · window size unknown</span>
               </span>
             )}
           </div>
         </div>
-        {compactButton && <div className="flex-none">{compactButton}</div>}
+        {compactButton && <div className="flex-none self-end @sm:self-start">{compactButton}</div>}
       </div>
 
       {view === "cells" ? (
-        <div {...meter} aria-labelledby={titleId}>
+        <div {...meter} aria-labelledby={titleId} className="mt-4">
           <ContextCells
             segments={segments}
             span={span}
@@ -206,49 +210,54 @@ export function ContextWindow(props: ContextWindowProps) {
           />
         </div>
       ) : (
-      <div {...meter} aria-labelledby={titleId} className="relative">
+      <div {...meter} aria-labelledby={titleId} className="relative mt-4">
         <style href="kncw-bar" precedence="default">
           {BAR_CSS}
         </style>
-        {/* Every segment is a full-width layer clipped to its span, so a new size animates the clip (the hatch of the
-            reserve is never stretched) and the bar moves together with the percentage above it. */}
-        <div
-          className="relative h-3 w-full overflow-hidden rounded-full bg-muted"
-          onMouseMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            const at = ((e.clientX - r.left) / Math.max(1, r.width)) * 100;
-            setHot(spans.find((x) => at >= x.start && at < x.end)?.s.id ?? null);
-          }}
-          onMouseLeave={() => setHot(null)}
-        >
-          {spans.map(({ s, start, end }, i) => {
-            const c = colors.get(s.id)!;
-            return (
+        <div className="relative rounded-full bg-muted/60 p-[3px] shadow-[inset_0_1px_2px_color-mix(in_srgb,var(--foreground)_7%,transparent),inset_0_0_0_1px_color-mix(in_srgb,var(--border)_85%,transparent)]">
+          {/* Every segment is a full-width layer clipped to its span, so a new size animates the clip (the hatch of the
+              reserve is never stretched) and the bar moves together with the percentage above it. */}
+          <div
+            className="relative h-3 w-full overflow-hidden rounded-full bg-muted/45"
+            onPointerMove={(e) => {
+              if (e.pointerType !== "mouse") return;
+              const r = e.currentTarget.getBoundingClientRect();
+              const at = ((e.clientX - r.left) / Math.max(1, r.width)) * 100;
+              setHot(spans.find((x) => at >= x.start && at < x.end)?.s.id ?? null);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") setHot(null);
+            }}
+          >
+            {spans.map(({ s, start, end }, i) => {
+              const c = colors.get(s.id)!;
+              return (
+                <div
+                  key={s.id}
+                  data-segment={s.id}
+                  data-kncw-busy={(compacting && s.kind === "history") || undefined}
+                  className="absolute inset-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none"
+                  style={{ opacity: hot && hot !== s.id ? 0.3 : 1 }}
+                >
+                  <div
+                    className="absolute inset-0 transition-[clip-path] duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
+                    style={{ background: isReserve(s) ? HATCH(c) : c, clipPath: `inset(0 ${100 - end}% 0 ${start}%)`, transitionDelay: `${delays[i] ?? 0}ms` }}
+                  />
+                </div>
+              );
+            })}
+            {/* A 1px seam at the start of each segment after the first: it slides with the segment and never stretches. */}
+            {spans.slice(1).map(({ s, start, end }, i) => (
               <div
                 key={s.id}
-                data-segment={s.id}
-                data-kncw-busy={(compacting && s.kind === "history") || undefined}
-                className="absolute inset-0 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none"
-                style={{ opacity: hot && hot !== s.id ? 0.3 : 1 }}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
+                style={{ transform: `translateX(${start}%)`, opacity: end > start ? 1 : 0, transitionDelay: `${delays[i + 1] ?? 0}ms` }}
               >
-                <div
-                  className="absolute inset-0 transition-[clip-path] duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
-                  style={{ background: isReserve(s) ? HATCH(c) : c, clipPath: `inset(0 ${100 - end}% 0 ${start}%)`, transitionDelay: `${delays[i] ?? 0}ms` }}
-                />
+                <div className="h-full w-px bg-card" />
               </div>
-            );
-          })}
-          {/* A 1px seam at the start of each segment after the first: it slides with the segment and never stretches. */}
-          {spans.slice(1).map(({ s, start, end }, i) => (
-            <div
-              key={s.id}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
-              style={{ transform: `translateX(${start}%)`, opacity: end > start ? 1 : 0, transitionDelay: `${delays[i + 1] ?? 0}ms` }}
-            >
-              <div className="h-full w-px bg-card" />
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
         {/* Thresholds (and the limit, when over it) as hairlines on the bar. */}
         {limit &&
@@ -261,24 +270,24 @@ export function ContextWindow(props: ContextWindowProps) {
             <span
               key={m.label}
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-y-1 inset-x-0 transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
+              className="pointer-events-none absolute -inset-y-1 inset-x-[3px] transition-transform duration-(--kn-dur-slow) ease-(--kn-ease-inout) motion-reduce:transition-none"
               style={{ transform: `translateX(${((m.at * limit) / span) * 100}%)` }}
             >
-              <span className={cn("block h-full w-px", m.label === "limit" ? "bg-red-500" : "bg-foreground/35")} />
+              <span className={cn("block h-full w-px", m.label === "limit" ? "bg-red-500" : m.label === "full" ? "bg-foreground/45" : "bg-foreground/25")} />
             </span>
           ))}
       </div>
       )}
 
       {/* The row keeps its height whatever the state says (two lines when narrow), so the legend never moves. */}
-      <div data-kncw-state="" className="flex min-h-10 flex-col gap-y-0.5 text-[12.5px] @xl:min-h-5 @xl:flex-row @xl:items-baseline @xl:justify-between @xl:gap-x-3">
+      <div data-kncw-state="" className="mt-2 flex min-h-10 flex-col gap-y-0.5 text-[12.5px] @lg:min-h-5 @lg:flex-row @lg:items-baseline @lg:justify-between @lg:gap-x-3">
         <span key={stateChanges} className={cn("font-medium", STATE_TONE[state], stateChanges > 0 && "kncw-fade")} aria-live="polite">
           {limit ? stateSentence(state, totals, fmt) : "Pass limit, or model with limits, to see how full it is"}
         </span>
         {limit && <span className="text-muted-foreground">{thresholdsText(warnAt, fullAt)}</span>}
       </div>
 
-      <ul className="grid grid-cols-1 items-start gap-x-4 gap-y-0.5 @lg:grid-cols-2" onMouseLeave={() => setHot(null)}>
+      <ul className="kn-scroll-auto -mx-1.5 mt-4 grid max-h-56 grid-cols-1 items-start gap-x-4 gap-y-1 overflow-y-auto @lg:grid-cols-2" onPointerLeave={(e) => e.pointerType === "mouse" && setHot(null)}>
         {ordered.map((s) => {
           const c = colors.get(s.id)!;
           const tokens = segTokens(s);
@@ -287,7 +296,7 @@ export function ContextWindow(props: ContextWindowProps) {
           const isOpen = !!open[s.id];
           const row = (
             <>
-              <span aria-hidden="true" className="size-2.5 flex-none rounded-[3px]" style={{ background: isReserve(s) ? HATCH(c) : c }} />
+              <span aria-hidden="true" className="size-2.5 flex-none self-center rounded-[3px]" style={{ background: isReserve(s) ? HATCH(c) : c }} />
               <span className="min-w-0 flex-1 truncate">
                 <SwapText value={s.label} className="max-w-full truncate align-bottom">
                   {s.label}
@@ -297,21 +306,30 @@ export function ContextWindow(props: ContextWindowProps) {
               <span className="text-muted-foreground">
                 <TickNumber value={tokens} format={fmt} />
               </span>
-              <span className="w-9 text-right text-muted-foreground">
+              <span className="w-8 text-right text-muted-foreground">
                 <TickNumber value={share} format={formatPct} />
               </span>
             </>
           );
           const rowClass = cn(
-            "flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12.5px] outline-none transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:ring-2 focus-visible:ring-ring/70",
+            "flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[12.5px] leading-4 outline-none transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) focus-visible:ring-2 focus-visible:ring-ring/70",
             hot && hot !== s.id && "opacity-45",
             hot === s.id && "bg-muted/60",
           );
           const label = `${s.label}: ${fmt(tokens)} tokens, ${formatPct(share)}${isReserve(s) ? ", reserved" : ""}`;
           if (!parts.length)
             return (
-              <li key={s.id} tabIndex={0} onMouseEnter={() => setHot(s.id)} onFocus={() => setHot(s.id)} onBlur={() => setHot(null)} aria-label={label} className={rowClass}>
+              <li
+                key={s.id}
+                tabIndex={0}
+                onPointerEnter={(e) => e.pointerType === "mouse" && setHot(s.id)}
+                onFocus={() => setHot(s.id)}
+                onBlur={() => setHot(null)}
+                aria-label={label}
+                className={rowClass}
+              >
                 {row}
+                <span aria-hidden="true" className="size-3.5 flex-none" />
               </li>
             );
           return (
@@ -321,10 +339,10 @@ export function ContextWindow(props: ContextWindowProps) {
                 aria-expanded={isOpen}
                 aria-label={`${label}, ${parts.length} ${parts.length === 1 ? "item" : "items"}`}
                 onClick={() => setOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}
-                onMouseEnter={() => setHot(s.id)}
+                onPointerEnter={(e) => e.pointerType === "mouse" && setHot(s.id)}
                 onFocus={() => setHot(s.id)}
                 onBlur={() => setHot(null)}
-                className={cn(rowClass, "cursor-pointer hover:bg-muted/60")}
+                className={cn(rowClass, "cursor-pointer [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/60")}
               >
                 {row}
                 <svg aria-hidden="true" viewBox="0 0 16 16" className={cn("-mr-0.5 size-3.5 flex-none text-muted-foreground transition-transform duration-(--kn-dur) ease-(--kn-ease-out)", isOpen && "rotate-90")} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -332,9 +350,9 @@ export function ContextWindow(props: ContextWindowProps) {
                 </svg>
               </button>
               {isOpen && (
-                <ul className="mt-0.5 mb-1 ml-[11px] flex flex-col border-l pl-3">
+                <ul className="mt-1 mb-1 ml-[11px] flex flex-col border-l pl-3">
                   {parts.map((p) => (
-                    <li key={p.id} className="group flex min-h-7 items-center gap-2 text-[12.5px]">
+                    <li key={p.id} className="group flex min-h-7 items-center gap-2 text-[12.5px] leading-4">
                       <span className="min-w-0 flex-1 truncate" title={p.detail}>
                         {p.label}
                       </span>
@@ -344,7 +362,7 @@ export function ContextWindow(props: ContextWindowProps) {
                           type="button"
                           aria-label={`Remove ${p.label}`}
                           onClick={() => onRemove(s.id, p.id)}
-                          className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70"
+                          className="grid size-6 flex-none place-items-center rounded-[7px] text-muted-foreground outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70"
                         >
                           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                             <path d="m4.5 4.5 7 7m0-7-7 7" />
@@ -363,7 +381,12 @@ export function ContextWindow(props: ContextWindowProps) {
       {history && history.length > 1 && <Sparkline history={history} limit={limit} warnAt={warnAt} fullAt={fullAt} fmt={fmt} />}
 
       {onNewChat && (
-        <div className="flex items-center justify-end gap-3 border-t pt-3 text-[12.5px]">
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-4 text-[12.5px]">
+          {limit && (
+            <span className="text-muted-foreground tabular-nums">
+              {totals.free >= 0 ? `${fmt(totals.free)} left` : `${fmt(-totals.free)} short`}
+            </span>
+          )}
           <Button size="sm" variant={state === "full" || state === "over" ? "primary" : "secondary"} onClick={onNewChat}>
             {newChatLabel}
           </Button>
@@ -389,8 +412,8 @@ function Sparkline({ history, limit, warnAt, fullAt, fmt }: { history: number[];
   const fillId = useId();
   return (
     // mt-auto: when the card is taller than its content (a grid row), the usage line sits at the bottom.
-    <figure className="mt-auto flex flex-col gap-1">
-      <figcaption className="flex items-baseline justify-between text-[12px] text-muted-foreground">
+    <figure className="mt-auto flex flex-col gap-1 pt-4">
+      <figcaption className="flex items-baseline justify-between text-[12px] leading-4 text-muted-foreground">
         <span>Per turn · {history.length} turns{cut.length ? ` · ${cut.length} ${cut.length === 1 ? "compaction" : "compactions"}` : ""}</span>
         <span className="tabular-nums">{hover !== null ? `Turn ${hover + 1}: ${fmt(at(hover))}` : `Now ${fmt(last)}`}</span>
       </figcaption>
@@ -400,11 +423,14 @@ function Sparkline({ history, limit, warnAt, fullAt, fmt }: { history: number[];
         role="img"
         aria-label={`Tokens per turn over ${history.length} turns, from ${fmt(at(0))} to ${fmt(last)}${cut.length ? `, dropping ${cut.length} ${cut.length === 1 ? "time" : "times"}` : ""}`}
         className="h-11 w-full overflow-visible text-[color:var(--kn-accent,var(--primary))]"
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
+          if (e.pointerType !== "mouse") return;
           const r = e.currentTarget.getBoundingClientRect();
           setHover(Math.max(0, Math.min(history.length - 1, Math.round(((e.clientX - r.left) / r.width) * (history.length - 1)))));
         }}
-        onMouseLeave={() => setHover(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setHover(null);
+        }}
       >
         <defs>
           <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
@@ -462,9 +488,10 @@ function Ring({
     return arc;
   });
   const center = limit ? formatPct(totals.pct).replace("%", "") : fmt(totals.used);
+  const name = typeof title === "string" ? title : "Context window";
   return (
     <Tooltip
-      content={limit ? `${title}: ${formatPct(totals.pct)} · ${fmt(totals.used)} / ${fmt(limit)}` : `${title}: ${fmt(totals.used)} tokens`}
+      content={limit ? `${name}: ${formatPct(totals.pct)} · ${fmt(totals.used)} / ${fmt(limit)}` : `${name}: ${fmt(totals.used)} tokens`}
       description={
         <span className="flex flex-col gap-0.5">
           {segments.map((s) => (
@@ -474,12 +501,12 @@ function Ring({
               {isReserve(s) ? " (reserved)" : ""}
             </span>
           ))}
-          {limit && <span className={cn("mt-0.5", STATE_TONE[state])}>{stateSentence(state, totals, fmt)}</span>}
-          {limit && <span className="opacity-70">{thresholdsText(warnAt, fullAt)}</span>}
+          {limit && <span className={cn("mt-0.5", TOOLTIP_TONE[state])}>{stateSentence(state, totals, fmt)}</span>}
+          {limit && <span>{thresholdsText(warnAt, fullAt)}</span>}
         </span>
       }
     >
-      <span {...meter} aria-label={typeof title === "string" ? title : "Context window"} tabIndex={0} className={cn("relative inline-grid flex-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/70", className)} style={{ width: size, height: size }}>
+      <span {...meter} aria-label={name} tabIndex={0} className={cn("relative inline-grid flex-none place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/70", className)} style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={stroke} className="text-muted" />
           {arcs.map(({ s, len, offset }) => (
@@ -499,7 +526,7 @@ function Ring({
           ))}
         </svg>
         {size >= 28 && (
-          <span aria-hidden="true" className={cn("absolute text-[11px] font-semibold tabular-nums", state === "ok" ? "text-foreground" : STATE_TONE[state])} style={{ fontSize: Math.max(11, size * 0.3) }}>
+          <span aria-hidden="true" className="absolute text-[11px] font-semibold text-foreground tabular-nums" style={{ fontSize: Math.max(11, size * 0.3) }}>
             {limit ? <TickNumber value={totals.pct} format={(p) => formatPct(p).replace("%", "")} /> : center}
           </span>
         )}
