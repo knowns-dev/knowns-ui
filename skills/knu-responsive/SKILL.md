@@ -3,12 +3,21 @@ name: knu-responsive
 description: Adaptive multi-pane AI workspace layouts, keyboard-safe pinned composers, anti-overflow flex/grid rules (overflow-x clip, min-w-0), and pointer-vs-touch ergonomics. Use when building responsive SaaS shells, AI chat + artifact split views, mobile sheets, or auditing layout overflow.
 version: 1.0.0
 metadata:
-  updatedAt: "2026-12-22"
+  updatedAt: "2026-12-26"
 ---
 
 # Knowns UI Responsive
 
 Responsive architecture for modern AI products and dense SaaS apps means preserving live state across viewport sizes. A 3-pane agent workspace (sidebar, chat stream, artifact preview) must collapse cleanly to a 2-pane drawer and a mobile bottom sheet without unmounting the active stream, breaking `position: sticky`, or letting a mobile keyboard bury the prompt composer.
+
+## Use it on an existing component
+
+1. **Inspect.** Read the layout at 390, 768, and 1280 px. Note fixed widths, `100vh`, hover-only actions, and what sits next to the main task.
+2. **List the problems** a person would hit: sideways scroll, a crushed column, an input under the keyboard, an action they cannot reach by touch.
+3. **Fix each one in place.** Keep the props, data, copy, brand styles, and the desktop layout. On a phone, the main task fills the screen and every other pane stays one tap away.
+4. **Check** the same widths again: no sideways scroll, and a typed draft survives a resize. Run the checker. Say what you could not run.
+
+Finish with a short before/after list, one line per fix ("Before: ... After: ..."), then anything you could not check.
 
 ## 1. Multi-pane workspace collapse without remounting state
 

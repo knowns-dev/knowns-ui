@@ -1,0 +1,69 @@
+/* The stage component-video.js puts around a component. Change the look here: one quiet page, no words, no camera. */
+[data-cv] {
+  --cv-page: #fafafa;
+  --cv-dots: rgb(0 0 0 / 0.13);
+  --cv-ink: rgb(0 0 0 / 0.62);
+}
+[data-cv="dark"] {
+  --cv-page: #0b0b0b;
+  --cv-dots: rgb(255 255 255 / 0.12);
+  --cv-ink: rgb(255 255 255 / 0.62);
+}
+[data-cv] body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--cv-page);
+}
+.cv-out {
+  display: none !important;
+}
+/* Black and white dots that thicken towards the bottom: some depth, and nothing that competes with the component. */
+.cv-paper {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at center, var(--cv-dots) 0.55px, transparent 0.75px) 0 0 / 3px 3px;
+  mask-image: linear-gradient(to bottom, transparent 20%, #000);
+}
+/* No transform here: a component that measures itself on screen is only right when nothing scales it. */
+.cv-target {
+  position: fixed !important;
+  inset: var(--cv-top) auto auto calc(50% - var(--cv-width) / 2) !important;
+  width: var(--cv-width) !important;
+  margin: 0 !important;
+}
+.cv-front {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  pointer-events: none;
+}
+.cv-mark {
+  position: absolute;
+  right: 17px;
+  bottom: 15px;
+  color: var(--cv-ink);
+  font: 500 10.5px / 1 system-ui, sans-serif;
+}
+.cv-pointer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.cv-pointer svg {
+  position: absolute;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35));
+}
+.cv-first {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  opacity: 0;
+}

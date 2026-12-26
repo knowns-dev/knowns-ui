@@ -14,7 +14,7 @@ Every screen your AI product needs: agent views and chat, app screens, marketing
 
 [Docs](https://knowns-ui.com/docs/introduction) · [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks) · [Skills](https://knowns-ui.com/skills) · [Motion](https://knowns-ui.com/motion) · [Changelog](https://knowns-ui.com/changelog) · [Pricing](https://knowns-ui.com/pricing)
 
-239 components and blocks · 28 skills · MIT
+239 components and blocks · 29 skills · MIT
 
 </div>
 
@@ -124,7 +124,7 @@ Browse motion clips and skills: [Motion](https://knowns-ui.com/motion) · [Motio
 
 ## Skills for your coding agent
 
-28 free skills: 15 executable packages with zero-dependency runtimes, CSS and CLI checkers, plus 13 SKILL.md playbooks.
+29 free skills: 16 executable packages with runtimes, CSS and CLI checkers, plus 13 SKILL.md playbooks.
 
 ```bash
 npx knowns-ui@latest skill                  # install the main kit skill
@@ -139,7 +139,7 @@ Or install one through the skills CLI:
 npx skills add knowns-dev/knowns-ui --skill knu-motion-tokens
 ```
 
-**Executable packages (15):** `accessibility`, `agent-ui-patterns`, `alignment`, `animation-perf`, `data-presentation`, `drag-selection`, `editor-interactions`, `gpu-scroll-perf`, `loading-states`, `motion-choreography`, `pointer-intent`, `responsive`, `route-motion`, `split-panes`, `surface-theming`.
+**Executable packages (16):** `accessibility`, `agent-ui-patterns`, `alignment`, `animation-perf`, `component-video`, `data-presentation`, `drag-selection`, `editor-interactions`, `gpu-scroll-perf`, `loading-states`, `motion-choreography`, `pointer-intent`, `responsive`, `route-motion`, `split-panes`, `surface-theming`.
 
 **Playbooks (13):** `ai-feedback-states`, `knowns-ui-cli`, `clip-to-code`, `gesture-springs`, `kinetic-typography`, `motion-accessibility`, `motion-audit`, `motion-direction`, `motion-tokens`, `native-motion`, `style-language`, `tactile-controls`, `view-choreography`.
 

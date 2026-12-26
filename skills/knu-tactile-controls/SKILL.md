@@ -3,12 +3,23 @@ name: knu-tactile-controls
 description: Crisp micro-interactions for buttons, switches, hold-to-run, slide-to-confirm, segmented pills, and rubber-band sliders. Use when polishing interactive controls: buttons, switches, checkboxes, hold-to-confirm, slide-to-run, tabs, segmented controls, or sliders.
 version: 1.0.0
 metadata:
-  updatedAt: "2026-12-22"
+  updatedAt: "2026-12-26"
 ---
 
 # Tactile Controls
 
 Great controls feel physical without feeling theatrical. Every press gives immediate weight, releases crisply, and never scales elements that should stay grounded.
+
+## Use it on an existing component
+
+1. **Inspect.** List every control a person can press, drag, or toggle. For each, note what it shows on hover, on press, and when its state changes.
+2. **List the problems**: no press feedback, a thumb or selection that jumps, a readout that shifts the layout, a limit with no feedback, no visible keyboard focus.
+3. **Fix each one in place.** Keep the props, state, copy, and brand colors. Do not add hold or slide confirmation to an action that is not high stakes.
+4. **Check** each control by mouse, keyboard, and with reduced motion. Say what you could not run.
+
+Finish with a short before/after list, one line per fix ("Before: ... After: ..."), then anything you could not check.
+
+If the project has no `--kn-*` tokens, use these values: `--kn-dur-fast` 120ms, `--kn-dur` 180ms, `--kn-dur-glide` 410ms, and `cubic-bezier(0.22, 1, 0.36, 1)` for both `--kn-ease-out` and `--kn-ease-glide`.
 
 ## 1. The three press scales (and nothing else)
 
