@@ -24,6 +24,8 @@ export interface TooltipProps {
   disabled?: boolean;
   /** Show a small rotated square pointer on the edge facing the trigger. Default false. */
   arrow?: boolean;
+  /** For an info icon that does nothing else: a tap shows the hint and another tap closes it, and a click keeps it open (solo Tooltip only). Default false. */
+  tap?: boolean;
   /** Controlled open state (solo Tooltip only). */
   open?: boolean;
   /** Called when the tooltip asks to open or close. */
@@ -105,7 +107,7 @@ export function Tooltip(props: TooltipProps) {
   return api ? <GroupedTooltip {...props} api={api} /> : <SoloTooltip {...props} />;
 }
 
-function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, arrow, open: controlledOpen, onOpenChange, className, style: wrapStyle }: TooltipProps) {
+function SoloTooltip({ content, description, children, side = "top", align = "center", delay = 300, closeDelay = 80, disabled, arrow, tap = false, open: controlledOpen, onOpenChange, className, style: wrapStyle }: TooltipProps) {
   const [ownWant, setOwnWant] = useState(false);
   const controlled = controlledOpen !== undefined;
   const want = controlled ? controlledOpen : ownWant;
@@ -114,6 +116,8 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
     if (next !== want) onOpenChange?.(next);
   };
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The last press was a finger: only then does a second press close a `tap` hint. */
+  const touched = useRef(false);
   const id = useId();
 
   const child = isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
@@ -157,6 +161,15 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // A finger never leaves the trigger and may not focus it, so a press anywhere else closes a hint opened by tap.
+  useEffect(() => {
+    if (!open || !tap) return;
+    const onDown = (e: PointerEvent) => !triggerRef.current?.contains(e.target as Node) && hide(true);
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, tap]);
+
   // Describe the focusable child itself; fall back to the wrapper for plain text children.
   const describedBy = open ? id : undefined;
   const trigger = child
@@ -170,9 +183,15 @@ function SoloTooltip({ content, description, children, side = "top", align = "ce
       style={wrapStyle}
       onPointerEnter={(e) => e.pointerType !== "touch" && show()}
       onPointerLeave={() => hide()}
-      onPointerDown={() => !controlled && hide(true)}
+      onPointerDown={(e) => {
+        touched.current = e.pointerType === "touch";
+        if (!controlled && !tap) hide(true);
+      }}
       // A press from the keyboard (Enter or Space on a button) closes it too when uncontrolled.
-      onClick={() => !controlled && hide(true)}
+      onClick={() => {
+        if (tap) return touched.current && want ? hide(true) : show(true);
+        if (!controlled) hide(true);
+      }}
       onFocus={(e) => (e.target as HTMLElement).matches?.(":focus-visible") && show(true)}
       onBlur={() => hide(true)}
       aria-describedby={child ? undefined : describedBy}

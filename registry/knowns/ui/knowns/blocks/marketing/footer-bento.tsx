@@ -483,7 +483,7 @@ export function FooterBento({
                           >
                             <span>{link.label}</span>
                             {link.badge && (
-                              <span className="inline-flex items-center rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] leading-none font-medium text-sky-600 dark:bg-sky-400/15 dark:text-sky-400">
+                              <span className="inline-flex items-center rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] leading-none font-medium text-sky-700 dark:bg-sky-400/15 dark:text-sky-400">
                                 {link.badge}
                               </span>
                             )}

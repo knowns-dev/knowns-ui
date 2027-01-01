@@ -64,7 +64,7 @@ const PILL_ITEM_SELECTOR = "[data-pill-item]:not([disabled]):not([data-disabled]
  * moving fast, and can be dragged directly across segments with rubber-band edge resistance
  * and 80ms release velocity projection. Before the first measure it sits by CSS.
  */
-export const segmentedThumbVariants = cva("pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[8px] will-change-transform", {
+export const segmentedThumbVariants = cva("pointer-events-none absolute inset-y-0 left-0 rounded-[8px] will-change-transform", {
   variants: {
     tone: {
       neutral: "bg-card shadow-[0_0_0_1px_var(--border),0_1px_3px_rgb(0_0_0/0.08)] dark:bg-[color-mix(in_srgb,var(--foreground)_12%,var(--card))]",
@@ -169,7 +169,6 @@ export function SegmentedControl({
   const chosenOverflow = overflow?.options.find((o) => o.value === current) ?? null;
   const hasSelection = foundPrimary >= 0 || chosenOverflow !== null;
   const index = foundPrimary >= 0 ? foundPrimary : chosenOverflow ? options.length : 0;
-  const slotCount = options.length + (overflow && overflow.options.length > 0 ? 1 : 0);
 
   const set = useCallback(
     (v: string) => {
@@ -235,7 +234,7 @@ export function SegmentedControl({
       thumb.style.opacity = target ? "" : "0";
       if (!target) return;
       if (!placedRef.current) {
-        Object.assign(thumb.style, { top: "0px", left: "0px", bottom: "auto", translate: "none" });
+        Object.assign(thumb.style, { top: "0px", left: "0px", bottom: "auto", gridColumnStart: "auto", gridColumnEnd: "auto", gridRowStart: "auto", gridRowEnd: "auto" });
         placedRef.current = true;
       }
       if (instant || prefersReducedMotion()) {
@@ -451,12 +450,14 @@ export function SegmentedControl({
     };
   }, [draggable, disabled, findSelectedElement, moveThumb, springs]);
 
-  // Server and first-paint placement before the spring measures.
+  // Server and first-paint placement before the spring measures: in the grid column of the chosen option.
   const thumbStyle = {
     "--seg-i": index,
-    "--seg-n": Math.max(1, slotCount),
-    width: "calc((100% - 4px) / var(--seg-n))",
-    translate: "calc(var(--seg-i) * 100%) 0",
+    gridColumnStart: "calc(var(--seg-i) + 1)",
+    gridColumnEnd: "calc(var(--seg-i) + 2)",
+    gridRowStart: 1,
+    gridRowEnd: 2,
+    width: "100%",
   } as CSSProperties;
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -504,6 +505,7 @@ export function SegmentedControl({
       focusRing,
     );
 
+  // Equal columns, but never narrower than their label: a tight row scrolls instead of running one label under the next.
   return (
     <div
       ref={rootRef}
@@ -512,7 +514,7 @@ export function SegmentedControl({
       aria-disabled={disabled || undefined}
       onKeyDown={onKeyDown}
       className={cn(
-        "relative inline-grid max-w-full auto-cols-fr grid-flow-col overflow-x-auto rounded-[10px] bg-muted p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "relative inline-grid max-w-full auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto rounded-[10px] bg-muted p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         disabled && "opacity-55",
         className,
       )}

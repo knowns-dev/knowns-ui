@@ -13,6 +13,7 @@ import {
   DndContext,
   type DndContextProps,
   type DragEndEvent,
+  type DragOverEvent,
   type DraggableAttributes,
   type DraggableSyntheticListeners,
   KeyboardSensor,
@@ -65,12 +66,14 @@ export interface SortableProps<T> extends Omit<ComponentProps<"ul">, "children" 
   orientation?: Orientation;
   /** Drag only by a <SortableHandle>; the row itself stays clickable. Default: the whole row drags. */
   handle?: boolean;
+  /** The order as it would be if the item were dropped now, while it is moved. null when the move ends or is cancelled. */
+  onPreview?: (next: T[] | null) => void;
   /** Called after a move with the item and its new place. */
   onMove?: (info: { item: T; from: number; to: number }) => void;
   children: (item: T, index: number) => ReactNode;
 }
 
-export function Sortable<T>({ value, onValueChange, getItemValue, getItemLabel, orientation = "vertical", handle = false, onMove, children, className, ...rest }: SortableProps<T>) {
+export function Sortable<T>({ value, onValueChange, getItemValue, getItemLabel, orientation = "vertical", handle = false, onPreview, onMove, children, className, ...rest }: SortableProps<T>) {
   const dndId = useId();
   const idOf = useCallback((item: T): UniqueIdentifier => (getItemValue ? getItemValue(item) : (item as unknown as UniqueIdentifier)), [getItemValue]);
   const ids = useMemo(() => value.map(idOf), [value, idOf]);
@@ -85,8 +88,18 @@ export function Sortable<T>({ value, onValueChange, getItemValue, getItemLabel, 
   // A short press-and-move distance keeps a click on a row from starting a drag.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
+  const onDragOver = useCallback(
+    ({ active, over }: DragOverEvent) => {
+      const from = ids.indexOf(active.id);
+      const to = over ? ids.indexOf(over.id) : -1;
+      onPreview?.(from < 0 || to < 0 ? null : arrayMove(value, from, to));
+    },
+    [ids, value, onPreview],
+  );
+  const onDragCancel = useCallback(() => onPreview?.(null), [onPreview]);
   const onDragEnd = useCallback(
     ({ active, over }: DragEndEvent) => {
+      onPreview?.(null);
       if (!over || active.id === over.id) return;
       const from = ids.indexOf(active.id);
       const to = ids.indexOf(over.id);
@@ -95,7 +108,7 @@ export function Sortable<T>({ value, onValueChange, getItemValue, getItemLabel, 
       onValueChange(arrayMove(value, from, to));
       onMove?.({ item, from, to });
     },
-    [ids, value, onValueChange, onMove],
+    [ids, value, onValueChange, onPreview, onMove],
   );
 
   const announcements = useMemo(() => sortableAnnouncements({ count: value.length, label }), [value.length, label]);
@@ -107,7 +120,7 @@ export function Sortable<T>({ value, onValueChange, getItemValue, getItemLabel, 
 
   return (
     <SortableCtx.Provider value={ctx}>
-      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} modifiers={modifiers} onDragEnd={onDragEnd} accessibility={{ announcements, screenReaderInstructions }}>
+      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} modifiers={modifiers} onDragOver={onDragOver} onDragCancel={onDragCancel} onDragEnd={onDragEnd} accessibility={{ announcements, screenReaderInstructions }}>
         <SortableContext items={ids} strategy={orientation === "vertical" ? verticalListSortingStrategy : horizontalListSortingStrategy}>
           <ul data-slot="sortable" data-orientation={orientation} className={cn("flex gap-2", orientation === "vertical" ? "flex-col" : "flex-row", className)} {...rest}>
             {value.map((item, i) => (

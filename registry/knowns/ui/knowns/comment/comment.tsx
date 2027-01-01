@@ -1,10 +1,10 @@
 "use client";
 /** @registry name="comment" type="ui" title="Comment" description="Comments for any page: a comment with @mentions, links and an edited mark, hover actions (react, reply, more), a reactions row, a thread that folds older replies and marks what is new, resolve and reopen, and a composer with an @mention picker for people and agents, attachments, Cmd+Enter to send and edit in place." */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
-import { Fold, MotionStyle, RowShell, useMotionList } from "@/registry/knowns/lib/knowns/motion";
+import { Fold, MOTION, MotionStyle, RowShell, prefersReducedMotion, useMotionList } from "@/registry/knowns/lib/knowns/motion";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Empty } from "../empty";
@@ -59,13 +59,16 @@ const G = {
   chevron: "M6 4l4 4-4 4",
 };
 
+/** An icon action's touch target: 44px under a finger, while the icon keeps its size. */
+const TOUCH = "pointer-coarse:size-11 pointer-coarse:[&_svg]:size-[18px]";
+
 /* ── Author ── */
 
-/** The face or mark for an author: a photo for a person, the model logo for an agent, initials as the fallback. */
+/** The face or mark for an author: a photo for a person, the model logo for an agent, initials as the fallback. Both take the same box, so names and text line up under each other. */
 export function CommentAvatar({ author, size = "sm", className }: { author: CommentAuthor; size?: "xs" | "sm" | "md"; className?: string }) {
   if (author.kind === "agent")
     return (
-      <span aria-hidden="true" className={cn("flex flex-none items-center justify-center rounded-full bg-background ring-1 ring-foreground/10", size === "xs" ? "size-5" : size === "md" ? "size-9" : "size-7", className)}>
+      <span aria-hidden="true" className={cn("flex flex-none items-center justify-center rounded-full bg-background ring-1 ring-foreground/10", size === "xs" ? "size-5" : size === "md" ? "size-8" : "size-6", className)}>
         {author.icon ? <span className="flex size-[60%] items-center justify-center [&>*]:size-full">{author.icon}</span> : <Avatar label={author.name} size="xs" decorative />}
       </span>
     );
@@ -153,7 +156,7 @@ export function CommentReactions({ reactions, onToggle, add = !!onToggle, pop: p
             aria-label={reactionLabel(r)}
             onClick={() => onToggle?.(r.emoji)}
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px] font-medium tabular-nums ring-1 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) ring-inset motion-reduce:transition-none",
+              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[12px] font-medium tabular-nums ring-1 transition-colors pointer-coarse:h-8 pointer-coarse:px-2.5 duration-(--kn-dur-fast) ease-(--kn-ease-out) ring-inset motion-reduce:transition-none",
               r.mine ? "bg-primary/10 text-primary ring-primary/40" : "bg-card text-foreground ring-foreground/12 hover:bg-muted",
               // The confirm beat after a pick from the quick set: one pop, never on first render.
               pop === r.emoji && r.mine && "kn-pop [animation-duration:var(--kn-dur)] [animation-timing-function:var(--kn-ease-out)]",
@@ -216,12 +219,12 @@ function ReactionPicker({ onPick, small }: { onPick: (emoji: string) => void; sm
     if (ready) floatingRef.current?.querySelector<HTMLElement>("button")?.focus();
   }, [ready, floatingRef]);
   const trigger = small ? (
-    <button type="button" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" onClick={toggle} className="inline-flex h-6 items-center rounded-full px-2 text-muted-foreground ring-1 ring-foreground/12 ring-inset hover:bg-muted hover:text-foreground">
+    <button type="button" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" onClick={toggle} className="inline-flex h-6 items-center rounded-full px-2 text-muted-foreground pointer-coarse:h-8 pointer-coarse:px-2.5 ring-1 ring-foreground/12 ring-inset hover:bg-muted hover:text-foreground">
       <Glyph d={G.smile} className="size-3.5" />
       <span aria-hidden="true" className="ml-0.5 text-[12px] leading-none">+</span>
     </button>
   ) : (
-    <Button variant="ghost" size="xs" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" icon={<Glyph d={G.smile} className="size-3.5" />} onClick={toggle} />
+    <Button variant="ghost" size="xs" aria-label="Add a reaction" aria-expanded={open} aria-haspopup="true" icon={<Glyph d={G.smile} className="size-3.5" />} onClick={toggle} className={TOUCH} />
   );
   return (
     <span
@@ -422,7 +425,7 @@ export function CommentItem({
     >
       <CommentAvatar author={comment.author} className="mt-0.5" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className={cn("flex min-w-0 items-baseline gap-1.5", hasBar && "pointer-coarse:pr-20")}>
+        <div className="flex min-w-0 items-baseline gap-1.5">
           <AuthorName author={comment.author} />
           {badge}
           <span className="flex-none text-[12px] text-muted-foreground tabular-nums">{comment.time}</span>
@@ -476,42 +479,50 @@ export function CommentItem({
             </div>
           )}
         </Fold>
-        {!!comment.reactions?.length && !editing && <CommentReactions reactions={comment.reactions} onToggle={onReact} add={false} pop={pop} className="mt-0.5" />}
-      </div>
-      {hasBar && !editing && !pending && (
-        <div
-          role="toolbar"
-          aria-label="Comment actions"
-          className="absolute top-1.5 right-1.5 z-[1] flex items-center gap-0.5 rounded-lg bg-card p-0.5 opacity-0 shadow-xs ring-1 ring-foreground/10 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100"
-        >
-          {onReact && (
-            <ReactionPicker
-              onPick={(e) => {
-                setPop(e);
-                onReact(e);
-              }}
-            />
-          )}
-          {onReply && (
-            <Tooltip content="Reply">
-              <Button variant="ghost" size="xs" aria-label="Reply" icon={<Glyph d={G.reply} className="size-3.5" />} onClick={onReply} />
-            </Tooltip>
-          )}
-          {!!items.length && (
-            <Menu
-              aria-label="More actions"
-              align="end"
-              items={items}
-              onSelect={(it) => {
-                if (it.id === "edit") setEditing(true);
-                else if (it.id === "delete") void askDelete();
-                else onMore?.(it);
-              }}
-              trigger={<Button variant="ghost" size="xs" aria-label="More actions" icon={<Glyph d={G.dots} className="size-3.5" />} />}
-            />
+        {/* Under a finger the reactions and the actions share one wrapping row; with a mouse this wrapper is not there and the bar floats. */}
+        <div className={cn("contents pointer-coarse:flex pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-1.5 pointer-coarse:empty:hidden", !!comment.reactions?.length && "pointer-coarse:mt-0.5")}>
+          {!!comment.reactions?.length && !editing && <CommentReactions reactions={comment.reactions} onToggle={onReact} add={false} pop={pop} className="mt-0.5 pointer-coarse:contents pointer-coarse:[&>*:last-child]:mr-1.5" />}
+          {hasBar && !editing && !pending && (
+            <div
+              role="toolbar"
+              aria-label="Comment actions"
+              className={cn(
+                "absolute top-1.5 right-1.5 z-[1] flex items-center gap-0.5 rounded-lg bg-card p-0.5 opacity-0 shadow-xs ring-1 ring-foreground/10 transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-reduce:transition-none",
+                // Under a finger there is no hover: the actions are always there, so they get their own place after the text
+                // instead of covering it. The row takes 32px; the 44px targets reach a little past it.
+                "pointer-coarse:static pointer-coarse:-my-1.5 pointer-coarse:-ml-3 pointer-coarse:gap-0 pointer-coarse:bg-transparent pointer-coarse:p-0 pointer-coarse:opacity-100 pointer-coarse:shadow-none pointer-coarse:ring-0",
+              )}
+            >
+              {onReact && (
+                <ReactionPicker
+                  onPick={(e) => {
+                    setPop(e);
+                    onReact(e);
+                  }}
+                />
+              )}
+              {onReply && (
+                <Tooltip content="Reply">
+                  <Button variant="ghost" size="xs" aria-label="Reply" icon={<Glyph d={G.reply} className="size-3.5" />} onClick={onReply} className={TOUCH} />
+                </Tooltip>
+              )}
+              {!!items.length && (
+                <Menu
+                  aria-label="More actions"
+                  align="end"
+                  items={items}
+                  onSelect={(it) => {
+                    if (it.id === "edit") setEditing(true);
+                    else if (it.id === "delete") void askDelete();
+                    else onMore?.(it);
+                  }}
+                  trigger={<Button variant="ghost" size="xs" aria-label="More actions" icon={<Glyph d={G.dots} className="size-3.5" />} className={TOUCH} />}
+                />
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
     </article>
   );
 }
@@ -689,7 +700,7 @@ export function CommentComposer({ onSubmit, onCancel, people = [], initial = "",
           onKeyDown={onKey}
           onClick={() => readCaret(text)}
           onBlur={() => setQuery(null)}
-          className="w-full resize-none bg-transparent text-[13.5px] leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
+          className="w-full resize-none bg-transparent text-[13.5px] leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60 pointer-coarse:text-[16px] pointer-coarse:leading-6"
         />
         {!!files.length && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Attachments">
@@ -723,7 +734,7 @@ export function CommentComposer({ onSubmit, onCancel, people = [], initial = "",
                 }}
               />
               <Tooltip content="Attach a file">
-                <Button variant="ghost" size="xs" aria-label="Attach a file" icon={<Glyph d={G.clip} className="size-3.5" />} onClick={() => fileRef.current?.click()} disabled={disabled} />
+                <Button variant="ghost" size="xs" aria-label="Attach a file" icon={<Glyph d={G.clip} className="size-3.5" />} onClick={() => fileRef.current?.click()} disabled={disabled} className={cn(TOUCH, "pointer-coarse:-my-1 pointer-coarse:-ml-2.5")} />
               </Tooltip>
             </>
           )}
@@ -734,6 +745,7 @@ export function CommentComposer({ onSubmit, onCancel, people = [], initial = "",
                 size="xs"
                 aria-label="Mention someone"
                 icon={<Glyph d={G.at} className="size-3.5" />}
+                className={cn(TOUCH, "pointer-coarse:-my-1 pointer-coarse:-ml-2.5")}
                 disabled={disabled}
                 onClick={() => {
                   const el = ta.current;
@@ -752,13 +764,13 @@ export function CommentComposer({ onSubmit, onCancel, people = [], initial = "",
               />
             </Tooltip>
           )}
-          <span className="ml-auto hidden text-[11.5px] text-muted-foreground sm:inline">{onCancel ? "Esc to cancel" : "⌘ Enter"}</span>
+          <span className="mr-1.5 ml-auto hidden text-[11.5px] text-muted-foreground sm:inline pointer-coarse:hidden">{onCancel ? "Esc to cancel" : "⌘ Enter"}</span>
           {onCancel && (
             <Button variant="secondary" size="sm" onClick={onCancel}>
               Cancel
             </Button>
           )}
-          <Button size="sm" className={cn(!onCancel && "max-sm:ml-auto")} onClick={() => void send()} disabled={empty || disabled} loading={busy}>
+          <Button size="sm" className={cn(!onCancel && "max-sm:ml-auto pointer-coarse:ml-auto")} onClick={() => void send()} disabled={empty || disabled} loading={busy}>
             {submitLabel}
           </Button>
         </div>
@@ -878,6 +890,31 @@ export function CommentThread({
   useEffect(() => {
     if (replying) replyRef.current?.querySelector("textarea")?.focus();
   }, [replying]);
+  // Resolve and reopen fold one part away while the other opens. `moving` is on while the comments unfold: the fold clips
+  // them only then, so the mention picker can reach over the thread's edge the rest of the time.
+  const root = useRef<HTMLElement>(null);
+  const [was, setWas] = useState(!!resolved);
+  const [moving, setMoving] = useState(false);
+  if (was !== !!resolved) {
+    setWas(!!resolved);
+    setMoving(true);
+  }
+  // A caller often drops the note in the same render that reopens. The last one stays until the comments are back, or the
+  // card would fall to nothing first.
+  const [note, setNote] = useState(resolvedNote);
+  if (resolved && note !== resolvedNote) setNote(resolvedNote);
+  useEffect(() => {
+    if (!moving) return;
+    const t = setTimeout(() => setMoving(false), prefersReducedMotion() ? 0 : MOTION.glide);
+    return () => clearTimeout(t);
+  }, [moving, resolved]);
+  // The button that was pressed goes away with its row: keyboard focus moves on to the one that undoes it.
+  useLayoutEffect(() => {
+    const on = document.activeElement;
+    if (on?.closest('[data-slot="comment-thread"]') !== root.current) return;
+    if (resolved && on?.hasAttribute("data-comment-resolve")) root.current?.querySelector<HTMLElement>("[data-comment-reopen]")?.focus({ preventScroll: true });
+    else if (!resolved && on?.hasAttribute("data-comment-reopen")) root.current?.querySelector<HTMLElement>("[data-comment-resolve]")?.focus({ preventScroll: true });
+  }, [resolved]);
   const composerProps: CommentComposerProps | null = onReply ? { people, onAttach, onSubmit: (b, a) => onReply(b, a) } : null;
   const composer = composerProps && (
     <div ref={replyRef} className="px-3.5 pb-3.5">
@@ -926,94 +963,115 @@ export function CommentThread({
   const draw = (c: CommentData) => renderComment?.(c, item(c)) ?? item(c)();
   const newCount = unread >= 0 ? comments.length - unread : 0;
 
-  if (resolved)
-    return (
-      <section data-slot="comment-thread" data-resolved="" aria-label={typeof title === "string" ? `${title}, resolved` : "Resolved thread"} className={cn(!bare && "rounded-2xl bg-card ring-1 ring-foreground/10", className)}>
-        <div className="flex min-w-0 items-center gap-2.5 px-3.5 py-2.5">
-          <span className="inline-flex h-5 flex-none items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 text-[11.5px] font-medium text-emerald-700 dark:text-emerald-300">
-            <Glyph d={G.check} className="size-3" />
-            Resolved
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
-            {title && <span className="font-medium text-foreground">{title} · </span>}
-            {countLabel(comments.length)}
-            {resolvedBy && ` · ${resolvedBy}`}
-          </span>
-          {onResolve && (
-            <Button variant="ghost" size="sm" onClick={() => onResolve(false)}>
-              Reopen
-            </Button>
-          )}
-        </div>
-        {resolvedNote && <div className="px-3.5 pb-3">{resolvedNote}</div>}
-        <div className="px-3.5 pb-3">
-          <button type="button" aria-expanded={peek} onClick={() => setPeek((p) => !p)} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline">
-            <Glyph d={G.chevron} className={cn("size-3 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", peek && "rotate-90")} />
-            {peek ? "Hide comments" : `Show ${countLabel(comments.length)}`}
-          </button>
-          <Fold open={peek}>
-            <div className="mt-2 flex flex-col gap-0.5">
-              {comments.map((c) => (
-                <CommentItem key={c.id} comment={c} renderBody={renderBody} ariaLabel={commentLabel?.(c)} />
-              ))}
-            </div>
-          </Fold>
-        </div>
-      </section>
-    );
-
+  const hasHeader = !!(title || onResolve || actions);
   return (
-    <section data-slot="comment-thread" aria-label={typeof title === "string" ? title : "Comment thread"} className={cn(!bare && "rounded-2xl bg-card ring-1 ring-foreground/10", className)}>
+    <section
+      data-slot="comment-thread"
+      data-resolved={resolved ? "" : undefined}
+      aria-label={resolved ? (typeof title === "string" ? `${title}, resolved` : "Resolved thread") : typeof title === "string" ? title : "Comment thread"}
+      className={cn(!bare && "rounded-2xl bg-card ring-1 ring-foreground/10", className)}
+      ref={root}
+    >
       <MotionStyle />
-      {(title || onResolve || actions) && (
-        <header className="flex items-start gap-2 px-3.5 pt-3 pb-1">
-          <div className="min-w-0 flex-1">
-            {title && <h3 className="truncate text-[13.5px] leading-5 font-semibold">{title}</h3>}
-            <p className="text-[12px] leading-4 text-muted-foreground">
-              {countLabel(comments.length)}
-              {cast(comments) && ` · ${cast(comments)}`}
-            </p>
-          </div>
-          {actions}
-          {onResolve && (
-            <Button variant="secondary" size="sm" icon={<Glyph d={G.check} className="size-3.5" />} onClick={() => onResolve(true)}>
-              Resolve
-            </Button>
-          )}
-        </header>
-      )}
-      <div className="flex flex-col gap-0.5 px-1.5 pt-2 pb-1.5">
-        {draw(head)}
-        {fold.hidden > 0 && (
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            className="ml-11 flex items-center gap-1.5 self-start rounded-md px-1 py-1 text-[12.5px] focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <span className="font-medium text-primary hover:underline">{moreLabel(fold.hidden)}</span>
-            <span className="text-muted-foreground">{whoWrote(hiddenAuthors)}</span>
-          </button>
+      {/* The open header and the resolved line share one cell, so the row goes from one height to the other and never adds them up. */}
+      <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start [&>*]:col-start-1 [&>*]:row-start-1", title && hasHeader && "min-h-12 pointer-coarse:min-h-14")}>
+        {hasHeader && (
+          <Fold open={!resolved}>
+            <header inert={resolved || undefined} className="flex items-start gap-2 px-3.5 pt-3 pb-1">
+              <div className="min-w-0 flex-1">
+                {title && <h3 className="truncate text-[13.5px] leading-5 font-semibold">{title}</h3>}
+                <p className="text-[12px] leading-4 text-muted-foreground">
+                  {countLabel(comments.length)}
+                  {cast(comments) && ` · ${cast(comments)}`}
+                </p>
+              </div>
+              {actions}
+              {onResolve && (
+                <Button data-comment-resolve="" variant="secondary" size="sm" icon={<Glyph d={G.check} className="size-3.5" />} onClick={() => onResolve(true)}>
+                  Resolve
+                </Button>
+              )}
+            </header>
+          </Fold>
         )}
-        <ul className="flex flex-col gap-0.5">
-          {rows.map((r) => {
-            const idx = replies.indexOf(r.item) + 1;
-            return (
-              <RowShell key={r.key} row={r}>
-                {idx === unread && (
-                  <div role="separator" aria-label={`${newCount} new`} className="flex items-center gap-2 px-2.5 py-1.5">
-                    <span className="h-px flex-1 bg-red-500/40" />
-                    <span className="text-[11.5px] font-medium text-red-600 dark:text-red-400">{newCount} new</span>
-                    <span className="h-px flex-1 bg-red-500/40" />
-                  </div>
-                )}
-                {draw(r.item)}
-              </RowShell>
-            );
-          })}
-        </ul>
-        {footer}
+        <Fold open={!!resolved}>
+          <div inert={!resolved || undefined} className="flex min-w-0 items-center gap-2.5 px-3.5 py-2.5">
+            <span className="inline-flex h-5 flex-none items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 text-[11.5px] font-medium text-emerald-700 dark:text-emerald-300">
+              <Glyph d={G.check} className="size-3" />
+              Resolved
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+              {title && <span className="font-medium text-foreground">{title} · </span>}
+              {countLabel(comments.length)}
+              {resolvedBy && ` · ${resolvedBy}`}
+            </span>
+            {onResolve && (
+              <Button data-comment-reopen="" variant="ghost" size="sm" onClick={() => onResolve(false)}>
+                Reopen
+              </Button>
+            )}
+          </div>
+        </Fold>
       </div>
-      {composer}
+      {/* The comments and what is left of them share one cell too, so the height is that of the taller one. The resolved part
+          takes its full height at once and gives it up only after the comments are back: the card shrinks or grows, never both. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start [&>*]:col-start-1 [&>*]:row-start-1">
+        {/* The comments fold away over a longer beat than a normal exit: it is the largest thing here, and seeing it go is the point. */}
+        <Fold open={!resolved} ms={MOTION.slow} className={cn("[transition-duration:var(--kn-dur-slow)]!", !resolved && !moving && "[&>*]:overflow-visible!")}>
+          <div inert={resolved || undefined}>
+            <div className="flex flex-col gap-0.5 px-1.5 pt-2 pb-1.5">
+              {draw(head)}
+              {fold.hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="ml-10 flex items-center gap-1.5 self-start rounded-md px-1 py-1 text-left text-[12.5px] focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10"
+                >
+                  <span className="font-medium text-primary hover:underline">{moreLabel(fold.hidden)}</span>
+                  <span className="text-muted-foreground">{whoWrote(hiddenAuthors)}</span>
+                </button>
+              )}
+              <ul className="flex flex-col gap-0.5">
+                {rows.map((r) => {
+                  const idx = replies.indexOf(r.item) + 1;
+                  return (
+                    <RowShell key={r.key} row={r}>
+                      {idx === unread && (
+                        <div role="separator" aria-label={`${newCount} new`} className="flex items-center gap-2 px-2.5 py-1.5">
+                          <span className="h-px flex-1 bg-red-500/40" />
+                          <span className="text-[11.5px] font-medium text-red-600 dark:text-red-400">{newCount} new</span>
+                          <span className="h-px flex-1 bg-red-500/40" />
+                        </div>
+                      )}
+                      {draw(r.item)}
+                    </RowShell>
+                  );
+                })}
+              </ul>
+              {footer}
+            </div>
+            {composer}
+          </div>
+        </Fold>
+        <Fold open={!!resolved || moving} className={cn(resolved && "transition-none!")}>
+          <div inert={!resolved || undefined} data-kn-m={resolved && moving ? "arrive" : undefined} className={cn("transition-opacity duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", !resolved && "opacity-0")}>
+            {note && <div className="px-3.5 pb-3">{note}</div>}
+            <div className="px-3.5 pb-3">
+              <button type="button" aria-expanded={peek} onClick={() => setPeek((p) => !p)} className="inline-flex items-center gap-1 rounded-sm text-[12.5px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-10">
+                <Glyph d={G.chevron} className={cn("size-3 transition-transform duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none", peek && "rotate-90")} />
+                {peek ? "Hide comments" : `Show ${countLabel(comments.length)}`}
+              </button>
+              <Fold open={peek}>
+                <div className="mt-2 flex flex-col gap-0.5">
+                  {comments.map((c) => (
+                    <CommentItem key={c.id} comment={c} renderBody={renderBody} ariaLabel={commentLabel?.(c)} />
+                  ))}
+                </div>
+              </Fold>
+            </div>
+          </div>
+        </Fold>
+      </div>
     </section>
   );
 }
@@ -1031,7 +1089,7 @@ export function CommentSkeleton({ rows = 2, className }: { rows?: number; classN
     <div role="status" aria-label="Loading comments" className={cn("flex flex-col gap-4 p-3", className)}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex gap-2.5">
-          <Skeleton className="size-7 flex-none rounded-full" />
+          <Skeleton className="size-6 flex-none rounded-full" />
           <div className="flex flex-1 flex-col gap-2 pt-1">
             <Skeleton className="h-2.5 w-28" />
             <Skeleton className="h-2.5 w-[85%]" />

@@ -1,7 +1,7 @@
 "use client";
 /** @registry name="motion" type="lib" title="Motion" description="Shared motion for state changes: duration and easing tokens, and helpers for a status icon that draws, shakes or pulses, a rare confirm, a fold, rows that slide in and collapse out, a number that counts or rolls like an odometer, a value that flashes, and an interruptible spring for things that follow the hand. Reduced motion is instant." */
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type AnimationEvent, type AnimationEventHandler, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { cn } from "./utils";
 import { EASE, MOTION, SPRING, countAt, isSettled, mergeRows, odometerFrames, odometerLeaveFrames, odometerPlan, rippleDelays, stepSpring, stretchFor, type MotionRow, type OdometerSlot, type SpringConfig } from "./motion-utils";
 
@@ -147,7 +147,7 @@ export interface MotionListRow<T> extends MotionRow<T> {
  * Rows for a list that animates: a row added after first render is `entering`, a row removed stays on screen as
  * `exiting` for `ms` and then drops. Render each with `<RowShell row>`. With reduced motion rows just appear and go.
  */
-export function useMotionList<T>(items: T[], keyOf: (item: T) => string, ms = MOTION.base): MotionListRow<T>[] {
+export function useMotionList<T>(items: T[], keyOf: (item: T) => string, ms: number = MOTION.base): MotionListRow<T>[] {
   // The rows of the last commit (with the items as they were then), so a removed row stays on screen with its last
   // content. A ref, not state: items are often rebuilt on every render, and state would re-render forever.
   const kept = useRef<MotionRow<T>[]>(null);
@@ -186,12 +186,29 @@ export function useMotionList<T>(items: T[], keyOf: (item: T) => string, ms = MO
 /**
  * The wrapper a motion-list row sits in: slides in when `entering`, collapses when `exiting`. Put the row's own padding
  * on its child. `delay` (ms) holds the entrance back, for rows of one batch that rise one after another.
+ * The entrance plays once: a row that is moved in the page would otherwise play it again, as the browser restarts it.
  */
 export function RowShell({ row, as: Tag = "li", className, innerClassName, delay, children, ...rest }: { row: Pick<MotionListRow<unknown>, "entering" | "exiting">; as?: "li" | "div"; className?: string; innerClassName?: string; delay?: number; children: ReactNode } & Record<string, unknown>) {
-  const wait = delay && row.entering ? { animationDelay: `${delay}ms` } : undefined;
+  const [arrived, setArrived] = useState(false);
+  // A row that leaves and comes back arrives again.
+  if (arrived && row.exiting) setArrived(false);
+  const entering = row.entering && !row.exiting && !arrived;
+  const wait = delay && entering ? { animationDelay: `${delay}ms` } : undefined;
   const style = wait || rest.style ? { ...(rest.style as object | undefined), ...wait } : undefined;
   return (
-    <Tag {...rest} style={style} className={cn("kn-m-row", className)} data-entering={row.entering && !row.exiting ? "" : undefined} data-exiting={row.exiting ? "" : undefined} aria-hidden={row.exiting || undefined}>
+    <Tag
+      {...rest}
+      style={style}
+      className={cn("kn-m-row", className)}
+      onAnimationEnd={(e: AnimationEvent<HTMLElement>) => {
+        (rest.onAnimationEnd as AnimationEventHandler<HTMLElement> | undefined)?.(e);
+        // Not the slide of what is inside, which ends first, nor an animation of the row's own content.
+        if (e.target === e.currentTarget && e.animationName === "kn-m-row-in") setArrived(true);
+      }}
+      data-entering={entering ? "" : undefined}
+      data-exiting={row.exiting ? "" : undefined}
+      aria-hidden={row.exiting || undefined}
+    >
       <div style={wait}>
         <div className={innerClassName}>{children}</div>
       </div>

@@ -2,6 +2,83 @@
 
 Free changes in full. Pro changes are listed by title; see https://ui.knowns.dev/changelog for them.
 
+## 0.20.0 (2027-01-01)
+
+### Added
+
+- **A public live page of visits at /live**
+  Added /live: who is on the site right now, visits today and in the last 30 days, a visits chart, the latest visits with a dithered face each, countries on a globe (live or 30 days) and the most opened components today or in 30 days, read again every minute. Only a country, a public page and a rounded time are shown, and likely bots are left out.
+- **Activity Feed rows that link to a page** `activity-feed`
+  An item with `href` is a link to that page and does not unfold, and `actor.large` draws the avatar at 44px for drawn faces. The live page uses both.
+- **App Card** `app-card`
+  One app in a directory as a list row, a card or a card with a large picture, boxed or plain (the picture straight on the page, the name and price under it). Minimal by default (picture, icon, name, one line, price), with an optional category, deal, rating, staff pick and paid placement label, and one mark beside the name at most. A missing or broken icon shows initials, the whole card is one link, and colours, radius and text sizes follow your theme, the kit style tokens and `--kn-dir-*` variables. Rating numbers follow a `locale`.
+- **Compare Table** `compare-table`
+  Several apps side by side: a row per app with its icon and name, and your columns across, such as best for, price and needs. Under 640px of its own width each app becomes a short block of label and value, so a phone never scrolls sideways. A real table with row headers for screen readers, a dash read as "Not listed" for a missing value, and no scores or ranks.
+- **Dither Seasons** `dither-seasons`
+  A mill pond drawn in ordered dither, and the year in your hand. The sluice lever in the picture turns spring blossom into wheat, falling leaves and snow, cell by cell, and one more pull past winter is the thaw. In the dark theme it is the same place at night.
+- **Listing Editor** `listing-editor`
+  The editor behind a directory listing: a side list of sections marked done, to do or optional, one section of your fields at a time, and a bar that says what is left ("3 left: description, screenshot, price"), where each item opens its section and focuses the field. Preview, Save draft and Submit with saving, saved and failed states, a spinner only for waits over 300ms, and server errors named in the bar with a jump to each field. The side list folds away on a phone; validation and storage stay yours.
+
+### Changed
+
+- **/live rows open their page, and 7 days next to Live and 30 days**
+  Each row in the latest visits on /live now opens its page directly, with a larger face. Countries switch between Live, 7 days and 30 days, and the most opened list between Today, 7 days and 30 days.
+- **API keys settings** `settings-api-keys`
+  The list also fits keys without permissions or an expiry date. A key can have a tag, be paused, be one that cannot be revoked, or say that it cannot be shown again and offer Rotate. You can set the title, the create button and the longest name, and leave out the details row. Pass `onViewActivity` to add View activity to the row menu. The message after a revoke now shows when your app removes the row first. Without the new props nothing changes.
+- **Call Overlay is drawn by the voice** `call-overlay`
+  One line of sound now carries the call from the pill to the card to the end: solid while the agent speaks, hollow at your end while you do, gathered while it thinks, broken on hold, closed off when you are muted. An ended call shows who spoke when. New optional props: `thinking`, `voiceLevel`, `task`, `recap` and `timeline`. Pass your own `meter` to keep the old look.
+- **Comment folds on resolve and fits touch screens** `comment`
+  Resolve folds the comments away and Reopen brings them back, with keyboard focus kept on the button that undoes it. On touch screens the actions sit next to the reactions with 44px targets and no longer cover the text.
+- **Ink is its own look now**
+  The Ink style was hard to tell from the default. Its ground is deeper, dark panels are lit from the top edge, and faint text is easier to read. The preview, Style Studio and the exported CSS match, on every base colour. The export adds `--kn-ground` for the page background and `--kn-card-sheen`.
+- **Tooltip can answer a tap** `tooltip`
+  Set `tap` on an info icon that does nothing else: a tap shows the hint, and a second tap or a press elsewhere closes it. Buttons that act keep the old behaviour, with no hint on touch. A hint of several lines now sits beside its trigger instead of over it.
+- **Try a style on any docs preview without covering it**
+  The Style button on a preview now opens a strip under the toolbar. Each style shows its own ground, card and heading letter. Rest the pointer on one to try it on, press to keep it. Copy style gives the install command, or the CSS tokens once you tune something. `DocsPreview` takes `toolbarPanel` for your own controls in the same place.
+
+### Fixed
+
+- **CLI no longer asks about files you did not change**
+  Adding a second item with `npx knowns-ui@latest add` skips the shared files you already have instead of asking to overwrite each one. With `--yes` it never stops: a file that differs from the registry stays as it is and is listed at the end. Pass `--overwrite` to take the registry's version.
+- **Docs sidebar always shows the current page** `sidebar-docs`
+  The current page's group opens even if you closed it before, and the list scrolls to the page after you change the filter.
+- **Hold Button** `hold-button`
+  A screen reader, voice control or a switch can now use it. These send one click with nothing to hold, and the button ignored it. The first click now asks and runs nothing, and a second one confirms. Escape, moving away or 30 seconds take the question back. A quick press with a mouse, a finger or a key still does nothing. `confirmLabel` sets the wording.
+- **Labels no longer run into each other in a tight row** `segmented-control`
+  Segments stay equal while they fit, and are never narrower than their label. A row that is too narrow scrolls, so a long label no longer slides under the selected one on a small phone or with large text.
+- **Rows that move** `motion`
+  `RowShell` plays its entrance once. A row that was added after the page loaded no longer folds shut and grows back when the list changes its order.
+
+### Pro
+
+- Agent Broadcast (Pro): https://ui.knowns.dev/changelog#0.20.0-agent-broadcast
+- Agent Outbox (Pro): https://ui.knowns.dev/changelog#0.20.0-agent-outbox
+- Agent Worktrees (Pro): https://ui.knowns.dev/changelog#0.20.0-agent-worktrees
+- Counterweight Lift Monitoring Landing (Pro): https://ui.knowns.dev/changelog#0.20.0-template-counterweight-landing
+- Dither Seasons, four more places (Pro): https://ui.knowns.dev/changelog#0.20.0-dither-seasons-places
+- Halyard Berth Planning Landing (Pro): https://ui.knowns.dev/changelog#0.20.0-template-halyard-landing
+- Mislaid Lost Property Landing (Pro): https://ui.knowns.dev/changelog#0.20.0-template-mislaid-landing
+- Rich Editor Lite (Pro): https://ui.knowns.dev/changelog#0.20.0-rich-editor-lite
+- Third Letter Late Invoice Landing (Pro): https://ui.knowns.dev/changelog#0.20.0-template-third-letter-landing
+- Twoside Counter Interpreter Landing (Pro): https://ui.knowns.dev/changelog#0.20.0-template-twoside-landing
+- Your own React components in Rich Editor (Pro): https://ui.knowns.dev/changelog#0.20.0-rich-editor-components
+- Agent Comment Thread lines up and works by touch (Pro): https://ui.knowns.dev/changelog#0.20.0-comment-agent-thread-edge
+- Agent Outbox (Pro): https://ui.knowns.dev/changelog#0.20.0-agent-outbox-closed
+- AI Whiteboard draws with you in its first demo (Pro): https://ui.knowns.dev/changelog#0.20.0-whiteboard-ai-run
+- Anchored Comments and Resolve with Summary, clearer and calmer (Pro): https://ui.knowns.dev/changelog#0.20.0-anchored-resolve-comments
+- Bot Roster shows who needs you and takes your answer (Pro): https://ui.knowns.dev/changelog#0.20.0-bot-roster-answers
+- Canvas Comments keeps the canvas in view (Pro): https://ui.knowns.dev/changelog#0.20.0-canvas-comments-in-view
+- Citations (Pro): https://ui.knowns.dev/changelog#0.20.0-citation-card-number
+- Live calls show turns, tasks and a recap (Pro): https://ui.knowns.dev/changelog#0.20.0-call-overlay-pro-voice
+- Post Editor shows Markdown and your own preview, and has a / menu of blocks (Pro): https://ui.knowns.dev/changelog#0.20.0-post-editor-views
+- Suggestion Comment shows the text you chose (Pro): https://ui.knowns.dev/changelog#0.20.0-comment-suggestion-settles
+- Agent Outbox (Pro): https://ui.knowns.dev/changelog#0.20.0-agent-outbox-keep-sweep
+- Invitations avatars stay still on hover (Pro): https://ui.knowns.dev/changelog#0.20.0-invitations-steady-avatars
+- No &nbsp; in the saved Markdown (Pro): https://ui.knowns.dev/changelog#0.20.0-rich-editor-blank-lines
+- Pricing info icons answer a tap, and phone comparisons keep long values (Pro): https://ui.knowns.dev/changelog#0.20.0-pricing-compare-phone
+- Rich Editor no longer reports an edit when you only click in it (Pro): https://ui.knowns.dev/changelog#0.20.0-rich-editor-caret-not-edit
+- Rich Editor writes >, < and & as typed in Markdown (Pro): https://ui.knowns.dev/changelog#0.20.0-rich-editor-plain-markdown
+
 ## 0.19.0 (2026-12-26)
 
 ### Added

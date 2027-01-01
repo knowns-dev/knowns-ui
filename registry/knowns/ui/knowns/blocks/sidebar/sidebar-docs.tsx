@@ -7,7 +7,7 @@
  * footer slot. The current page's section and category open on their own and scroll into view; what
  * the reader opens or closes is remembered.
  */
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { cn } from "@/registry/knowns/lib/knowns/utils";
 import { AnimatedNumber } from "../../animated-number";
 import { Kbd } from "../../kbd";
@@ -70,6 +70,9 @@ export interface DocsFilter {
   /** "all" shows every matching section stacked (flat layout) instead of only the picked section. Default "section". */
   scope?: "section" | "all";
 }
+
+// The server has no layout to measure, and React warns about useLayoutEffect there.
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type LinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; "aria-current"?: "page" }>;
 
@@ -522,9 +525,9 @@ export function DocsSidebar({
   }
   useEffect(() => saveJSON(storageKey, [...open]), [open, storageKey]);
 
-  // Keep the current page in view once its category has finished opening.
-  useEffect(() => {
-    const t = window.setTimeout(() => {
+  // Keep the current page in view: at once, also after a filter change, and again when its category has finished opening.
+  useIsoLayoutEffect(() => {
+    const reveal = () => {
       // The list scrolls on its own, or (flat layout on a phone) the whole sidebar does.
       const list = navRef.current;
       const nav = list && list.scrollHeight > list.clientHeight ? list : rootRef.current;
@@ -533,9 +536,11 @@ export function DocsSidebar({
       const a = row.getBoundingClientRect();
       const b = nav.getBoundingClientRect();
       if (a.top < b.top || a.bottom > b.bottom) nav.scrollTop += a.top - b.top - b.height / 3;
-    }, 260);
+    };
+    reveal();
+    const t = window.setTimeout(reveal, 260);
     return () => window.clearTimeout(t);
-  }, [current]);
+  }, [current, filterId]);
 
   const toggle = (key: string) =>
     setOpen((o) => {
@@ -558,6 +563,13 @@ export function DocsSidebar({
   if (treeFor !== filterId) {
     setTreeFor(filterId);
     setTreeClosed(new Set());
+  }
+  // A branch the reader closed opens again when it holds the page they went to.
+  const [treeAuto, setTreeAuto] = useState("");
+  if (treeAuto !== auto) {
+    setTreeAuto(auto);
+    const keys = auto.split("|");
+    if (keys.some((k) => treeClosed.has(k))) setTreeClosed(new Set([...treeClosed].filter((k) => !keys.includes(k))));
   }
   useEffect(() => saveJSON(treeKey, [...treeClosed]), [treeClosed, treeKey]);
   const treeOpen = (key: string) => !treeClosed.has(key);

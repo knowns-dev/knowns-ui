@@ -26,9 +26,10 @@ export function callAnnouncement(name: string, status: CallStatus, muted: boolea
   return status === "connecting" ? `${word} to ${name}` : `${word}${extra} with ${name}, ${spoken}`;
 }
 
-/** The line next to the meter: who is speaking. */
-export function speakerLine(speaker: CallSpeaker, name: string, status: CallStatus, muted: boolean): string {
+/** The line under the voice: who is speaking. */
+export function speakerLine(speaker: CallSpeaker, name: string, status: CallStatus, muted: boolean, thinking = false): string {
   if (status !== "live") return status === "hold" ? "Waiting on hold" : status === "connecting" ? "Setting up the line" : "The call has ended";
+  if (thinking) return `${name} is thinking`;
   if (speaker === "agent") return `${name} is speaking`;
   if (speaker === "you") return muted ? "You are muted" : "You are speaking";
   return muted ? "You are muted" : "Listening";
@@ -56,4 +57,10 @@ export const smoothLevel = (prev: number, next: number, fall = 0.18) => (next >=
 export function barHeights(levels: readonly number[], n: number): number[] {
   const tail = levels.slice(-n).map(level);
   return [...Array.from({ length: Math.max(0, n - tail.length) }, () => 0), ...tail];
+}
+
+/** Which end of the voice the line under it belongs to: the agent's, yours, or the middle when it is nobody's turn. */
+export function speakerSide(speaker: CallSpeaker, status: CallStatus, thinking = false): "agent" | "you" | "middle" {
+  if (status !== "live" || thinking) return "middle";
+  return speaker === "agent" ? "agent" : "you";
 }

@@ -1,5 +1,5 @@
 "use client";
-/** @registry name="activity-feed" type="block" title="Activity feed" description="A timeline of what people and agents did: unread dots and Mark all read, type tabs with counts, expandable rows, day groups and a live N new update pill." */
+/** @registry name="activity-feed" type="block" title="Activity feed" description="A timeline of what people and agents did: unread dots and Mark all read, type tabs with counts, expandable or linked rows, day groups and a live N new update pill." */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
@@ -39,7 +39,8 @@ export interface ActivityItem {
    * Decorative like the type's. The tabs and counts still go by `type`.
    */
   icon?: ReactNode;
-  actor: { name: string; agent?: boolean; src?: string };
+  /** `large` draws the picture at 44px instead of 32, for drawn faces. */
+  actor: { name: string; agent?: boolean; src?: string; large?: boolean };
   /** What they did: "merged", "finished a run on". */
   verb: string;
   /** What it was done to: "feat/export-csv". */
@@ -51,6 +52,8 @@ export interface ActivityItem {
   /** A line of context. One line in the row, in full when the row is open. */
   snippet?: string;
   details?: ActivityDetails;
+  /** The row is a link to this page and does not unfold: for feeds where each event has a page of its own. */
+  href?: string;
 }
 
 /** A tab label and the badge icon for a type. */
@@ -430,7 +433,7 @@ function Event({
         {agent && !it.actor.src ? (
           <Avatar label={it.actor.name} icon={<BotMark />} size="md" shape="square" decorative />
         ) : (
-          <Avatar label={it.actor.name} src={it.actor.src} size="md" shape="circle" decorative />
+          <Avatar label={it.actor.name} src={it.actor.src} size={it.actor.large ? "lg" : "md"} shape="circle" decorative />
         )}
         <span aria-hidden="true" className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full border border-border bg-card text-foreground shadow-[0_0_0_2px_var(--card)] [&>svg]:size-3">
           {it.icon ?? meta?.icon ?? FALLBACK_ICON}
@@ -468,6 +471,17 @@ function Event({
       </div>
     </div>
   );
+  if (it.href)
+    return (
+      <li>
+        <a
+          href={it.href}
+          className="block px-4 py-3 transition-colors duration-(--kn-dur-fast) ease-(--kn-ease-out) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {body}
+        </a>
+      </li>
+    );
   if (!canOpen) return <li className="px-4 py-3">{body}</li>;
   return (
     <li>

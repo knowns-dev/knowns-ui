@@ -14,7 +14,7 @@ Every screen your AI product needs: agent views and chat, app screens, marketing
 
 [Docs](https://knowns-ui.com/docs/introduction) · [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks) · [Skills](https://knowns-ui.com/skills) · [Motion](https://knowns-ui.com/motion) · [Changelog](https://knowns-ui.com/changelog) · [Pricing](https://knowns-ui.com/pricing)
 
-240 components and blocks · 29 skills · MIT
+244 components and blocks · 29 skills · MIT
 
 </div>
 
@@ -88,13 +88,13 @@ Registry dependencies (the core types, the run store, icons) come along automati
 
 ## What's in Free
 
-240 components and blocks (297 registry items with their dependencies), MIT licensed. Newest first:
+244 components and blocks (301 registry items with their dependencies), MIT licensed. Newest first:
 
 - **Agent views (17):** Agent CLI, Agent Cursors, Agent Plan, Agent Loader, Agent Lanes, Tool Call Card, Trace Waterfall, JSON Inspector, Agent Graph, Approval Prompt, Call Overlay, Live Activity, and 5 more.
 - **Chat (11):** Ghost Prompt Input, Clarify Choice, File Result, Citation Fly, Magnet Chips, Chat Composer, Thinking State, Conversation List, AI Answer, Message Actions, Ghost Text.
 - **Components (100):** Math, Invitations, Locked Action, Bottom Nav, Copy Tile, Floating Scroller, Grain Gradient, Slider, AI Autofill Field, ASCII Motion Card, Theme Morph Toggle, Resolve Entrance, and 88 more.
-- **Blocks (77):** Currency Summary, Onboarding Steps, Reading Comfort, Agent Playground, Transfer Modal, Weather Card, Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, Typed Search Demo, Use Case Rail, Funnel Chart, and 65 more.
-- **Motion and illustrations (35):** Dither Gradient, Water Caustics, Window Blinds, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, Signal Lines, and 23 more.
+- **Blocks (80):** App Card, Compare Table, Listing Editor, Currency Summary, Onboarding Steps, Reading Comfort, Agent Playground, Transfer Modal, Weather Card, Footer Bento, Inline Object Headline, Shelfmark Decision Catalogue Landing, and 68 more.
+- **Motion and illustrations (36):** Dither Seasons, Dither Gradient, Water Caustics, Window Blinds, ASCII Field, Contours, Dither Wave, Dot Ripple, Halftone Drift, Context Memory, Rain Field, Dot Spotlight, and 24 more.
 
 Browse them all, with live examples and the install command for each: [Components](https://knowns-ui.com/components) · [Blocks](https://knowns-ui.com/blocks).
 

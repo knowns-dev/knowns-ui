@@ -1,20 +1,22 @@
 "use client";
-/** @registry name="hold-button" type="ui" title="Hold button" description="A button for a risky action that only fires after a full press and hold: the fill sweeps with the clock, letting go early draws it back, and a finished hold runs the action and lands on a done state with a check. Mouse, touch, Space or Enter." */
+/** @registry name="hold-button" type="ui" title="Hold button" description="A button for a risky action that only fires after a full press and hold: the fill sweeps with the clock, letting go early draws it back, and a finished hold runs the action and lands on a done state with a check. Mouse, touch, Space or Enter; a screen reader or voice control confirms with a second press." */
 
 /**
  * HoldButton: press and hold to run something you cannot take back (refund, revoke, delete, deploy). The fill grows with
  * the clock (linear, it is a timer), an early release draws it back (--kn-dur, ease-out), and a full hold calls
  * `onComplete`. While it runs the button is busy; once it resolves the label swaps to `doneLabel` and a check pops in
  * (the rare confirm, the motion lib's pop). Throwing or returning false goes back to the start.
- * Keyboard: hold Space or Enter. Reduced motion: the fill still shows progress (it is state), the draw back and the pop are instant.
+ * Keyboard: hold Space or Enter. A click with no press behind it (a screen reader, voice control, a switch) cannot be held,
+ * so it asks first and a second one confirms; Escape, moving away or 30 seconds take the question back. Reduced motion: the fill still shows progress (it is state), the draw back and the pop are instant.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
 import { MotionStyle, usePlay } from "@/registry/knowns/lib/knowns/motion";
 import { Spinner } from "../spinner";
-import { HOLD_MS, holdHint, holdPhase, holdProgress, isHoldKey } from "./hold-button-utils";
+import { CONFIRM_HINT, CONFIRM_LABEL, HOLD_MS, LAPSED_HINT, holdHint, holdPhase, holdProgress, isHoldKey, isVirtualPointer } from "./hold-button-utils";
+import { useVirtualConfirm } from "./use-virtual-confirm";
 
-export { HOLD_MS, holdHint, holdPhase, holdProgress, isHoldKey } from "./hold-button-utils";
+export { CONFIRM_HINT, CONFIRM_LABEL, HOLD_MS, LAPSED_HINT, holdHint, holdPhase, holdProgress, isHoldKey, isVirtualClick, isVirtualPointer } from "./hold-button-utils";
 
 export interface HoldButtonProps {
   children: ReactNode;
@@ -26,6 +28,8 @@ export interface HoldButtonProps {
   doneLabel?: ReactNode;
   /** The label while the action runs. Default the children. */
   busyLabel?: ReactNode;
+  /** The label after a click from a screen reader, voice control or a switch, which cannot hold. Default "Press again to confirm". */
+  confirmLabel?: ReactNode;
   /** "danger" (default) for destructive actions, "primary" for the accent. */
   tone?: "danger" | "primary";
   size?: "sm" | "md";
@@ -48,17 +52,19 @@ const TONE = {
     shell: "text-red-700 shadow-[0_0_0_1px_rgb(220_38_38/0.45)] dark:text-red-300 dark:shadow-[0_0_0_1px_rgb(248_113_113/0.45)]",
     fill: "bg-red-600",
     ink: "text-white",
+    ask: "bg-red-600/10",
     done: "bg-red-600 text-white shadow-none",
   },
   primary: {
     shell: "text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--kn-accent,var(--primary))_50%,transparent)]",
     fill: "bg-[var(--kn-accent,var(--primary))]",
     ink: "text-[var(--primary-foreground)]",
+    ask: "bg-foreground/10",
     done: "bg-[var(--kn-accent,var(--primary))] text-[var(--primary-foreground)] shadow-none",
   },
 } as const;
 
-export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel, busyLabel, tone = "danger", size = "md", hint = true, describedBy, disabled, className }: HoldButtonProps) {
+export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel, busyLabel, confirmLabel = CONFIRM_LABEL, tone = "danger", size = "md", hint = true, describedBy, disabled, className }: HoldButtonProps) {
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const [state, setState] = useState<State>("idle");
@@ -104,9 +110,12 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
     setProgress(0);
     setState(ok && metaRef.current.doneLabel != null ? "done" : "idle");
   };
+  const ask = useVirtualConfirm(!disabled && state === "idle", () => void finish());
+  const virtualPointer = useRef(false);
   const begin = () => {
     const m = metaRef.current;
     if (m.disabled || m.state !== "idle" || startedAt.current !== null) return;
+    ask.cancel();
     startedAt.current = performance.now();
     setHolding(true);
     const tick = () => {
@@ -180,6 +189,9 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (disabled || state !== "idle" || e.isPrimary === false || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // Its click follows and is the question or the answer.
+    virtualPointer.current = isVirtualPointer(e);
+    if (virtualPointer.current) return;
     if (e.pointerType === "mouse") {
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -208,12 +220,13 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         aria-busy={busy || undefined}
         aria-disabled={done || undefined}
         disabled={disabled || busy}
-        data-state={holding ? "holding" : state}
+        data-state={holding ? "holding" : ask.asking ? "confirm" : state}
         className={cn(
           "relative inline-flex touch-none select-none [-webkit-user-select:none] [-webkit-touch-callout:none] items-center justify-center gap-1.5 overflow-hidden font-medium",
           size === "sm" ? "h-8 rounded-[9px] px-3 text-[13px]" : "h-9 rounded-[10px] px-3.5 text-[13.5px]",
           "transition-[background-color,color,box-shadow,transform] duration-(--kn-dur-fast) ease-(--kn-ease-out) motion-reduce:transition-none",
           done || busy ? t.done : t.shell,
+          ask.asking && t.ask,
           !done && (holding ? "scale-[0.97] motion-reduce:scale-100" : "active:scale-[0.97] motion-reduce:transform-none"),
           "disabled:opacity-70",
           focusRing,
@@ -225,9 +238,26 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         onKeyDown={(e) => {
           if (e.key === " " || e.key === "Enter") e.preventDefault();
           if (isHoldKey(e)) begin();
+          if (e.key === "Escape" && ask.asking) {
+            e.preventDefault();
+            e.stopPropagation();
+            ask.cancel();
+          }
         }}
-        onKeyUp={(e) => (e.key === " " || e.key === "Enter") && release()}
-        onBlur={release}
+        onKeyUp={(e) => {
+          if (e.key !== " " && e.key !== "Enter") return;
+          // Firefox makes its click here, and it would look like a virtual one.
+          e.preventDefault();
+          release();
+        }}
+        onClick={(e) => {
+          ask.onClick(e, virtualPointer.current);
+          virtualPointer.current = false;
+        }}
+        onBlur={() => {
+          release();
+          ask.cancel();
+        }}
       >
         {/* The fill follows the clock while held (no transition); let go and it draws back. It sits above the label so the
             label never shows through it, and the inverted copy sits above the fill. */}
@@ -238,7 +268,7 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
           style={{ transform: `scaleX(${progress})` }}
         />
         {/* The label again, inverted, clipped to the fill: it stays readable over both parts. */}
-        {state === "idle" && (
+        {state === "idle" && !ask.asking && (
           <span
             aria-hidden="true"
             data-slot="hold-ink"
@@ -250,9 +280,15 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
         )}
         {/* Every label sits in one grid cell, so the button is as wide as the longest and never shifts as the state changes. */}
         <span className="pointer-events-none relative grid">
-          <span aria-hidden={state !== "idle" || undefined} className={cn("col-start-1 row-start-1 flex items-center justify-center gap-1.5", state !== "idle" && "invisible")}>
+          <span aria-hidden={state !== "idle" || ask.asking || undefined} className={cn("col-start-1 row-start-1 flex items-center justify-center gap-1.5", (state !== "idle" || ask.asking) && "invisible")}>
             {children}
           </span>
+          {ask.asking && (
+            <span className="col-start-1 row-start-1 flex items-center justify-center gap-1.5">
+              {confirmLabel}
+              <span className="sr-only">: {children}</span>
+            </span>
+          )}
           <span aria-hidden={!busy || undefined} className={cn("col-start-1 row-start-1 flex items-center justify-center gap-1.5", !busy && "invisible")}>
             <Spinner className="size-[1.1em]" label="" />
             {busyLabel ?? children}
@@ -271,11 +307,11 @@ export function HoldButton({ children, onComplete, duration = HOLD_MS, doneLabel
       </button>
       {hint && !describedBy && !done && (
         <span id={hintId} className="text-[12px] text-muted-foreground">
-          {holdHint(duration)}
+          {ask.asking ? CONFIRM_HINT : holdHint(duration)}
         </span>
       )}
       <span role="status" className="sr-only">
-        {done ? doneLabel : busy ? "Working" : ""}
+        {done ? doneLabel : busy ? "Working" : ask.asking ? CONFIRM_HINT : ask.lapsed ? LAPSED_HINT : ""}
       </span>
     </span>
   );

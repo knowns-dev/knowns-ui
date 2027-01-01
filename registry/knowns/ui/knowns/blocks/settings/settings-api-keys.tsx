@@ -16,7 +16,7 @@
 import { Fold, prefersReducedMotion } from "@/registry/knowns/lib/knowns/motion";
 import { useAbortable } from "@/registry/knowns/lib/knowns/use-abortable";
 import { cn, focusRing } from "@/registry/knowns/lib/knowns/utils";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
 import { CheckboxGroup } from "../../checkbox";
@@ -61,10 +61,26 @@ export type CreateKeyResult = { ok: true; key: ApiKey; secret: string } | { ok: 
 
 export interface ApiKeysSettingsProps {
   keys: ApiKey[];
+  /** The permissions a key can have. An empty list leaves permissions out of the form and the rows. */
   scopes: ApiKeyScope[];
+  title?: ReactNode;
+  description?: ReactNode;
+  /** The create button. Default "Create key". */
+  createLabel?: string;
+  /** What the key is called in Rotate and in the box after it, e.g. "key". Default "secret". */
+  secretNoun?: string;
+  /** One line under the heading of the create form. */
+  createNote?: string;
+  /** Under the name field of the create form. */
+  nameHint?: string;
+  /** Longest name. Default 60. */
+  nameMaxLength?: number;
+  /** The expandable details of each row. Default true. */
+  details?: boolean;
+  className?: string;
   /** Scopes checked by default in the create form. Default: the first one. */
   defaultScopes?: string[];
-  /** Days to offer for expiry; null = never. Default [30, 90, 365, null]. */
+  /** Days to offer for expiry; null = never. Default [30, 90, 365, null]. With one or none the form does not ask. */
   expiryOptions?: (number | null)[];
   /** Environments the create form offers, e.g. ["live", "test"]. The choice arrives as `environment`. Default: none. */
   environments?: KeyEnv[];
@@ -75,7 +91,8 @@ export interface ApiKeysSettingsProps {
   /** How long Revoke must be held, in ms. Default 1200. */
   holdMs?: number;
   /** `signal` aborts when the person cancels or closes the form; a later answer is dropped. */
-  onCreate: (input: { name: string; scopes: string[]; expiresInDays: number | null; environment?: KeyEnv }, signal: AbortSignal) => Promise<CreateKeyResult>;
+  /** Leave it out when no key can be made right now: the button goes away. */
+  onCreate?: (input: { name: string; scopes: string[]; expiresInDays: number | null; environment?: KeyEnv }, signal: AbortSignal) => Promise<CreateKeyResult>;
   onRevoke: (id: string, signal: AbortSignal) => Promise<SettingsResult>;
   onRename?: (id: string, name: string, signal: AbortSignal) => Promise<SettingsResult>;
   /**
@@ -83,6 +100,8 @@ export interface ApiKeysSettingsProps {
    * key. Keep the key's id and update `keys` from your side as for create. Not offered for expired keys.
    */
   onRotate?: (id: string, signal: AbortSignal) => Promise<CreateKeyResult>;
+  /** Adds "View activity" to the row menu of every key: open your own view of what it did, e.g. in a Dialog. */
+  onViewActivity?: (id: string) => void;
   /** What happens to the old secret, shown before the person rotates. Default: it stops working at once. */
   rotateNote?: string;
   /**
@@ -126,6 +145,15 @@ const ENV_TONE = { live: "success", test: "info" } as const;
 export function ApiKeysSettings({
   keys,
   scopes,
+  title = "API keys",
+  description = "Keys let scripts and servers call the API as you. Treat them like passwords: keep them out of code and client apps.",
+  createLabel = "Create key",
+  secretNoun = "secret",
+  createNote = "Give each script or server its own key.",
+  nameHint,
+  nameMaxLength = 60,
+  details = true,
+  className,
   defaultScopes,
   expiryOptions = [30, 90, 365, null],
   environments,
@@ -136,6 +164,7 @@ export function ApiKeysSettings({
   onRevoke,
   onRename,
   onRotate,
+  onViewActivity,
   rotateNote = "Anything using the current secret stops working as soon as the new one is made.",
   revealKey,
   onKeyRevealed,
@@ -156,6 +185,16 @@ export function ApiKeysSettings({
   const [notice, setNotice] = useState<SettingsResult | null>(null);
   const [filter, setFilter] = useState<EnvFilter>("all");
   const createBtn = useRef<HTMLButtonElement>(null);
+  // Focus goes back to Create once it can take it: the button is disabled while the form is open.
+  const backToCreate = useRef(false);
+  useEffect(() => {
+    if (!backToCreate.current || creating) return;
+    backToCreate.current = false;
+    createBtn.current?.focus();
+  });
+  /** A closed strip under a row hands focus back to the menu button of that row. */
+  const list = useRef<HTMLUListElement>(null);
+  const focusRow = (id: string) => list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"] [data-key-menu]`)?.focus();
   const atLimit = limit !== undefined && keys.length >= limit;
   const scopeLabel = (id: string) => scopes.find((s) => s.id === id)?.label ?? id;
   const envs = [...new Set(keys.map(keyEnv).filter((e): e is KeyEnv => e !== null))];
@@ -164,12 +203,15 @@ export function ApiKeysSettings({
 
   return (
     <SettingsSection
-      title="API keys"
-      description="Keys let scripts and servers call the API as you. Treat them like passwords: keep them out of code and client apps."
+      title={title}
+      description={description}
+      className={className}
       actions={
-        <Button ref={createBtn} size="sm" onClick={() => (setNotice(null), setCreating(true))} disabled={atLimit || creating || loading} icon={<KeyIcon />}>
-          Create key
-        </Button>
+        onCreate && (
+          <Button ref={createBtn} size="sm" onClick={() => (setNotice(null), setCreating(true))} disabled={atLimit || creating || loading} icon={<KeyIcon />}>
+            {createLabel}
+          </Button>
+        )
       }
       footer={
         notice || (limit !== undefined && !loading) ? (
@@ -179,22 +221,29 @@ export function ApiKeysSettings({
         ) : undefined
       }
     >
-      <Fold open={creating}>
-        <div className="p-0.5 pb-4">
-          <CreateKeyPanel
-            scopes={scopes}
-            defaultScopes={defaultScopes ?? scopes.slice(0, 1).map((s) => s.id)}
-            expiryOptions={expiryOptions}
-            environments={environments ?? []}
-            taken={keys.map((k) => k.name)}
-            onCreate={onCreate}
-            onClose={() => {
-              setCreating(false);
-              createBtn.current?.focus();
-            }}
-          />
-        </div>
-      </Fold>
+      {onCreate && (
+        <Fold open={creating}>
+          <div className="p-0.5 pb-4">
+            <CreateKeyPanel
+              title={createLabel}
+              note={createNote}
+              nameHint={nameHint}
+              nameMax={nameMaxLength}
+              canShowAgain={Boolean(revealKey)}
+              scopes={scopes}
+              defaultScopes={defaultScopes ?? scopes.slice(0, 1).map((s) => s.id)}
+              expiryOptions={expiryOptions}
+              environments={environments ?? []}
+              taken={keys.map((k) => k.name)}
+              onCreate={onCreate}
+              onClose={() => {
+                backToCreate.current = true;
+                setCreating(false);
+              }}
+            />
+          </div>
+        </Fold>
+      )}
 
       {showFilter && keys.length > 0 && !loading && (
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -226,34 +275,43 @@ export function ApiKeysSettings({
       ) : shown.length === 0 ? (
         <p className="rounded-lg border border-border border-dashed px-4 py-6 text-center text-[13px] text-muted-foreground">No {filter === "all" ? "" : `${ENV_LABEL[filter].toLowerCase()} `}keys.</p>
       ) : (
-        <ul className="@container -my-2 divide-y" aria-label="API keys">
+        <ul ref={list} className="@container -my-2 divide-y" aria-label={typeof title === "string" ? title : "API keys"}>
           {shown.map((k) => {
             const state = keyState(k, now);
             const env = keyEnv(k);
             const idle = idleDays(k, now, idleAfterDays);
             const isOpen = open === k.id;
             const detailId = `${uid}-${k.id}`;
+            const menu = keyMenuItems(state, { activity: Boolean(onViewActivity), rename: Boolean(onRename), rotate: Boolean(onRotate), paused: k.paused, permanent: k.permanent, noun: secretNoun });
             return (
-              <li key={k.id} className="py-3">
+              <li key={k.id} data-key={k.id} className="py-3">
                 <div className="flex items-start gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="-ml-1.5 mt-[-1px]"
-                    icon={<ChevronIcon open={isOpen} />}
-                    aria-expanded={isOpen}
-                    aria-controls={detailId}
-                    aria-label={`${isOpen ? "Hide" : "Show"} details for ${k.name}`}
-                    onClick={() => setOpen(isOpen ? null : k.id)}
-                  />
+                  {details && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="-ml-1.5 mt-[-1px]"
+                      icon={<ChevronIcon open={isOpen} />}
+                      aria-expanded={isOpen}
+                      aria-controls={detailId}
+                      aria-label={`${isOpen ? "Hide" : "Show"} details for ${k.name}`}
+                      onClick={() => setOpen(isOpen ? null : k.id)}
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
-                    <div className="grid gap-y-1.5 @2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_9rem] @2xl:items-center @2xl:gap-x-5">
+                    <div className={cn("grid gap-y-1.5 @2xl:items-center @2xl:gap-x-5", scopes.length > 0 ? "@2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_9rem]" : "@2xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]")}>
                     <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[13.5px] font-medium">{k.name}</span>
                       {env && (
                         <Badge size="sm" tone={ENV_TONE[env]}>
                           {ENV_LABEL[env]}
+                        </Badge>
+                      )}
+                      {k.tag && <Badge size="sm">{k.tag}</Badge>}
+                      {k.paused && (
+                        <Badge size="sm" tone="warning">
+                          Paused
                         </Badge>
                       )}
                       {state !== "active" && (
@@ -267,10 +325,10 @@ export function ApiKeysSettings({
                         </Badge>
                       )}
                     </div>
-                    {revealKey ? (
+                    {revealKey && !k.paused && k.revealable !== false ? (
                       <SecretField
                         size="sm"
-                        label={`${k.name} key`}
+                        label={/key$/i.test(k.name) ? k.name : `${k.name} key`}
                         parts={keyMaskParts(k)}
                         load={(signal) => revealKey(k.id, signal)}
                         onReveal={(cause) => onKeyRevealed?.(k.id, cause)}
@@ -281,17 +339,33 @@ export function ApiKeysSettings({
                       <MaskedSecret parts={keyMaskParts(k)} className="mt-0.5 text-[12px]" />
                     )}
                     </div>
-                    <div className="flex flex-wrap gap-1">
-                      {k.scopes.map((s) => (
-                        <Badge key={s} size="sm" variant="outline">
-                          {scopeLabel(s)}
-                        </Badge>
-                      ))}
-                    </div>
+                    {scopes.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {k.scopes.map((s) => (
+                          <Badge key={s} size="sm" variant="outline">
+                            {scopeLabel(s)}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
                     <p className="text-[12px] text-muted-foreground">
-                      {`Created ${shortDate(k.createdAt, locale)} · Last used ${lastUsedInline(k.lastUsedAt, now, locale)}${state === "active" && k.expiresAt ? ` · Expires ${shortDate(k.expiresAt, locale)}` : state === "active" ? " · Never expires" : ""}`}
+                      {`Created ${shortDate(k.createdAt, locale)} · ${k.lastUsedLabel ?? `Last used ${lastUsedInline(k.lastUsedAt, now, locale)}`}${state === "active" && k.expiresAt ? ` · Expires ${shortDate(k.expiresAt, locale)}` : state === "active" && expiryOptions.length > 0 ? " · Never expires" : ""}`}
                     </p>
                     </div>
+                    {revealKey && !k.paused && k.revealable === false && (
+                      <p className="mt-1 text-[12px] text-muted-foreground">
+                        This key can&apos;t be shown again.
+                        {onRotate && state !== "expired" && (
+                          <>
+                            {" "}
+                            <button type="button" aria-label={`Rotate ${k.name}`} className={cn("rounded-[4px] font-medium text-foreground underline underline-offset-2", focusRing)} onClick={() => (setNotice(null), setRevoking(null), setRotating(k.id))}>
+                              Rotate it
+                            </button>{" "}
+                            to get one you can copy.
+                          </>
+                        )}
+                      </p>
+                    )}
                     {idle !== null && (
                       <p className="mt-1 text-[12px] text-amber-800 dark:text-amber-300">
                         {idleLabel(idle)}. Revoke it if nothing uses it anymore.{" "}
@@ -301,39 +375,46 @@ export function ApiKeysSettings({
                       </p>
                     )}
                   </div>
-                  <Menu
-                    aria-label={`Actions for ${k.name}`}
-                    align="end"
-                    items={keyMenuItems(state, { rename: Boolean(onRename), rotate: Boolean(onRotate) })}
-                    onSelect={(i) => {
-                      setNotice(null);
+                  {menu.length > 0 && (
+                    <Menu
+                      aria-label={`Actions for ${k.name}`}
+                      align="end"
+                      items={menu}
+                      onSelect={(i) => {
+                        setNotice(null);
+                        if (i.id === "activity") return onViewActivity?.(k.id);
                       if (i.id === "rename") return setRename(k);
-                      // One strip under a row at a time.
-                      setRevoking(i.id === "revoke" ? k.id : null);
-                      setRotating(i.id === "rotate" ? k.id : null);
-                    }}
-                    trigger={<Button size="sm" variant="ghost" icon={<MoreIcon />} aria-label={`Actions for ${k.name}`} />}
-                  />
+                        // One strip under a row at a time.
+                        setRevoking(i.id === "revoke" ? k.id : null);
+                        setRotating(i.id === "rotate" ? k.id : null);
+                      }}
+                      trigger={<Button data-key-menu="" size="sm" variant="ghost" icon={<MoreIcon />} aria-label={`Actions for ${k.name}`} />}
+                    />
+                  )}
                 </div>
-                <div id={detailId}>
-                  <Fold open={isOpen}>
-                    <KeyDetails k={k} now={now} locale={locale} usageLabel={usageLabel} />
-                  </Fold>
-                </div>
+                {details && (
+                  <div id={detailId}>
+                    <Fold open={isOpen}>
+                      <KeyDetails k={k} now={now} locale={locale} usageLabel={usageLabel} />
+                    </Fold>
+                  </div>
+                )}
                 {onRotate && (
                   <Fold open={rotating === k.id}>
-                    <RotateStrip target={k} note={rotateNote} onClose={() => setRotating(null)} onRotate={(signal) => settleResult(onRotate(k.id, signal))} />
+                    <RotateStrip target={k} noun={secretNoun} note={rotateNote} canShowAgain={Boolean(revealKey)} onClose={() => (setRotating(null), focusRow(k.id))} onRotate={(signal) => settleResult(onRotate(k.id, signal))} />
                   </Fold>
                 )}
                 <Fold open={revoking === k.id}>
                   <RevokeStrip
                     target={k}
                     holdMs={holdMs}
-                    onCancel={() => setRevoking(null)}
+                    onCancel={() => (setRevoking(null), focusRow(k.id))}
                     onRevoke={async (signal) => {
                       const r = await settleResult(onRevoke(k.id, signal));
-                      if (signal.aborted) return r;
+                      // The app may drop the row before it answers, which ends this strip: a revoke that worked is still said.
+                      if (signal.aborted && !r.ok) return r;
                       if (r.ok) {
+                        backToCreate.current = true; // the row is gone
                         setNotice({ ok: true, message: r.message ?? `Revoked ${k.name}. Requests with it now fail.` });
                         setRevoking(null);
                       }
@@ -350,6 +431,7 @@ export function ApiKeysSettings({
       {onRename && (
         <RenameDialog
           target={rename}
+          nameMax={nameMaxLength}
           taken={keys.filter((k) => k.id !== rename?.id).map((k) => k.name)}
           onClose={() => setRename(null)}
           onRename={async (id, name, signal) => {
@@ -400,6 +482,11 @@ function CreateKeyPanel({
   expiryOptions,
   environments,
   taken,
+  title,
+  note,
+  nameHint,
+  nameMax,
+  canShowAgain,
   onCreate,
   onClose,
 }: {
@@ -408,24 +495,30 @@ function CreateKeyPanel({
   expiryOptions: (number | null)[];
   environments: KeyEnv[];
   taken: string[];
-  onCreate: ApiKeysSettingsProps["onCreate"];
+  title: string;
+  note: string;
+  nameHint?: string;
+  nameMax: number;
+  canShowAgain: boolean;
+  onCreate: NonNullable<ApiKeysSettingsProps["onCreate"]>;
   onClose: () => void;
 }) {
   const ids = { name: useId(), expiry: useId(), secret: useId() };
   const [name, setName] = useState("");
   const [picked, setPicked] = useState(defaultScopes);
   const [environment, setEnvironment] = useState<KeyEnv | undefined>(environments[0]);
-  const [expiry, setExpiry] = useState(String(expiryOptions[1] ?? expiryOptions[0] ?? "never"));
+  const [expiry, setExpiry] = useState(String((expiryOptions.length > 1 ? expiryOptions[1] : expiryOptions[0]) ?? "never"));
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ key: ApiKey; secret: string } | null>(null);
   const abort = useAbortable();
 
-  const nameError = keyNameError(name, taken);
+  const nameError = keyNameError(name, taken, nameMax);
+  const noScope = scopes.length > 0 && picked.length === 0;
   const submit = async () => {
     setTouched(true);
-    if (nameError || picked.length === 0) return;
+    if (nameError || noScope) return;
     setBusy(true);
     setError(null);
     const signal = abort.next();
@@ -448,17 +541,17 @@ function CreateKeyPanel({
   };
 
   return (
-    <section aria-label={created ? "Copy your new key" : "Create API key"} className="rounded-lg border border-border bg-muted/30 p-4" onKeyDown={onKeyDown}>
+    <section aria-label={created ? "Copy your new key" : title} className="rounded-lg border border-border bg-muted/30 p-4" onKeyDown={onKeyDown}>
       {created ? (
-        <SecretReveal id={ids.secret} title="Copy your new key" name={created.key.name} secret={created.secret} onDone={onClose} />
+        <SecretReveal id={ids.secret} title="Copy your new key" name={created.key.name} secret={created.secret} canShowAgain={canShowAgain} onDone={onClose} />
       ) : (
         <form className="grid gap-4" onSubmit={(e) => (e.preventDefault(), void submit())} noValidate>
           <div>
-            <h3 className="text-[13.5px] font-medium">Create API key</h3>
-            <p className="mt-0.5 text-[12.5px] text-muted-foreground">Give each script or server its own key.</p>
+            <h3 className="text-[13.5px] font-medium">{title}</h3>
+            <p className="mt-0.5 text-[12.5px] text-muted-foreground">{note}</p>
           </div>
-          <Field label="Name" id={ids.name} error={touched && nameError ? nameError : undefined} hint="For example: Production server, CI, Local scripts.">
-            <Input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched(true)} maxLength={60} autoFocus invalid={touched && Boolean(nameError)} autoComplete="off" />
+          <Field label="Name" id={ids.name} error={touched && nameError ? nameError : undefined} hint={nameHint ?? "For example: Production server, CI, Local scripts."}>
+            <Input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched(true)} maxLength={nameMax} autoFocus invalid={touched && Boolean(nameError)} autoComplete="off" />
           </Field>
           {environments.length > 1 && (
             <div className="grid gap-1.5">
@@ -466,15 +559,17 @@ function CreateKeyPanel({
               <SegmentedControl size="sm" aria-label="Environment" value={environment ?? environments[0]} onValueChange={(v) => setEnvironment(v as KeyEnv)} options={environments.map((e) => ({ value: e, label: ENV_LABEL[e] }))} />
             </div>
           )}
-          <CheckboxGroup legend="Permissions" options={scopes.map((s) => ({ value: s.id, label: s.label, description: s.description }))} value={picked} onValueChange={setPicked} />
-          {touched && picked.length === 0 && (
+          {scopes.length > 0 && <CheckboxGroup legend="Permissions" options={scopes.map((s) => ({ value: s.id, label: s.label, description: s.description }))} value={picked} onValueChange={setPicked} />}
+          {touched && noScope && (
             <p role="alert" className="-mt-2 text-xs text-red-600 dark:text-red-400">
               Pick at least one permission.
             </p>
           )}
-          <Field label="Expires after" id={ids.expiry}>
-            <Select id={ids.expiry} value={expiry} onChange={(e) => setExpiry(e.target.value)} options={expiryOptions.map((d) => ({ value: d === null ? "never" : String(d), label: expiryLabel(d) }))} />
-          </Field>
+          {expiryOptions.length > 1 && (
+            <Field label="Expires after" id={ids.expiry}>
+              <Select id={ids.expiry} value={expiry} onChange={(e) => setExpiry(e.target.value)} options={expiryOptions.map((d) => ({ value: d === null ? "never" : String(d), label: expiryLabel(d) }))} />
+            </Field>
+          )}
           {error && (
             <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">
               {error}
@@ -498,13 +593,16 @@ function CreateKeyPanel({
  * The one-time view of a new secret, after create or rotate: the secret in a SecretField (masked until the person
  * reveals it, copy without revealing, the mask comes back on its own), and a warning.
  */
-function SecretReveal({ id, title, name, secret, onDone }: { id: string; title: string; name: string; secret: string; onDone: () => void }) {
+function SecretReveal({ id, title, name, secret, canShowAgain, onDone }: { id: string; title: string; name: string; secret: string; /** The list can show it later (revealKey). */ canShowAgain: boolean; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
+  // The button that was pressed is gone: start from the heading, so a screen reader says it and Tab goes to the key.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <div className="grid gap-3">
       <div>
-        <h3 className="text-[13.5px] font-medium">{title}</h3>
-        <p className="mt-0.5 text-[12.5px] text-muted-foreground">This is the only time you&apos;ll see the full key. Store it in a secret manager or an environment variable.</p>
+        <h3 ref={heading} tabIndex={-1} className="text-[13.5px] font-medium outline-none">{title}</h3>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">{canShowAgain ? "Store it in a secret manager or an environment variable. You can copy it again from the list." : "This is the only time you'll see the full key. Store it in a secret manager or an environment variable."}</p>
       </div>
       <div className="grid gap-1.5">
         <span id={`${id}-label`} className="text-[13px] font-medium">
@@ -512,18 +610,24 @@ function SecretReveal({ id, title, name, secret, onDone }: { id: string; title: 
         </span>
         <SecretField id={id} aria-labelledby={`${id}-label`} value={secret} revealMode="toggle" onCopy={() => setCopied(true)} />
       </div>
-      <p role="status" aria-live="polite" className="rounded-lg bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
-        {copied ? "Copied to the clipboard. You won't be able to see this key again." : "Copy it now. You won't be able to see this key again."}
-      </p>
+      {canShowAgain ? (
+        <p role="status" className="sr-only">
+          {copied ? "Copied to the clipboard." : "The new key is ready to copy."}
+        </p>
+      ) : (
+        <p role="status" aria-live="polite" className="rounded-lg bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
+          {copied ? "Copied to the clipboard. You won't be able to see this key again." : "Copy it now. You won't be able to see this key again."}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button onClick={onDone}>{copied ? "Done" : "I've stored it"}</Button>
+        <Button onClick={onDone}>{copied || canShowAgain ? "Done" : "I've stored it"}</Button>
       </div>
     </div>
   );
 }
 
 /** Rotate under the row: one confirm, then the new secret once. Cancel, Escape or unmounting aborts a call in flight. */
-function RotateStrip({ target, note, onClose, onRotate }: { target: ApiKey; note: string; onClose: () => void; onRotate: (signal: AbortSignal) => Promise<CreateKeyResult> }) {
+function RotateStrip({ target, noun, note, canShowAgain, onClose, onRotate }: { target: ApiKey; noun: string; note: string; canShowAgain: boolean; onClose: () => void; onRotate: (signal: AbortSignal) => Promise<CreateKeyResult> }) {
   const secretId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -545,7 +649,7 @@ function RotateStrip({ target, note, onClose, onRotate }: { target: ApiKey; note
   };
   return (
     <section
-      aria-label={rotated ? "Copy the new secret" : `Rotate ${target.name}`}
+      aria-label={rotated ? `Copy the new ${noun}` : `Rotate ${target.name}`}
       className="mt-3 rounded-lg border border-border bg-muted/30 px-3 py-3"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !rotated) {
@@ -555,7 +659,7 @@ function RotateStrip({ target, note, onClose, onRotate }: { target: ApiKey; note
       }}
     >
       {rotated ? (
-        <SecretReveal id={secretId} title="Copy the new secret" name={rotated.key.name} secret={rotated.secret} onDone={onClose} />
+        <SecretReveal id={secretId} title={`Copy the new ${noun}`} name={rotated.key.name} secret={rotated.secret} canShowAgain={canShowAgain} onDone={onClose} />
       ) : (
         <div className="grid gap-2">
           <p className="text-[13px]">
@@ -563,7 +667,7 @@ function RotateStrip({ target, note, onClose, onRotate }: { target: ApiKey; note
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" loading={busy} onClick={() => void run()}>
-              Rotate secret
+              Rotate {noun}
             </Button>
             <Button size="sm" variant="ghost" onClick={cancel}>
               Cancel
@@ -675,7 +779,7 @@ function RevokeStrip({ target, holdMs, onCancel, onRevoke }: { target: ApiKey; h
   );
 }
 
-function RenameDialog({ target, taken, onClose, onRename }: { target: ApiKey | null; taken: string[]; onClose: () => void; onRename: (id: string, name: string, signal: AbortSignal) => Promise<SettingsResult> }) {
+function RenameDialog({ target, taken, nameMax, onClose, onRename }: { target: ApiKey | null; taken: string[]; nameMax: number; onClose: () => void; onRename: (id: string, name: string, signal: AbortSignal) => Promise<SettingsResult> }) {
   const id = useId();
   const { next, cancel } = useAbortable();
   const [name, setName] = useState("");
@@ -692,7 +796,7 @@ function RenameDialog({ target, taken, onClose, onRename }: { target: ApiKey | n
   useEffect(() => {
     if (!target) cancel(); // closed while saving: abort and drop the answer
   }, [target, cancel]);
-  const invalid = keyNameError(name, taken);
+  const invalid = keyNameError(name, taken, nameMax);
   const run = async () => {
     if (!target || invalid) return setError(invalid);
     setBusy(true);
@@ -722,7 +826,7 @@ function RenameDialog({ target, taken, onClose, onRename }: { target: ApiKey | n
     >
       <form className="pb-2" onSubmit={(e) => (e.preventDefault(), void run())}>
         <Field label="Name" id={id} error={error ?? undefined}>
-          <Input id={id} value={name} onChange={(e) => (setName(e.target.value), setError(null))} maxLength={60} autoFocus invalid={Boolean(error)} />
+          <Input id={id} value={name} onChange={(e) => (setName(e.target.value), setError(null))} maxLength={nameMax} autoFocus invalid={Boolean(error)} />
         </Field>
       </form>
     </Dialog>

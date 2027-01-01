@@ -247,10 +247,11 @@ export function useFloating<T extends HTMLElement = HTMLElement, F extends HTMLE
     const f = floatingRef.current;
     if (!t || !f || !t.isConnected) return;
     const r = t.getBoundingClientRect();
-    // Measure the natural size: lift our own limits for the read, then put them back (no paint in between).
+    // Measure the natural size: lift our own limits for the read, then put them back (no paint in between). The width
+    // is cleared, not "none", so a max-width class still wraps long text and the height is the one it will have.
     const { maxHeight, maxWidth } = f.style;
     f.style.maxHeight = "none";
-    f.style.maxWidth = "none";
+    f.style.maxWidth = "";
     const size = { width: matchWidth ? r.width : f.offsetWidth, height: f.offsetHeight };
     f.style.maxHeight = maxHeight;
     f.style.maxWidth = maxWidth;

@@ -71,6 +71,16 @@ export interface ApiKey {
   lastUsedFrom?: string;
   /** Requests or tokens per day, oldest first, for the details sparkline. */
   usage?: number[];
+  /** A short tag beside the name, e.g. "Main key". */
+  tag?: string;
+  /** The key exists but does not work right now, e.g. its plan ended: a Paused badge, and no Copy, reveal or Rotate. */
+  paused?: boolean;
+  /** With revealKey: false when this one key cannot be shown again. Its row says so and offers Rotate instead of the eye and Copy. */
+  revealable?: boolean;
+  /** This key can be renamed and rotated but not revoked, e.g. the first key of an account. */
+  permanent?: boolean;
+  /** Replaces "Last used ..." when your records do not reach back to the start, e.g. "Not used in 90 days". */
+  lastUsedLabel?: string;
 }
 
 export type KeyEnv = "live" | "test";
@@ -134,10 +144,10 @@ export function sparkPoints(values: number[], w: number, h: number, pad = 2): st
 export { HOLD_MS, holdPhase, holdProgress, isHoldKey, type HoldPhase } from "../../hold-button/hold-button-utils";
 
 /** Key names: trimmed, 1 to 60 characters. Null when fine. */
-export function keyNameError(raw: string, taken: string[] = []): string | null {
+export function keyNameError(raw: string, taken: string[] = [], max = 60): string | null {
   const s = raw.trim();
   if (!s) return "Give the key a name.";
-  if (s.length > 60) return "Use at most 60 characters.";
+  if (s.length > max) return `Use at most ${max} characters.`;
   if (taken.some((t) => t.trim().toLowerCase() === s.toLowerCase())) return "A key with this name already exists.";
   return null;
 }
@@ -152,17 +162,18 @@ export function keyState(k: Pick<ApiKey, "expiresAt">, now: number): KeyState {
   return t - now < 7 * DAY ? "expiring" : "active";
 }
 
-export type KeyAction = "rename" | "rotate" | "revoke";
+export type KeyAction = "activity" | "rename" | "rotate" | "revoke";
 
 /**
- * The row menu of a key, in order: Rename and Rotate only when their callback is given, Revoke always. An expired key
- * is not rotated (make a new one instead), so it offers no Rotate.
+ * The row menu of a key, in order: View activity, Rename and Rotate only when their callback is given, Revoke always. An expired key
+ * is not rotated (make a new one instead), so it offers no Rotate; neither does a paused one. A permanent key offers no Revoke.
  */
-export function keyMenuItems(state: KeyState, opts: { rename?: boolean; rotate?: boolean }): { id: KeyAction; label: string; danger?: boolean }[] {
+export function keyMenuItems(state: KeyState, opts: { activity?: boolean; rename?: boolean; rotate?: boolean; paused?: boolean; permanent?: boolean; /** What rotating replaces. Default "secret". */ noun?: string }): { id: KeyAction; label: string; danger?: boolean }[] {
   return [
+    ...(opts.activity ? [{ id: "activity" as const, label: "View activity" }] : []),
     ...(opts.rename ? [{ id: "rename" as const, label: "Rename" }] : []),
-    ...(opts.rotate && state !== "expired" ? [{ id: "rotate" as const, label: "Rotate secret" }] : []),
-    { id: "revoke" as const, label: "Revoke", danger: true },
+    ...(opts.rotate && state !== "expired" && !opts.paused ? [{ id: "rotate" as const, label: `Rotate ${opts.noun ?? "secret"}` }] : []),
+    ...(opts.permanent ? [] : [{ id: "revoke" as const, label: "Revoke", danger: true }]),
   ];
 }
 

@@ -68,8 +68,10 @@ export interface DocsPreviewProps {
   themeSwitch?: boolean;
   /** Extra buttons at the start of the toolbar. */
   toolbar?: ReactNode;
-  /** Optional inline CSS custom properties applied to the inline preview surface. */
-  previewStyle?: CSSProperties;
+  /** Controls that open between the toolbar and the stage (they push the stage down, never cover it). A function gets the preview's theme. */
+  toolbarPanel?: ReactNode | ((theme: PreviewTheme) => ReactNode);
+  /** Optional inline CSS custom properties applied to the inline preview surface. A function gets the preview's theme. */
+  previewStyle?: CSSProperties | ((theme: PreviewTheme) => CSSProperties | undefined);
   /** Optional `data-kn-style` attribute applied to the inline preview surface. */
   previewDataStyle?: string;
   /** Optional `data-kn-surface` attribute applied to the inline preview surface (e.g. frosted). */
@@ -575,7 +577,8 @@ export function DocsPreview({
   zoomLevels,
   themeSwitch,
   toolbar,
-  previewStyle,
+  toolbarPanel,
+  previewStyle: previewStyleProp,
   previewDataStyle,
   previewDataSurface,
   flush,
@@ -598,6 +601,7 @@ export function DocsPreview({
   const pageTheme = usePageTheme();
   const [ownTheme, setOwnTheme] = useState<PreviewTheme | null>(null);
   const theme = ownTheme ?? pageTheme;
+  const previewStyle = typeof previewStyleProp === "function" ? previewStyleProp(theme) : previewStyleProp;
   const zooms = zoomLevels && zoomLevels.length > 1 ? zoomLevels : null;
   const [zoom, setZoom] = useState(1);
   // CSS zoom changes the boxes previews measure without resizing the window: tell them, so blocks that
@@ -685,6 +689,17 @@ export function DocsPreview({
     return () => ro.disconnect();
   }, [full, panel, framed]);
 
+  // In full screen the demo takes what is left under the toolbar, which is taller while its panel is open.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barH, setBarH] = useState(FULL_TOOLBAR);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!full || !el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBarH(Math.max(FULL_TOOLBAR, el.offsetHeight)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [full]);
+
   const resolvedStage: DocsPreviewFullStage = fullStage ?? (flush ? "full" : "contained");
   const fullBleed = Boolean(flush && resolvedStage === "full");
   const stageMaxWidth =
@@ -702,7 +717,7 @@ export function DocsPreview({
           ...(previewStyle ?? {}),
           ...(zoom !== 1 ? { zoom } : {}),
           ...(full
-            ? ({ "--kn-full-h": `calc((100dvh - ${FULL_TOOLBAR}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(FULL_TOOLBAR, fullPadY, panelH, zoom) } as CSSProperties)
+            ? ({ "--kn-full-h": `calc((100dvh - ${barH}px) / ${zoom})`, "--kn-demo-h": demoHeightCss(barH, fullPadY, panelH, zoom) } as CSSProperties)
             : {}),
         }
       : undefined;
@@ -720,7 +735,7 @@ export function DocsPreview({
         flush={flush}
         fullStage={resolvedStage}
         wide={wide}
-        panelHeight={panelH}
+        panelHeight={panelH + (full ? barH - FULL_TOOLBAR : 0)}
         previewStyle={previewStyle}
         previewDataStyle={previewDataStyle}
         previewDataSurface={previewDataSurface}
@@ -783,7 +798,9 @@ export function DocsPreview({
         data-fullscreen={full || undefined}
         className={cn("min-w-0 outline-none", full ? "fixed inset-0 z-50 flex flex-col overflow-auto bg-background" : "overflow-clip rounded-2xl border bg-muted/20")}
       >
-        <div className="sticky top-0 z-10 flex h-11 shrink-0 items-center justify-between gap-2 border-b bg-card/80 px-2 backdrop-blur">
+        {/* Inline only the toolbar sticks, so an open panel scrolls away with the page; in full screen both stay and the stage fits under them. */}
+        <div ref={barRef} className={full ? "sticky top-0 z-10 shrink-0 bg-card/80 backdrop-blur" : "contents"}>
+        <div className={cn("flex h-11 shrink-0 items-center justify-between gap-2 border-b px-2 max-sm:gap-1", !full && "sticky top-0 z-10 bg-card/80 backdrop-blur")}>
           {tabs ? (
             <SegmentedControl
               size="sm"
@@ -791,6 +808,7 @@ export function DocsPreview({
               aria-label="Example view"
               value={tab}
               onValueChange={(v) => setTab(v as "preview" | "code")}
+              className="max-sm:[&_button]:px-1"
               options={[
                 { value: "preview", label: "Preview", id: `${id}-preview`, controls: `${id}-preview-panel` },
                 { value: "code", label: "Code", id: `${id}-code`, controls: `${id}-code-panel` },
@@ -871,6 +889,8 @@ export function DocsPreview({
               </div>
             )}
           </div>
+        </div>
+        {toolbarPanel && <div inert={tab !== "preview"}>{typeof toolbarPanel === "function" ? toolbarPanel(theme) : toolbarPanel}</div>}
         </div>
         {/* The preview stays mounted on the Code tab (live demos keep their state); the code mounts on first use. */}
         <div

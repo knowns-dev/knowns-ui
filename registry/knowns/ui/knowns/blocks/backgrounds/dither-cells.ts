@@ -73,7 +73,7 @@ export interface CellLayer {
   H: number;
   /** Packed RGBA per cell (the bytes of an RGBA pixel in a Uint32 view); 0 is an empty cell. */
   px: Uint32Array;
-  /** Sizes the grid for a W x H device-px canvas with `cell` px cells and a gap of `gap` (a share of the cell) between dots. */
+  /** Sizes the grid for a W x H device-px canvas with `cell` px cells and a gap of `gap` (a share of the cell) between dots; 0 for solid cells. */
   resize(ctx: CanvasRenderingContext2D, W: number, H: number, cell: number, gap: number): void;
   /** Clears `ctx` and draws every lit cell as a square dot. */
   blit(ctx: CanvasRenderingContext2D): void;
@@ -102,6 +102,8 @@ export function createCellLayer(): CellLayer {
       small.height = layer.rows;
       img = sctx.createImageData(Math.max(1, layer.cols), Math.max(1, layer.rows));
       layer.px = new Uint32Array(img.data.buffer);
+      pattern = null;
+      if (gap <= 0) return;
       const tile = document.createElement("canvas");
       tile.width = tile.height = cell;
       const tctx = tile.getContext("2d");
